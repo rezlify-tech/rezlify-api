@@ -22,6 +22,8 @@ class UserResource extends JsonResource
             'phone' => $this->phone,
             'avatarUrl' => $this->avatar_path ? Storage::url($this->avatar_path) : $this->avatar_url,
             'isVerified' => $this->isVerified(),
+            'role' => $this->role->value,
+            'isStaff' => $this->isStaff(),
             'emailVerified' => $this->email_verified_at !== null,
             'hasPassword' => $this->password !== null,
             'googleLinked' => $this->google_id !== null,

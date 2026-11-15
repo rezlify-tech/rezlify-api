@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\ListingModerationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\MyListingController;
+use App\Http\Middleware\EnsureStaff;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -45,4 +47,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
     Route::delete('/me/listings/{id}', [MyListingController::class, 'destroy']);
+});
+
+/* --------------------------- moderators and admins --------------------------- */
+
+Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttle:api'])->group(function () {
+    Route::get('/listings', [ListingModerationController::class, 'index']);
+    Route::get('/listings/{id}/history', [ListingModerationController::class, 'history']);
+    Route::post('/listings/{id}/approve', [ListingModerationController::class, 'approve']);
+    Route::post('/listings/{id}/reject', [ListingModerationController::class, 'reject']);
+    Route::post('/listings/{id}/remove', [ListingModerationController::class, 'remove']);
 });

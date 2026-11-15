@@ -15,7 +15,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed([StateCitySeeder::class, CategorySeeder::class]);
-    config(['rezlify.listings.disk' => 'public', 'rezlify.listings.auto_approve' => false]);
+    config(['rezlify.listings.disk' => 'public', 'rezlify.listings.approval' => 'manual']);
     Storage::fake('public');
 });
 
@@ -67,7 +67,7 @@ it('posts an ad with photos for review', function () {
 });
 
 it('goes live straight away when auto-approve is on', function () {
-    config(['rezlify.listings.auto_approve' => true]);
+    config(['rezlify.listings.approval' => 'auto']);
     Sanctum::actingAs(User::factory()->create());
 
     $this->post('/api/listings', phoneAd(), ['Accept' => 'application/json'])
@@ -147,7 +147,7 @@ it('hides pending ads from the public but not from the owner', function () {
 });
 
 it("manages the seller's own ads", function () {
-    config(['rezlify.listings.auto_approve' => true]);
+    config(['rezlify.listings.approval' => 'auto']);
     $seller = User::factory()->create();
     Sanctum::actingAs($seller);
 
@@ -168,7 +168,7 @@ it("manages the seller's own ads", function () {
 });
 
 it("doesn't let you change someone else's ad", function () {
-    config(['rezlify.listings.auto_approve' => true]);
+    config(['rezlify.listings.approval' => 'auto']);
     Sanctum::actingAs(User::factory()->create());
     $id = $this->post('/api/listings', phoneAd(), ['Accept' => 'application/json'])->json('data.id');
 

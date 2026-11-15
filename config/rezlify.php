@@ -11,8 +11,12 @@ return [
     'order_prefix' => env('ORDER_PREFIX', 'RZ'),
 
     'listings' => [
-        // true: new ads go live straight away (handy locally). false: they wait for a moderator.
-        'auto_approve' => (bool) env('LISTINGS_AUTO_APPROVE', false),
+        // How new ads are approved:
+        //   "auto"   every ad goes live straight away (handy while developing)
+        //   "smart"  ads go live straight away unless a risk check flags them; flagged ads wait for a moderator
+        //   "manual" every ad waits for a moderator
+        // (The older LISTINGS_AUTO_APPROVE=true still works and means "auto".)
+        'approval' => env('LISTINGS_APPROVAL', env('LISTINGS_AUTO_APPROVE') ? 'auto' : 'smart'),
         // Where photos are stored: "public" locally, "r2" (Cloudflare) in production.
         'disk' => env('LISTINGS_DISK', 'public'),
         'per_page' => 24,

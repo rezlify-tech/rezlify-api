@@ -54,6 +54,8 @@ class Listing extends Model
             'condition' => ListingCondition::class,
             'quantity' => 'integer',
             'delivery_options' => 'array',
+            'risk_flags' => 'array',
+            'reviewed_at' => 'datetime',
             'specs' => 'array',
             'status' => ListingStatus::class,
             'views_count' => 'integer',
@@ -220,6 +222,46 @@ class Listing extends Model
             'published_at' => $this->published_at ?? now(),
             'rejection_reason' => null,
         ])->save();
+    }
+
+    /** A moderator approves the ad: it goes live now. */
+    public function approve(User $moderator): void
+    {
+        $this->forceFill([
+            'status' => ListingStatus::Active,
+            'published_at' => now(),
+            'rejection_reason' => null,
+            'reviewed_by' => $moderator->id,
+            'reviewed_at' => now(),
+        ])->save();
+    }
+
+    /** A moderator turns the ad down; the seller sees the reason in My ads. */
+    public function reject(User $moderator, string $reason): void
+    {
+        $this->forceFill([
+            'status' => ListingStatus::Rejected,
+            'published_at' => null,
+            'rejection_reason' => $reason,
+            'reviewed_by' => $moderator->id,
+            'reviewed_at' => now(),
+        ])->save();
+    }
+
+    /** A moderator takes down a live ad that breaks the rules. */
+    public function takeDown(User $moderator, string $reason): void
+    {
+        $this->forceFill([
+            'status' => ListingStatus::Removed,
+            'rejection_reason' => $reason,
+            'reviewed_by' => $moderator->id,
+            'reviewed_at' => now(),
+        ])->save();
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 
     public function markSold(): void
