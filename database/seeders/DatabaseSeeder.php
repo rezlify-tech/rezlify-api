@@ -22,6 +22,8 @@ class DatabaseSeeder extends Seeder
                 ['email' => 'test@rezlify.com'],
                 ['name' => 'Test User', 'password' => Hash::make('password')],
             );
+
+            $this->call(DemoListingSeeder::class);
         }
     }
 }

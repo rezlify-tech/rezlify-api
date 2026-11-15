@@ -27,6 +27,11 @@ return [
         ],
     ],
 
+    // Shared secret the website sends with each request, so we can trust the visitor IP it forwards.
+    'proxy' => [
+        'key' => env('API_PROXY_KEY'),
+    ],
+
     // "Continue with Google": must be the same Client ID the website uses.
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),

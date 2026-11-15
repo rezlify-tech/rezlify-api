@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\ListingStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Category;
+use App\Models\State;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Data the website needs to build menus, filters and the sell form.
+ * Cached, because it rarely changes. Clear with: php artisan cache:clear
+ */
+class CatalogController extends Controller
+{
+    /** GET /api/catalog/categories: roots with their sub-categories, fields and live ad counts. */
+    public function categories(): JsonResponse
+    {
+        $data = Cache::remember('catalog:categories', now()->addMinutes(10), function () {
+            $counts = DB::table('listings')
+                ->where('status', ListingStatus::Active->value)
+                ->whereNull('deleted_at')
+                ->groupBy('category_id')
+                ->pluck(DB::raw('count(*)'), 'category_id');
+
+            return Category::query()
+                ->roots()
+                ->active()
+                ->with(['children' => fn ($q) => $q->active()->with('fields')])
+                ->get()
+                ->map(function (Category $root) use ($counts) {
+                    $children = $root->children->map(fn (Category $child) => [
+                        'name' => $child->name,
+                        'slug' => $child->slug,
+                        'icon' => $child->icon,
+                        'listingCount' => (int) ($counts[$child->id] ?? 0),
+                        'fields' => $child->fields->map(fn ($f) => [
+                            'key' => $f->key,
+                            'label' => $f->label,
+                            'type' => $f->type,
+                            'options' => $f->options,
+                            'required' => $f->is_required,
+                            'filterable' => $f->is_filterable,
+                        ])->values(),
+                    ])->values();
+
+                    return [
+                        'name' => $root->name,
+                        'slug' => $root->slug,
+                        'icon' => $root->icon,
+                        'listingCount' => (int) ($counts[$root->id] ?? 0) + $children->sum('listingCount'),
+                        'children' => $children,
+                    ];
+                })
+                ->values();
+        });
+
+        return response()->json(['data' => $data]);
+    }
+
+    /** GET /api/catalog/locations: states with their cities. */
+    public function locations(): JsonResponse
+    {
+        $data = Cache::remember('catalog:locations', now()->addDay(), fn () => State::query()
+            ->with(['cities' => fn ($q) => $q->orderBy('name')])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (State $state) => [
+                'name' => $state->name,
+                'slug' => $state->slug,
+                'cities' => $state->cities->map(fn ($c) => ['name' => $c->name, 'slug' => $c->slug])->values(),
+            ])
+            ->values());
+
+        return response()->json(['data' => $data]);
+    }
+}

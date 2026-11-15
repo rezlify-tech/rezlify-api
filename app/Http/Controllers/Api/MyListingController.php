@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\ListingStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\MyListingResource;
+use App\Models\Listing;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Validation\Rule;
+
+/**
+ * The seller's own ads ("My ads").
+ */
+class MyListingController extends Controller
+{
+    /** Tabs on My ads, and which statuses each one shows. */
+    private const TABS = [
+        'active' => [ListingStatus::Active],
+        'pending' => [ListingStatus::PendingReview, ListingStatus::Rejected, ListingStatus::Draft],
+        'paused' => [ListingStatus::Paused],
+        'sold' => [ListingStatus::Sold],
+    ];
+
+    /** GET /api/me/listings?tab=all|active|pending|paused|sold */
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $user = $request->user();
+        $tab = $request->query('tab', 'all');
+
+        $listings = $user->listings()
+            ->with(Listing::SUMMARY_RELATIONS)
+            ->withCount('photos')
+            ->when(isset(self::TABS[$tab]), fn ($q) => $q->whereIn('status', self::TABS[$tab]))
+            ->whereNot('status', ListingStatus::Removed)
+            ->latest()
+            ->paginate(30)
+            ->withQueryString();
+
+        $byStatus = $user->listings()
+            ->toBase()
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $counts = ['all' => 0];
+        foreach (self::TABS as $name => $statuses) {
+            $counts[$name] = collect($statuses)->sum(fn ($s) => (int) ($byStatus[$s->value] ?? 0));
+            $counts['all'] += $counts[$name];
+        }
+
+        return MyListingResource::collection($listings)->additional(['counts' => $counts]);
+    }
+
+    /** PATCH /api/me/listings/{id}  { "status": "sold" | "paused" | "active" } */
+    public function update(Request $request, string $id): MyListingResource
+    {
+        $listing = $this->ownListing($request, $id);
+
+        $data = $request->validate([
+            'status' => ['required', Rule::in(['sold', 'paused', 'active'])],
+        ]);
+
+        $allowed = match ($data['status']) {
+            'sold', 'paused' => in_array($listing->status, [ListingStatus::Active, ListingStatus::Paused], true),
+            'active' => in_array($listing->status, [ListingStatus::Paused, ListingStatus::Sold], true),
+        };
+
+        if (! $allowed) {
+            abort(422, "This ad can't be changed to {$data['status']} right now.");
+        }
+
+        match ($data['status']) {
+            'sold' => $listing->markSold(),
+            'paused' => $listing->forceFill(['status' => ListingStatus::Paused])->save(),
+            // Reposting: back to live (it was approved before), with a fresh date.
+            'active' => $listing->forceFill([
+                'status' => ListingStatus::Active,
+                'sold_at' => null,
+                'published_at' => $listing->published_at ? now() : null,
+            ])->save(),
+        };
+
+        return new MyListingResource($listing->load(Listing::SUMMARY_RELATIONS)->loadCount('photos'));
+    }
+
+    /** DELETE /api/me/listings/{id} */
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $listing = $this->ownListing($request, $id);
+
+        // Soft delete: kept for order history and reports, hidden everywhere else.
+        $listing->delete();
+
+        return response()->json(['message' => 'Ad deleted.']);
+    }
+
+    private function ownListing(Request $request, string $id): Listing
+    {
+        return $request->user()->listings()->whereNot('status', ListingStatus::Removed)->findOrFail($id);
+    }
+}

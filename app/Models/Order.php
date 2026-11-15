@@ -106,17 +106,18 @@ class Order extends Model
 
     /* --------------------------------- helpers -------------------------------- */
 
-    /** Readable, unambiguous reference, e.g. RZ-7KQ2M9 (no 0/O/1/I). */
+    /** Readable, unambiguous reference, e.g. RZ-7KQ2M9 (no 0/O/1/I). Prefix comes from config/rezlify.php. */
     public static function generateReference(): string
     {
         $alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+        $prefix = config('rezlify.order_prefix', 'RZ');
 
         do {
             $code = '';
             for ($i = 0; $i < 6; $i++) {
                 $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
             }
-            $reference = "RZ-{$code}";
+            $reference = "{$prefix}-{$code}";
         } while (static::where('reference', $reference)->exists());
 
         return $reference;
@@ -207,6 +208,6 @@ class Order extends Model
 
     public function shortReference(): string
     {
-        return Str::after($this->reference, 'RZ-');
+        return Str::after($this->reference, config('rezlify.order_prefix', 'RZ').'-');
     }
 }

@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Support\ListingPresenter;
+use Illuminate\Http\Request;
+
+/**
+ * Everything the item page needs. Matches the website's ListingDetail type.
+ *
+ * @mixin \App\Models\Listing
+ */
+class ListingDetailResource extends ListingSummaryResource
+{
+    public function toArray(Request $request): array
+    {
+        $base = parent::toArray($request);
+        $listing = $this->resource;
+        $seller = $listing->user;
+        $sellerAttributes = $seller->getAttributes();
+
+        return array_merge($base, [
+            'description' => $listing->description,
+            'photos' => $listing->photos->map(fn ($p) => [
+                'url' => $p->url,
+                'width' => $p->width,
+                'height' => $p->height,
+                'blurhash' => $p->blurhash,
+            ])->values(),
+            'specs' => ListingPresenter::specRows($listing),
+            'viewsCount' => (int) $listing->views_count,
+            'deliveryOptions' => $listing->delivery_options ?: ['meetup'],
+            'status' => $listing->status->value,
+            'seller' => array_merge($base['seller'], [
+                'memberSince' => $seller->created_at?->toIso8601String(),
+                'activeListings' => (int) ($sellerAttributes['active_listings_count'] ?? 0),
+                'city' => $seller->city?->name ?? $listing->city->name,
+                'state' => $seller->state?->name ?? $listing->state->name,
+                'shopSlug' => $seller->shop?->slug,
+            ]),
+        ]);
+    }
+}

@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Http\Requests\Listings;
+
+use App\Enums\ListingCondition;
+use App\Models\Category;
+use App\Models\City;
+use App\Models\State;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+/**
+ * POST /api/listings (multipart/form-data)
+ *
+ * category, title, description, condition, price (naira), negotiable (1/0), quantity,
+ * state (slug), city (name), delivery[] (meetup, seller_delivery), specs[key], photos[]
+ */
+class StoreListingRequest extends FormRequest
+{
+    private ?Category $categoryModel = null;
+
+    private ?State $stateModel = null;
+
+    private ?City $cityModel = null;
+
+    public function authorize(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $bool = fn ($v) => in_array($v, [true, 1, '1', 'true', 'yes', 'on'], true);
+
+        $specs = collect((array) $this->input('specs', []))
+            ->map(fn ($v) => is_string($v) ? trim($v) : $v)
+            ->filter(fn ($v) => $v !== null && $v !== '')
+            ->all();
+
+        $this->merge([
+            'title' => trim((string) $this->input('title')),
+            'description' => trim((string) $this->input('description')),
+            'price' => preg_replace('/\D/', '', (string) $this->input('price')),
+            'negotiable' => $bool($this->input('negotiable')),
+            'quantity' => $this->input('quantity', 1),
+            'specs' => $specs,
+        ]);
+    }
+
+    public function rules(): array
+    {
+        $maxPhotos = (int) config('rezlify.listings.max_photos', 10);
+        $maxKb = (int) config('rezlify.listings.photo_max_kb', 10240);
+
+        return [
+            'category' => ['required', 'string', 'exists:categories,slug'],
+            'title' => ['required', 'string', 'min:5', 'max:120'],
+            'description' => ['required', 'string', 'min:20', 'max:5000'],
+            'condition' => ['required', Rule::enum(ListingCondition::class)],
+            'price' => ['required', 'integer', 'min:100', 'max:100000000000'],
+            'negotiable' => ['boolean'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:9999'],
+            'state' => ['required', 'string', 'exists:states,slug'],
+            'city' => ['required', 'string', 'max:80'],
+            'delivery' => ['required', 'array', 'min:1'],
+            'delivery.*' => ['string', Rule::in(['meetup', 'seller_delivery'])],
+            'specs' => ['array'],
+            'specs.*' => ['nullable', 'string', 'max:120'],
+            'photos' => ['required', 'array', 'min:1', "max:{$maxPhotos}"],
+            'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', "max:{$maxKb}"],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'photos.required' => 'Add at least one photo.',
+            'photos.max' => 'You can add up to :max photos.',
+            'photos.*.max' => 'Each photo must be 10MB or smaller.',
+            'photos.*.image' => 'Only photos (JPG, PNG or WebP) can be uploaded.',
+            'price.min' => 'Enter a price of at least ₦100.',
+            'delivery.required' => 'Pick at least one way to get the item to the buyer.',
+        ];
+    }
+
+    /** Checks that need the database: leaf category, city in state, and the category's own fields. */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator) {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
+                $category = Category::with('fields')->where('slug', $this->input('category'))->where('is_active', true)->first();
+                if (! $category || Category::where('parent_id', $category->id)->exists()) {
+                    $validator->errors()->add('category', 'Pick a specific category, e.g. Mobile Phones.');
+
+                    return;
+                }
+
+                $state = State::where('slug', $this->input('state'))->first();
+                $city = $state
+                    ? City::where('state_id', $state->id)->where('slug', Str::slug((string) $this->input('city')))->first()
+                    : null;
+                if (! $city) {
+                    $validator->errors()->add('city', 'Choose a city in the selected state.');
+                }
+
+                $specs = (array) $this->input('specs', []);
+                foreach ($category->fields as $field) {
+                    $value = $specs[$field->key] ?? null;
+                    $name = trim(preg_replace('/\s*\(.*\)$/', '', $field->label));
+
+                    if ($field->is_required && ($value === null || $value === '')) {
+                        $validator->errors()->add("specs.{$field->key}", "{$name} is required.");
+
+                        continue;
+                    }
+                    if ($value === null || $value === '') {
+                        continue;
+                    }
+                    if ($field->type === 'select' && ! in_array($value, $field->options ?? [], true)) {
+                        $validator->errors()->add("specs.{$field->key}", "Choose a valid {$name}.");
+                    }
+                    if ($field->type === 'number' && ! is_numeric($value)) {
+                        $validator->errors()->add("specs.{$field->key}", "{$name} must be a number.");
+                    }
+                    if ($field->type === 'boolean') {
+                        $specs[$field->key] = in_array($value, [true, 1, '1', 'true', 'yes', 'on'], true) ? 'yes' : 'no';
+                    }
+                }
+
+                // Only keep keys this category actually has.
+                $allowed = $category->fields->pluck('key')->all();
+                $this->merge(['specs' => array_intersect_key($specs, array_flip($allowed))]);
+
+                $this->categoryModel = $category;
+                $this->stateModel = $state;
+                $this->cityModel = $city;
+            },
+        ];
+    }
+
+    public function categoryModel(): Category
+    {
+        return $this->categoryModel;
+    }
+
+    public function stateModel(): State
+    {
+        return $this->stateModel;
+    }
+
+    public function cityModel(): City
+    {
+        return $this->cityModel;
+    }
+}

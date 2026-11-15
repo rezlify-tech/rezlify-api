@@ -21,7 +21,7 @@ return new class extends Migration
             $table->boolean('is_negotiable')->default(false);
             $table->string('condition', 20);                        // brand_new, foreign_used, nigerian_used, refurbished, faulty
             $table->unsignedInteger('quantity')->default(1);
-            $table->jsonb('attributes')->nullable();                // category fields, e.g. {"storage":"128GB"}
+            $table->jsonb('specs')->nullable();                // category fields, e.g. {"storage":"128GB"}
             $table->foreignId('state_id')->constrained()->restrictOnDelete();
             $table->foreignId('city_id')->constrained()->restrictOnDelete();
             $table->string('status', 20)->default('draft');         // draft, pending_review, active, sold, paused, rejected, removed
@@ -50,7 +50,7 @@ return new class extends Migration
                 ) STORED
             SQL);
             DB::statement('CREATE INDEX listings_search_vector_index ON listings USING GIN (search_vector)');
-            DB::statement('CREATE INDEX listings_attributes_index ON listings USING GIN (attributes jsonb_path_ops)');
+            DB::statement('CREATE INDEX listings_specs_index ON listings USING GIN (specs jsonb_path_ops)');
         }
 
         Schema::create('listing_photos', function (Blueprint $table) {

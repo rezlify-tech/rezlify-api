@@ -19,6 +19,15 @@ class Listing extends Model
 {
     use HasFactory, HasUlids, SoftDeletes;
 
+    /** Relations needed to show a listing card (use with ->withCount('photos')). */
+    public const SUMMARY_RELATIONS = ['user.defaultPayoutAccount', 'category.fields', 'city', 'state', 'coverPhoto'];
+
+    /** Relations needed for the item page. */
+    public const DETAIL_RELATIONS = [
+        'user.defaultPayoutAccount', 'user.city', 'user.state', 'user.shop',
+        'category.fields', 'city', 'state', 'coverPhoto', 'photos',
+    ];
+
     protected $fillable = [
         'shop_id',
         'category_id',
@@ -28,6 +37,7 @@ class Listing extends Model
         'is_negotiable',
         'condition',
         'quantity',
+        'delivery_options',
         'specs',
         'state_id',
         'city_id',
@@ -43,6 +53,7 @@ class Listing extends Model
             'is_negotiable' => 'boolean',
             'condition' => ListingCondition::class,
             'quantity' => 'integer',
+            'delivery_options' => 'array',
             'specs' => 'array',
             'status' => ListingStatus::class,
             'views_count' => 'integer',

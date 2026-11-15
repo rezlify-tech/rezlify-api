@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\ListingStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Listings\StoreListingRequest;
+use App\Http\Resources\ListingDetailResource;
+use App\Http\Resources\ListingSummaryResource;
+use App\Http\Resources\MyListingResource;
+use App\Models\Listing;
+use App\Services\Listings\ListingCreator;
+use App\Services\Listings\ListingSearch;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
+
+class ListingController extends Controller
+{
+    /** GET /api/listings: search and filter live ads. */
+    public function index(Request $request, ListingSearch $search): AnonymousResourceCollection
+    {
+        $filters = $request->only(['q', 'category', 'brand', 'min_price', 'max_price', 'condition', 'state', 'verified', 'buy_now', 'sort']);
+
+        return ListingSummaryResource::collection($search->paginate($filters, $request->user('sanctum')));
+    }
+
+    /** GET /api/listings/{id}: the item page, plus similar ads. */
+    public function show(Request $request, string $id): JsonResponse
+    {
+        $viewer = $request->user('sanctum');
+
+        $listing = Listing::query()
+            ->with(Listing::DETAIL_RELATIONS)
+            ->withCount('photos')
+            ->when($viewer, fn ($q) => $q->withExists(['favoritedBy as is_saved' => fn ($f) => $f->where('users.id', $viewer->id)]))
+            ->findOrFail($id);
+
+        $isOwner = $viewer && $viewer->id === $listing->user_id;
+
+        // Only live ads are public. Owners can preview their own pending or paused ads.
+        if (! $listing->isActive() && ! $isOwner && $listing->status !== ListingStatus::Sold) {
+            abort(404);
+        }
+
+        $listing->user->loadCount(['listings as active_listings_count' => fn ($q) => $q->where('status', ListingStatus::Active)]);
+
+        // Count one view per visitor per ad per hour; owners don't count.
+        if (! $isOwner) {
+            $key = 'viewed:'.$listing->id.':'.($viewer?->id ?? $request->ip());
+            if (Cache::add($key, true, now()->addHour())) {
+                $listing->increment('views_count');
+            }
+        }
+
+        $similar = Listing::query()
+            ->where('status', ListingStatus::Active)
+            ->whereNotNull('published_at')
+            ->where('category_id', $listing->category_id)
+            ->whereKeyNot($listing->id)
+            ->with(Listing::SUMMARY_RELATIONS)
+            ->withCount('photos')
+            ->orderByRaw('CASE WHEN state_id = ? THEN 0 ELSE 1 END', [$listing->state_id])
+            ->latest('published_at')
+            ->limit(8)
+            ->get();
+
+        return response()->json([
+            'data' => new ListingDetailResource($listing),
+            'similar' => ListingSummaryResource::collection($similar),
+            'isOwner' => $isOwner,
+        ]);
+    }
+
+    /** POST /api/listings: post an ad with photos. */
+    public function store(StoreListingRequest $request, ListingCreator $creator): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user->isActive()) {
+            abort(403, 'Your account cannot post ads right now. Please contact support.');
+        }
+
+        $listing = $creator->create(
+            $user,
+            array_merge($request->validated(), ['specs' => $request->input('specs', [])]),
+            $request->categoryModel(),
+            $request->stateModel(),
+            $request->cityModel(),
+            $request->file('photos', []),
+        );
+
+        $listing->load(Listing::SUMMARY_RELATIONS)->loadCount('photos');
+
+        return (new MyListingResource($listing))
+            ->additional(['message' => $listing->isActive()
+                ? 'Your ad is live.'
+                : 'Your ad has been sent for review. It will go live shortly.'])
+            ->response()
+            ->setStatusCode(201);
+    }
+}

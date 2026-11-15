@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Listing;
 use App\Models\Message;
 use App\Models\User;
+use App\Support\ClientIp;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -36,14 +37,18 @@ class AppServiceProvider extends ServiceProvider
         // Sign in / register / Google: slow down password guessing and sign-up spam.
         RateLimiter::for('auth', function (Request $request) {
             $email = strtolower((string) $request->input('email'));
+            $ip = ClientIp::from($request);
 
             return [
-                Limit::perMinute(10)->by('auth-ip:'.$request->ip()),
-                Limit::perMinute(5)->by('auth-email:'.$email.'|'.$request->ip()),
+                Limit::perMinute(10)->by('auth-ip:'.$ip),
+                Limit::perMinute(5)->by('auth-email:'.$email.'|'.$ip),
             ];
         });
 
+        // Posting ads: stops spam floods while leaving plenty of room for real shops.
+        RateLimiter::for('post-ad', fn (Request $request) => Limit::perHour(30)->by('post-ad:'.$request->user()?->id));
+
         // General API limit.
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: ClientIp::from($request)));
     }
 }
