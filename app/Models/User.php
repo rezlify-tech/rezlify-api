@@ -2,8 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
+use App\Enums\UserStatus;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -32,17 +38,128 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'role' => UserRole::class,
+            'status' => UserStatus::class,
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'verified_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'rating_avg' => 'decimal:2',
+            'rating_count' => 'integer',
             'password' => 'hashed',
         ];
     }
 
+    /* ------------------------------ relationships ----------------------------- */
+
+    public function state(): BelongsTo
+    {
+        return $this->belongsTo(State::class);
+    }
+
+    public function city(): BelongsTo
+    {
+        return $this->belongsTo(City::class);
+    }
+
+    public function shop(): HasOne
+    {
+        return $this->hasOne(Shop::class);
+    }
+
+    public function listings(): HasMany
+    {
+        return $this->hasMany(Listing::class);
+    }
+
+    public function identityVerifications(): HasMany
+    {
+        return $this->hasMany(IdentityVerification::class);
+    }
+
+    public function payoutAccounts(): HasMany
+    {
+        return $this->hasMany(PayoutAccount::class);
+    }
+
+    /** The verified bank account payouts go to. */
+    public function defaultPayoutAccount(): HasOne
+    {
+        return $this->hasOne(PayoutAccount::class)
+            ->where('is_default', true)
+            ->whereNotNull('verified_at');
+    }
+
+    public function favorites(): BelongsToMany
+    {
+        return $this->belongsToMany(Listing::class, 'favorites')->withPivot('created_at');
+    }
+
+    public function blockedUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'blocks', 'user_id', 'blocked_user_id')->withPivot('created_at');
+    }
+
+    public function purchases(): HasMany
+    {
+        return $this->hasMany(Order::class, 'buyer_id');
+    }
+
+    public function sales(): HasMany
+    {
+        return $this->hasMany(Order::class, 'seller_id');
+    }
+
+    public function reviewsReceived(): HasMany
+    {
+        return $this->hasMany(Review::class, 'reviewee_id');
+    }
+
+    public function reviewsWritten(): HasMany
+    {
+        return $this->hasMany(Review::class, 'reviewer_id');
+    }
+
+    /* --------------------------------- helpers -------------------------------- */
+
     public function isVerified(): bool
     {
         return $this->verified_at !== null;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === UserStatus::Active;
+    }
+
+    public function isStaff(): bool
+    {
+        return in_array($this->role, [UserRole::Moderator, UserRole::Admin], true);
+    }
+
+    /** Only verified, active sellers with a verified bank account get the Buy now button. */
+    public function canReceivePayments(): bool
+    {
+        return $this->isVerified()
+            && $this->isActive()
+            && $this->defaultPayoutAccount !== null;
+    }
+
+    public function hasBlocked(User $other): bool
+    {
+        return $this->blockedUsers()->whereKey($other->getKey())->exists();
+    }
+
+    /** Recalculate the cached rating after a new review. */
+    public function refreshRating(): void
+    {
+        $stats = $this->reviewsReceived()
+            ->selectRaw('COUNT(*) AS total, COALESCE(AVG(rating), 0) AS average')
+            ->first();
+
+        $this->forceFill([
+            'rating_count' => (int) $stats->total,
+            'rating_avg' => round((float) $stats->average, 2),
+        ])->save();
     }
 }

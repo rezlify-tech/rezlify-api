@@ -1,0 +1,212 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\DeliveryMethod;
+use App\Enums\OrderStatus;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+
+class Order extends Model
+{
+    use HasFactory, HasUlids;
+
+    protected $fillable = [
+        'listing_id',
+        'buyer_id',
+        'seller_id',
+        'quantity',
+        'item_amount',
+        'fee_amount',
+        'seller_amount',
+        'delivery_method',
+        'delivery_note',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => OrderStatus::class,
+            'delivery_method' => DeliveryMethod::class,
+            'quantity' => 'integer',
+            'item_amount' => 'integer',
+            'fee_amount' => 'integer',
+            'seller_amount' => 'integer',
+            'paid_at' => 'datetime',
+            'handed_over_at' => 'datetime',
+            'auto_release_at' => 'datetime',
+            'confirmed_at' => 'datetime',
+            'released_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'refunded_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Order $order) {
+            $order->reference ??= static::generateReference();
+            $order->status ??= OrderStatus::PendingPayment;
+        });
+    }
+
+    /* ------------------------------ relationships ----------------------------- */
+
+    public function listing(): BelongsTo
+    {
+        return $this->belongsTo(Listing::class)->withTrashed();
+    }
+
+    public function buyer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'buyer_id');
+    }
+
+    public function seller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'seller_id');
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function payout(): HasOne
+    {
+        return $this->hasOne(Payout::class)->latestOfMany();
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(OrderEvent::class)->orderBy('created_at');
+    }
+
+    public function ledgerEntries(): HasMany
+    {
+        return $this->hasMany(LedgerEntry::class);
+    }
+
+    public function dispute(): HasOne
+    {
+        return $this->hasOne(Dispute::class);
+    }
+
+    public function review(): HasOne
+    {
+        return $this->hasOne(Review::class);
+    }
+
+    /* --------------------------------- helpers -------------------------------- */
+
+    /** Readable, unambiguous reference, e.g. RZ-7KQ2M9 (no 0/O/1/I). */
+    public static function generateReference(): string
+    {
+        $alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+        do {
+            $code = '';
+            for ($i = 0; $i < 6; $i++) {
+                $code .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $reference = "RZ-{$code}";
+        } while (static::where('reference', $reference)->exists());
+
+        return $reference;
+    }
+
+    /**
+     * Work out the money split for an item price (kobo). The seller pays the fee.
+     *
+     * @return array{item_amount: int, fee_amount: int, seller_amount: int}
+     */
+    public static function amountsFor(int $itemAmount): array
+    {
+        $feePercent = (float) Setting::get('fee_percent', 2.5);
+        $fee = (int) round($itemAmount * $feePercent / 100);
+
+        return [
+            'item_amount' => $itemAmount,
+            'fee_amount' => $fee,
+            'seller_amount' => $itemAmount - $fee,
+        ];
+    }
+
+    public function isBuyer(User $user): bool
+    {
+        return $this->buyer_id === $user->getKey();
+    }
+
+    public function isSeller(User $user): bool
+    {
+        return $this->seller_id === $user->getKey();
+    }
+
+    /**
+     * The only way an order's status should change. Checks the move is allowed,
+     * stamps the matching timestamp and writes the history entry, all in one transaction.
+     */
+    public function transitionTo(OrderStatus $next, ?User $actor = null, ?string $note = null): self
+    {
+        return DB::transaction(function () use ($next, $actor, $note) {
+            /** @var self $order */
+            $order = static::whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+            $current = $order->status;
+
+            if (! $current->canTransitionTo($next)) {
+                throw new InvalidArgumentException(
+                    "Order {$order->reference} cannot move from {$current->value} to {$next->value}."
+                );
+            }
+
+            $order->status = $next;
+
+            if ($column = $next->timestampColumn()) {
+                $order->{$column} = now();
+            }
+
+            if ($next === OrderStatus::HandedOver) {
+                $hours = (int) Setting::get('auto_release_hours', 48);
+                $order->auto_release_at = now()->addHours($hours);
+            }
+
+            if ($next === OrderStatus::Disputed) {
+                $order->auto_release_at = null;
+            }
+
+            $order->save();
+
+            $order->events()->create([
+                'actor_id' => $actor?->getKey(),
+                'from_status' => $current->value,
+                'to_status' => $next->value,
+                'note' => $note,
+            ]);
+
+            $this->setRawAttributes($order->getAttributes(), true);
+
+            return $this;
+        });
+    }
+
+    /** Orders whose buyer never confirmed and the timer has run out. */
+    public function scopeDueForAutoRelease($query)
+    {
+        return $query
+            ->where('status', OrderStatus::HandedOver)
+            ->whereNotNull('auto_release_at')
+            ->where('auto_release_at', '<=', now());
+    }
+
+    public function shortReference(): string
+    {
+        return Str::after($this->reference, 'RZ-');
+    }
+}
