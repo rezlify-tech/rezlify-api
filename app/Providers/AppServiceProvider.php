@@ -5,8 +5,11 @@ namespace App\Providers;
 use App\Models\Listing;
 use App\Models\Message;
 use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -29,5 +32,18 @@ class AppServiceProvider extends ServiceProvider
         // In development, shout about N+1 queries and typos in attribute names.
         Model::preventLazyLoading(! $this->app->isProduction());
         Model::preventAccessingMissingAttributes(! $this->app->isProduction());
+
+        // Sign in / register / Google: slow down password guessing and sign-up spam.
+        RateLimiter::for('auth', function (Request $request) {
+            $email = strtolower((string) $request->input('email'));
+
+            return [
+                Limit::perMinute(10)->by('auth-ip:'.$request->ip()),
+                Limit::perMinute(5)->by('auth-email:'.$email.'|'.$request->ip()),
+            ];
+        });
+
+        // General API limit.
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
     }
 }

@@ -33,6 +33,13 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'google_id',
+    ];
+
+    /** Defaults for new users (also set in the database), so they're right before the first save. */
+    protected $attributes = [
+        'role' => 'user',
+        'status' => 'active',
     ];
 
     protected function casts(): array

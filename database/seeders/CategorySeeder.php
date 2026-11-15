@@ -240,7 +240,8 @@ class CategorySeeder extends Seeder
                         ],
                     ],
                     [
-                        'name' => 'Home Appliances',
+                        // Not "Home Appliances": that slug would clash with the parent "Home & Appliances".
+                        'name' => 'Appliances',
                         'fields' => [
                             self::select('type', 'Type', ['Air conditioner', 'Washing machine', 'Fan', 'Rechargeable fan / lamp', 'Iron', 'Water dispenser', 'Vacuum cleaner', 'Other'], required: true),
                             self::text('brand', 'Brand'),
