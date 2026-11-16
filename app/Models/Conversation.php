@@ -51,6 +51,11 @@ class Conversation extends Model
         return $this->hasMany(Message::class)->orderBy('created_at');
     }
 
+    public function calls(): HasMany
+    {
+        return $this->hasMany(Call::class);
+    }
+
     public function latestMessage(): HasOne
     {
         return $this->hasOne(Message::class)->latestOfMany();
@@ -87,15 +92,23 @@ class Conversation extends Model
         return $this->buyer_id === $userId ? $this->buyer_last_read_id : $this->seller_last_read_id;
     }
 
-    /** Mark everything up to the latest message as read by this user. */
-    public function markReadBy(User $user): void
+    /**
+     * Mark everything up to the latest message as read by this user.
+     * Returns true when that changed anything (so we only announce real changes).
+     */
+    public function markReadBy(User $user): bool
     {
         $isBuyer = $this->buyer_id === $user->getKey();
+        $column = $isBuyer ? 'buyer_last_read_id' : 'seller_last_read_id';
         $latest = $this->last_message_id ?? $this->messages()->getQuery()->reorder()->max('id');
+        $latest = $latest === null ? null : (int) $latest;
+        $changed = $latest !== null && $this->{$column} !== $latest;
 
         $this->forceFill([
             $isBuyer ? 'buyer_read_at' : 'seller_read_at' => now(),
-            $isBuyer ? 'buyer_last_read_id' : 'seller_last_read_id' => $latest,
+            $column => $latest,
         ])->save();
+
+        return $changed;
     }
 }

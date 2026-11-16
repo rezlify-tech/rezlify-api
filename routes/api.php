@@ -2,11 +2,13 @@
 
 use App\Http\Controllers\Api\Admin\ListingModerationController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Middleware\EnsureStaff;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -14,6 +16,12 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/health', fn () => ['status' => 'ok', 'time' => now()->toIso8601String()]);
+
+/* ------------------------- live updates (Reverb) ------------------------- */
+
+// POST /api/broadcasting/auth: lets a signed-in browser listen to its own chats (rules in routes/channels.php).
+Broadcast::routes(['middleware' => ['auth:sanctum']]);
+require_once base_path('routes/channels.php');
 
 /* ---------------------------------- auth ---------------------------------- */
 
@@ -58,6 +66,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/conversations', [ChatController::class, 'start']);
         Route::post('/conversations/{id}/messages', [ChatController::class, 'send'])->whereNumber('id');
     });
+
+    // Voice calls
+    Route::get('/calls/ice', [CallController::class, 'ice']);
+    Route::get('/calls/{id}', [CallController::class, 'show'])->whereNumber('id');
+    Route::post('/conversations/{id}/calls', [CallController::class, 'start'])->whereNumber('id')->middleware('throttle:calls');
+    Route::post('/calls/{id}/accept', [CallController::class, 'accept'])->whereNumber('id');
+    Route::post('/calls/{id}/decline', [CallController::class, 'decline'])->whereNumber('id');
+    Route::post('/calls/{id}/end', [CallController::class, 'end'])->whereNumber('id');
 
     Route::post('/users/{id}/block', [ChatController::class, 'block']);
     Route::delete('/users/{id}/block', [ChatController::class, 'unblock']);

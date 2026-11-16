@@ -54,6 +54,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perDay(1000)->by('chat-day:'.$request->user()?->id),
         ]);
 
+        // Starting calls: stops ring-spam.
+        RateLimiter::for('calls', fn (Request $request) => [
+            Limit::perMinute(6)->by('calls-min:'.$request->user()?->id),
+            Limit::perHour(60)->by('calls-hour:'.$request->user()?->id),
+        ]);
+
         // General API limit.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: ClientIp::from($request)));
     }

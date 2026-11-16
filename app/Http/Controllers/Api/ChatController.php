@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\ListingStatus;
 use App\Enums\MessageType;
+use App\Events\ConversationRead;
+use App\Events\MessageSent;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ConversationResource;
 use App\Http\Resources\MessageResource;
@@ -75,7 +77,7 @@ class ChatController extends Controller
                 ['seller_id' => $listing->user_id],
             );
 
-            $conversation->messages()->create([
+            $message = $conversation->messages()->create([
                 'sender_id' => $me->id,
                 'type' => MessageType::Text,
                 'body' => trim($data['body']),
@@ -83,10 +85,12 @@ class ChatController extends Controller
 
             $conversation->refresh()->markReadBy($me);
 
-            return $conversation;
+            return [$conversation, $message];
         });
+        [$conversation, $message] = $conversation;
 
         $this->seen($me);
+        $this->announce(new MessageSent($message, $conversation->buyer_id, $conversation->seller_id));
 
         return (new ConversationResource($this->load($conversation, $me)))->response()->setStatusCode(201);
     }
@@ -117,7 +121,9 @@ class ChatController extends Controller
             $messages = $messages->take(self::PAGE)->reverse()->values();
         }
 
-        $conversation->markReadBy($me);
+        if ($conversation->markReadBy($me)) {
+            $this->announce(new ConversationRead($conversation->id, $me->id, $conversation->lastReadIdOf($me->id)));
+        }
         $this->seen($me);
 
         return response()->json([
@@ -167,8 +173,9 @@ class ChatController extends Controller
         });
 
         $this->seen($me);
+        $this->announce(new MessageSent($message, $conversation->buyer_id, $conversation->seller_id));
 
-        // TODO: live delivery (Reverb) and an email/push when the other person is away.
+        // TODO: email/push when the other person hasn't been online for a while.
 
         return (new MessageResource($message))->response()->setStatusCode(201);
     }
@@ -176,9 +183,14 @@ class ChatController extends Controller
     /** POST /api/conversations/{id}/read */
     public function read(Request $request, int $id): JsonResponse
     {
-        $this->findFor($request->user(), $id)->markReadBy($request->user());
+        $me = $request->user();
+        $conversation = $this->findFor($me, $id);
 
-        return response()->json(['ok' => true]);
+        if ($conversation->markReadBy($me)) {
+            $this->announce(new ConversationRead($conversation->id, $me->id, $conversation->lastReadIdOf($me->id)));
+        }
+
+        return response()->json(['ok' => true, 'lastReadId' => $conversation->lastReadIdOf($me->id)]);
     }
 
     /** POST /api/users/{id}/block */
@@ -261,6 +273,19 @@ class ChatController extends Controller
         }
         if ($other->hasBlocked($me)) {
             abort(403, "You can't message this person.");
+        }
+    }
+
+    /**
+     * Send a live update. If the live server (Reverb) is down, the message is still saved
+     * and the website picks it up on its next check, so never fail the request over it.
+     */
+    private function announce(object $event): void
+    {
+        try {
+            broadcast($event)->toOthers();
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 

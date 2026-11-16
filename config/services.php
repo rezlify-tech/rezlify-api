@@ -32,6 +32,16 @@ return [
         'key' => env('API_PROXY_KEY'),
     ],
 
+    // Voice calls: STUN finds a direct line, TURN relays when networks block it. See App\Support\IceServers.
+    'turn' => [
+        'stun_urls' => env('STUN_URLS', 'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302'),
+        'urls' => env('TURN_URLS'),
+        'secret' => env('TURN_SECRET'),
+        'username' => env('TURN_USERNAME'),
+        'credential' => env('TURN_CREDENTIAL'),
+        'ttl' => (int) env('TURN_TTL', 3600),
+    ],
+
     // "Continue with Google": must be the same Client ID the website uses.
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
