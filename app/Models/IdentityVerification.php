@@ -24,6 +24,7 @@ class IdentityVerification extends Model
         'middle_name',
         'last_name',
         'selfie_score',
+        'liveness_score',
         'status',
         'rejection_reason',
         'verified_at',
@@ -35,6 +36,7 @@ class IdentityVerification extends Model
             'status' => VerificationStatus::class,
             'verified_at' => 'datetime',
             'selfie_score' => 'float',
+            'liveness_score' => 'float',
         ];
     }
 

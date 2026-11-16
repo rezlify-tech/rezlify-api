@@ -57,6 +57,26 @@ class DojahProvider implements IdentityProvider
         );
     }
 
+    public function liveness(string $selfieBase64): LivenessResult
+    {
+        $response = $this->send(fn () => $this->http()->post('/api/v1/ml/liveness', ['image' => $selfieBase64]));
+
+        // 400 usually means no usable face in the image.
+        if ($response->status() === 400) {
+            return new LivenessResult(false, false, 0);
+        }
+        if (! $response->ok()) {
+            throw new ProviderUnavailable('Dojah liveness failed with HTTP '.$response->status());
+        }
+
+        // liveness_probability is 0–100 (Dojah: "liveness_check" is true above 50).
+        return new LivenessResult(
+            faceDetected: (bool) $response->json('entity.face.face_detected', true),
+            passed: (bool) $response->json('entity.liveness.liveness_check', false),
+            score: (float) $response->json('entity.liveness.liveness_probability', 0),
+        );
+    }
+
     public function banks(): array
     {
         $response = $this->send(fn () => $this->http()->get('/api/v1/general/banks'));

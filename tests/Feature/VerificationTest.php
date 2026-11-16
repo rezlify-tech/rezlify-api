@@ -20,6 +20,7 @@ beforeEach(function () {
         'rezlify.verification.provider' => 'fake',
         'rezlify.verification.fake_first_name' => 'Ada',
         'rezlify.verification.fake_last_name' => 'Okafor',
+        'rezlify.verification.fake_liveness_score' => 95,
     ]);
     $this->user = User::factory()->create();
     Sanctum::actingAs($this->user);
@@ -90,6 +91,16 @@ it('rejects a selfie that does not match, and an unknown number', function () {
         ->assertJsonPath('data.isVerified', false);
 });
 
+it('rejects a selfie that is not a live person', function () {
+    config(['rezlify.verification.fake_liveness_score' => 30]);
+
+    identity()->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, "couldn't confirm a live selfie"));
+
+    $check = IdentityVerification::first();
+    expect($check->status->value)->toBe('rejected')
+        ->and($check->liveness_score)->toBe(30.0);
+});
+
 it('refuses a bank account in someone else\'s name', function () {
     identity()->assertOk();
 
@@ -139,6 +150,10 @@ it('reads Dojah responses', function () {
         ]]),
         'sandbox.dojah.io/api/v1/general/account*' => Http::response(['entity' => ['account_name' => 'OKAFOR ADA CHIOMA', 'account_number' => '0123456789']]),
         'sandbox.dojah.io/api/v1/general/banks' => Http::response(['entity' => [['name' => 'Zenith Bank', 'code' => '057'], ['name' => 'Access Bank', 'code' => '044']]]),
+        'sandbox.dojah.io/api/v1/ml/liveness' => Http::response(['entity' => [
+            'liveness' => ['liveness_check' => true, 'liveness_probability' => 96.4],
+            'face' => ['face_detected' => true],
+        ]]),
     ]);
 
     $dojah = new DojahProvider;
@@ -150,6 +165,11 @@ it('reads Dojah responses', function () {
         ->and($r->fullName())->toBe('ADA CHIOMA OKAFOR')
         ->and($dojah->accountName('057', '0123456789'))->toBe('OKAFOR ADA CHIOMA')
         ->and($dojah->banks()[0]['name'])->toBe('Access Bank');
+
+    $live = $dojah->liveness('abc');
+    expect($live->passed)->toBeTrue()
+        ->and($live->faceDetected)->toBeTrue()
+        ->and($live->score)->toBe(96.4);
 
     Http::assertSent(fn ($req) => $req->hasHeader('AppId', 'app') && $req->hasHeader('Authorization', 'key'));
 });

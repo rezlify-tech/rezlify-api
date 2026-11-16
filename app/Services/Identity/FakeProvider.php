@@ -10,6 +10,7 @@ namespace App\Services\Identity;
  *   BVN/NIN ending 1111  → selfie doesn't match
  *   anything else        → found, selfie matches; names are FAKE_FIRST / FAKE_LAST from .env,
  *                          or "Ada Okafor" by default
+ *   liveness             → score from FAKE_LIVENESS_SCORE (default 95; set it low to test a failed check)
  *   account ending 9999  → name belongs to someone else
  *   account ending 0000  → account not found
  */
@@ -32,6 +33,13 @@ class FakeProvider implements IdentityProvider
             lastName: (string) config('rezlify.verification.fake_last_name', 'Okafor'),
             reference: 'fake-'.substr(sha1($number), 0, 12),
         );
+    }
+
+    public function liveness(string $selfieBase64): LivenessResult
+    {
+        $score = (float) config('rezlify.verification.fake_liveness_score', 95);
+
+        return new LivenessResult(faceDetected: true, passed: $score > 50, score: $score);
     }
 
     public function banks(): array

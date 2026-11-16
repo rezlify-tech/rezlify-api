@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Seller verification, in two steps:
- *   1. Identity: BVN or NIN + a live selfie, matched against the photo on record.
+ *   1. Identity: BVN or NIN + a selfie that must pass a liveness check (a real person, not a photo)
+ *      and match the photo on the BVN/NIN record.
  *   2. Payout account: a bank account that must be in the same name.
  * Both done → the Verified badge, and Buy now on their ads.
  */
@@ -77,15 +78,39 @@ class VerificationController extends Controller
 
         // The selfie is only read here and sent to the provider; we never save it.
         $selfie = base64_encode((string) file_get_contents($request->file('selfie')->getRealPath()));
+        $label = strtoupper($data['type']);
 
         try {
+            // 1. Is it a live person? (stops printed photos and pictures on a screen)
+            $live = $this->provider->liveness($selfie);
+
+            $livenessReason = match (true) {
+                ! $live->faceDetected => "We couldn't see your face clearly. Take the selfie again, facing the camera in good light.",
+                ! $live->passed || $live->score < (float) config('rezlify.verification.min_liveness_score', 70) => "We couldn't confirm a live selfie. Take it again yourself, facing the camera in good light. Photos of photos or screens aren't accepted.",
+                default => null,
+            };
+
+            if ($livenessReason) {
+                IdentityVerification::create([
+                    'user_id' => $me->id,
+                    'type' => $data['type'],
+                    'provider' => (string) config('rezlify.verification.provider'),
+                    'id_last4' => substr($data['number'], -4),
+                    'id_hash' => $hash,
+                    'liveness_score' => $live->score,
+                    'status' => VerificationStatus::Rejected,
+                    'rejection_reason' => $livenessReason,
+                ]);
+                abort(422, $livenessReason);
+            }
+
+            // 2. Does the face match the photo on the BVN/NIN record?
             $result = $this->provider->verifyWithSelfie($data['type'], $data['number'], $selfie);
         } catch (ProviderUnavailable $e) {
             report($e);
             abort(503, "We couldn't reach the verification service. Please try again in a few minutes.");
         }
 
-        $label = strtoupper($data['type']);
         $minScore = (float) config('rezlify.verification.min_selfie_score', 70);
         $reason = match (true) {
             ! $result->found => "We couldn't find that {$label}. Check the number and try again.",
@@ -106,6 +131,7 @@ class VerificationController extends Controller
             'middle_name' => $result->middleName,
             'last_name' => $result->lastName,
             'selfie_score' => $result->selfieScore,
+            'liveness_score' => $live->score,
             'status' => $reason ? VerificationStatus::Rejected : VerificationStatus::Approved,
             'rejection_reason' => $reason,
             'verified_at' => $reason ? null : now(),

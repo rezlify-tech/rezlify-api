@@ -17,6 +17,13 @@ interface IdentityProvider
     public function verifyWithSelfie(string $type, string $number, string $selfieBase64): IdentityResult;
 
     /**
+     * Passive liveness on a single selfie: catches photos of photos and screens.
+     *
+     * @throws ProviderUnavailable
+     */
+    public function liveness(string $selfieBase64): LivenessResult;
+
+    /**
      * Banks that can receive payouts, for the dropdown.
      *
      * @return array<int, array{code: string, name: string}>

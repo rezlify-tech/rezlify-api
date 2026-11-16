@@ -15,6 +15,9 @@ return [
         'provider' => env('IDENTITY_PROVIDER', 'fake'),
         // Lowest selfie match confidence (0–100) we accept, even if the provider says "match".
         'min_selfie_score' => (float) env('IDENTITY_MIN_SELFIE_SCORE', 70),
+        // Lowest liveness score (0–100) we accept. Stricter than Dojah's own 50, because Buy now moves money.
+        'min_liveness_score' => (float) env('IDENTITY_MIN_LIVENESS_SCORE', 70),
+        'fake_liveness_score' => (float) env('FAKE_LIVENESS_SCORE', 95),
         // Names the fake provider returns, so you can test with your own name.
         'fake_first_name' => env('FAKE_IDENTITY_FIRST_NAME', 'Ada'),
         'fake_last_name' => env('FAKE_IDENTITY_LAST_NAME', 'Okafor'),
