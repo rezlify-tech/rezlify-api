@@ -17,7 +17,8 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.35",
-        "resend/resend-laravel": "^1.7"
+        "resend/resend-laravel": "^1.7",
+        "resend/resend-php": "^1.18"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

@@ -9,6 +9,7 @@ use App\Models\Listing;
 use App\Models\State;
 use App\Models\User;
 use App\Services\Moderation\ListingRiskChecker;
+use App\Support\AppSettings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -59,7 +60,7 @@ class ListingCreator
                 }
 
                 $flags = $this->risk->check($listing);
-                $goLive = match (config('rezlify.listings.approval', 'smart')) {
+                $goLive = match (AppSettings::get('listings_approval')) {
                     'auto' => true,
                     'manual' => false,
                     default => $flags === [],

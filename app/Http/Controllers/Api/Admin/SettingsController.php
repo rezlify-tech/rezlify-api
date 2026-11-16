@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Enums\UserRole;
+use App\Http\Controllers\Controller;
+use App\Models\Setting;
+use App\Models\SettingChange;
+use App\Support\AppSettings;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Business settings (fee, time limits, how ads go live). Admins only: moderators get "not found".
+ */
+class SettingsController extends Controller
+{
+    /** GET /api/admin/settings */
+    public function index(Request $request): JsonResponse
+    {
+        $this->adminOnly($request);
+
+        return response()->json($this->payload());
+    }
+
+    /** PATCH /api/admin/settings { fee_percent?, fee_cap_naira?, … } (only the ones you send change) */
+    public function update(Request $request): JsonResponse
+    {
+        $this->adminOnly($request);
+
+        $data = $request->validate(AppSettings::rules(), [
+            'fee_percent.max' => 'The fee can be at most 10%.',
+            'fee_percent.decimal' => 'Use at most 2 decimal places, e.g. 1.5.',
+        ]);
+
+        DB::transaction(function () use ($data, $request) {
+            foreach ($data as $key => $value) {
+                $old = AppSettings::get($key);
+                if ((string) $old === (string) $value) {
+                    continue;
+                }
+                Setting::set($key, $value);
+                SettingChange::create([
+                    'key' => $key,
+                    'old_value' => (string) $old,
+                    'new_value' => (string) $value,
+                    'user_id' => $request->user()->id,
+                ]);
+            }
+        });
+
+        return response()->json($this->payload());
+    }
+
+    private function payload(): array
+    {
+        $settings = [];
+        foreach (AppSettings::definitions() as $key => $def) {
+            $settings[] = [
+                'key' => $key,
+                'group' => $def['group'],
+                'label' => $def['label'],
+                'hint' => $def['hint'],
+                'type' => $def['type'],
+                'min' => $def['min'] ?? null,
+                'max' => $def['max'] ?? null,
+                'options' => isset($def['options'])
+                    ? collect($def['options'])->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values()
+                    : null,
+                'value' => AppSettings::get($key),
+            ];
+        }
+
+        $labels = collect(AppSettings::definitions())->map(fn ($d) => $d['label']);
+        $changes = SettingChange::with('user:id,name')->latest('id')->limit(20)->get()->map(fn (SettingChange $c) => [
+            'label' => $labels[$c->key] ?? $c->key,
+            'from' => $c->old_value,
+            'to' => $c->new_value,
+            'by' => $c->user?->name ?? 'Unknown',
+            'at' => $c->created_at->toIso8601String(),
+        ]);
+
+        return ['data' => $settings, 'changes' => $changes];
+    }
+
+    private function adminOnly(Request $request): void
+    {
+        if ($request->user()?->role !== UserRole::Admin) {
+            abort(404);
+        }
+    }
+}

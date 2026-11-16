@@ -21,7 +21,7 @@ class ListingController extends Controller
     /** GET /api/listings: search and filter live ads. */
     public function index(Request $request, ListingSearch $search): AnonymousResourceCollection
     {
-        $filters = $request->only(['q', 'category', 'brand', 'min_price', 'max_price', 'condition', 'state', 'verified', 'buy_now', 'sort']);
+        $filters = $request->only(['q', 'seller', 'category', 'brand', 'min_price', 'max_price', 'condition', 'state', 'verified', 'buy_now', 'sort']);
 
         return ListingSummaryResource::collection($search->paginate($filters, $request->user('sanctum')));
     }

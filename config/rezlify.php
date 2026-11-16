@@ -10,6 +10,27 @@ return [
     // Order references look like RZ-7KQ2M9. Must match the website's site.ts.
     'order_prefix' => env('ORDER_PREFIX', 'RZ'),
 
+    // The website's address, for links in emails. https://rezlify.com in production.
+    'web_url' => rtrim(env('WEB_URL', 'http://localhost:3000'), '/'),
+
+    'emails' => [
+        // Email about a new chat message only if the person hasn't been on the site for this long…
+        'chat_if_away_minutes' => 5,
+        // …and at most once per chat in this window, so a busy chat doesn't flood their inbox.
+        'chat_once_per_minutes' => 30,
+    ],
+
+    'payments' => [
+        // "vfd" in production; "fake" for local testing (pay with the simulate button). Never fake in production.
+        'provider' => env('PAYMENT_PROVIDER', 'fake'),
+        // How long a buyer has to pay before the order is cancelled and the item goes back on sale.
+        'expires_minutes' => (int) env('PAYMENT_EXPIRES_MINUTES', 30),
+        // Wrong release codes allowed before the code is locked (the buyer confirms in the app instead).
+        'release_code_attempts' => 5,
+        // Local testing only: make payouts/refunds fail, to see the retry path.
+        'fake_transfers_fail' => (bool) env('FAKE_TRANSFERS_FAIL', false),
+    ],
+
     'verification' => [
         // "dojah" for real checks, "fake" for local testing without keys (never allowed in production).
         'provider' => env('IDENTITY_PROVIDER', 'fake'),

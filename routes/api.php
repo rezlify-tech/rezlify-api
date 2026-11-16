@@ -1,12 +1,21 @@
 <?php
 
 use App\Http\Controllers\Api\Admin\ListingModerationController;
+use App\Http\Controllers\Api\Admin\OrderDisputeController;
+use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\Api\Admin\SettingsController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\MyListingController;
+use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\ReviewController;
+use App\Http\Controllers\Api\SavedController;
+use App\Http\Controllers\Api\SellerProfileController;
 use App\Http\Controllers\Api\VerificationController;
 use App\Http\Middleware\EnsureStaff;
 use Illuminate\Support\Facades\Broadcast;
@@ -31,6 +40,8 @@ Route::prefix('auth')->group(function () {
         Route::post('/register', [AuthController::class, 'register']);
         Route::post('/login', [AuthController::class, 'login']);
         Route::post('/google', [AuthController::class, 'google']);
+        Route::post('/forgot-password', [PasswordResetController::class, 'forgot']);
+        Route::post('/reset-password', [PasswordResetController::class, 'reset']);
     });
 
     Route::middleware('auth:sanctum')->group(function () {
@@ -38,6 +49,13 @@ Route::prefix('auth')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
     });
 });
+
+/* ------------------------- payment notifications ------------------------- */
+
+// The payment provider calls this when money arrives. Checked by signature and a direct confirmation.
+Route::post('/webhooks/payments/{name}', [OrderController::class, 'webhook'])->middleware('throttle:120,1');
+Route::get('/users/{id}/reviews', [ReviewController::class, 'index'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
+Route::get('/users/{id}', [SellerProfileController::class, 'show'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
 
 /* --------------------------------- public --------------------------------- */
 
@@ -70,6 +88,27 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     });
     Route::delete('/conversations/{id}/messages/{messageId}', [ChatController::class, 'destroy'])->whereNumber(['id', 'messageId']);
 
+    // Buy now (escrow)
+    Route::post('/reports', [ReportController::class, 'store'])->middleware('throttle:reports');
+
+    Route::get('/me/saved', [SavedController::class, 'index']);
+    Route::get('/me/saved/ids', [SavedController::class, 'ids']);
+    Route::post('/listings/{id}/save', [SavedController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
+    Route::delete('/listings/{id}/save', [SavedController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
+
+    Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:orders');
+    Route::get('/me/orders', [OrderController::class, 'index']);
+    Route::get('/orders/{id}', [OrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/orders/{id}/simulate-payment', [OrderController::class, 'simulatePayment'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/orders/{id}/handed-over', [OrderController::class, 'handedOver'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/orders/{id}/confirm', [OrderController::class, 'confirm'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/orders/{id}/release-code', [OrderController::class, 'releaseCode'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:10,1');
+    Route::post('/orders/{id}/dispute', [OrderController::class, 'dispute'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/orders/{id}/refund', [OrderController::class, 'refund'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/orders/{id}/review', [ReviewController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,1');
+    Route::post('/reviews/{id}/reply', [ReviewController::class, 'reply'])->whereNumber('id')->middleware('throttle:20,1');
+
     // Seller verification (BVN/NIN + selfie, then a bank account in the same name)
     Route::get('/verification', [VerificationController::class, 'status']);
     Route::get('/verification/banks', [VerificationController::class, 'banks']);
@@ -97,4 +136,14 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::post('/listings/{id}/approve', [ListingModerationController::class, 'approve']);
     Route::post('/listings/{id}/reject', [ListingModerationController::class, 'reject']);
     Route::post('/listings/{id}/remove', [ListingModerationController::class, 'remove']);
+
+    Route::get('/orders', [OrderDisputeController::class, 'index']);
+    Route::get('/orders/{id}', [OrderDisputeController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/orders/{id}/resolve', [OrderDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
+
+    Route::get('/reports', [AdminReportController::class, 'index']);
+    Route::post('/reports/resolve', [AdminReportController::class, 'resolve']);
+
+    Route::get('/settings', [SettingsController::class, 'index']);
+    Route::patch('/settings', [SettingsController::class, 'update']);
 });

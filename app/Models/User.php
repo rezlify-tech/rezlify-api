@@ -175,4 +175,20 @@ class User extends Authenticatable
             'rating_avg' => round((float) $stats->average, 2),
         ])->save();
     }
+
+    /** Forgot password: email a link to the website's reset page (not a Laravel page). */
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new \App\Notifications\RezlifyEmail(
+            'password_reset',
+            'Reset your Rezlify password',
+            'Reset your password',
+            [
+                'Someone (hopefully you) asked to reset the password for this account.',
+                'The link works once, for the next 60 minutes. If you didn\'t ask for this, ignore this email. Your password won\'t change.',
+            ],
+            'Choose a new password',
+            '/reset-password?'.http_build_query(['token' => $token, 'email' => $this->email]),
+        ));
+    }
 }

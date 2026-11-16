@@ -15,6 +15,8 @@ class Payment extends Model
         'virtual_account_number',
         'virtual_account_bank',
         'amount',
+        'refunded_amount',
+        'refund_reference',
         'status',
         'expires_at',
         'paid_at',
@@ -27,6 +29,8 @@ class Payment extends Model
     {
         return [
             'amount' => 'integer',
+            'refunded_amount' => 'integer',
+            'refunded_at' => 'datetime',
             'status' => PaymentStatus::class,
             'expires_at' => 'datetime',
             'paid_at' => 'datetime',

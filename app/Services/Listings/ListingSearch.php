@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Filters (all optional, from the query string):
  *   q, category (root or sub slug), brand, min_price, max_price (naira),
- *   condition, state (slug), verified=1, buy_now=1,
+ *   condition, state (slug), verified=1, buy_now=1, seller (user id, for a seller's profile),
  *   sort=newest|price_asc|price_desc|popular (most viewed)|hot (in demand: most buyers chatting this week)
  */
 class ListingSearch
@@ -40,6 +40,10 @@ class ListingSearch
         if (! empty($filters['category'])) {
             $ids = $this->categoryIds((string) $filters['category']);
             $query->whereIn('category_id', $ids ?: [0]);
+        }
+
+        if (! empty($filters['seller']) && is_string($filters['seller'])) {
+            $query->where('user_id', $filters['seller']);
         }
 
         if (! empty($filters['brand'])) {

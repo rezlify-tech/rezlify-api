@@ -1,0 +1,285 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Conversation;
+use App\Models\Listing;
+use App\Models\Message;
+use App\Models\Order;
+use App\Models\User;
+use App\Notifications\RezlifyEmail;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * What Rezlify emails people, and when. One place for all the wording.
+ * Sending never breaks the action that caused it: problems are logged and skipped.
+ */
+class Emails
+{
+    private const SAFETY = 'Rezlify will never ask you to pay outside the app or share your password.';
+
+    /* --------------------------------- orders --------------------------------- */
+
+    /** The buyer paid: the seller should hand the item over; the buyer gets a receipt. */
+    public static function orderPaid(Order $order): void
+    {
+        [$buyer, $seller, $title] = self::parties($order);
+        $amount = self::naira($order->item_amount);
+
+        self::send($seller, new RezlifyEmail(
+            'order_paid_seller',
+            "You've sold {$title}",
+            'You have a sale',
+            [
+                "{$buyer?->name} paid {$amount} for {$title} with Buy now (order {$order->reference}).",
+                'The money is held safely by Rezlify. Hand the item over, then mark it in the order. You\'re paid when the buyer confirms.',
+                $order->delivery_method->value === 'meetup'
+                    ? 'At the meetup, ask the buyer for their 6-digit code and enter it to get paid straight away.'
+                    : 'Send the item, then tap "Mark as sent" in the order.',
+            ],
+            'Open the order',
+            "/orders/{$order->id}",
+            self::SAFETY,
+        ));
+
+        self::send($buyer, new RezlifyEmail(
+            'order_paid_buyer',
+            "Payment received for {$title}",
+            'Your money is safe',
+            [
+                "We received {$amount} for {$title} (order {$order->reference}).",
+                "Rezlify holds it until you confirm you've got the item. If anything is wrong, report a problem in the order and we'll step in.",
+                $order->delivery_method->value === 'meetup'
+                    ? 'Your release code is in the order. Only give it to the seller after you\'ve checked the item.'
+                    : 'Confirm in the order when the item arrives.',
+            ],
+            'View your order',
+            "/orders/{$order->id}",
+        ));
+    }
+
+    public static function orderHandedOver(Order $order, int $hours): void
+    {
+        [$buyer, , $title] = self::parties($order);
+
+        self::send($buyer, new RezlifyEmail(
+            'order_handed_over',
+            "Did you get {$title}?",
+            'The seller says it\'s handed over',
+            [
+                "The seller marked {$title} as ".($order->delivery_method->value === 'meetup' ? 'handed over' : 'sent').'.',
+                "If it's all good, confirm in the order. If something's wrong, report a problem within {$hours} hours. After that, the money goes to the seller automatically.",
+            ],
+            'Confirm or report a problem',
+            "/orders/{$order->id}",
+        ));
+    }
+
+    /** Money sent to the seller; the buyer is invited to rate them. */
+    public static function orderCompleted(Order $order): void
+    {
+        [$buyer, $seller, $title] = self::parties($order);
+
+        self::send($seller, new RezlifyEmail(
+            'payout_sent',
+            self::naira($order->seller_amount).' is on its way to you',
+            'You\'ve been paid',
+            [
+                'We sent '.self::naira($order->seller_amount)." to your bank account for {$title} (order {$order->reference}).",
+                'Rezlify fee: '.self::naira($order->fee_amount).'. Transfers usually arrive within minutes.',
+            ],
+            'View the order',
+            "/orders/{$order->id}",
+        ));
+
+        self::send($buyer, new RezlifyEmail(
+            'order_completed',
+            "How was {$seller?->name}?",
+            'Order complete',
+            [
+                "Thanks for buying {$title} with Buy now.",
+                'A quick rating helps other buyers choose who to trust.',
+            ],
+            'Rate the seller',
+            "/orders/{$order->id}",
+        ));
+    }
+
+    public static function orderRefunded(Order $order, string $why): void
+    {
+        [$buyer, $seller, $title] = self::parties($order);
+        $amount = self::naira($order->item_amount);
+
+        self::send($buyer, new RezlifyEmail(
+            'refund_sent',
+            "Refund of {$amount} sent",
+            'You\'ve been refunded',
+            ["{$amount} for {$title} (order {$order->reference}) is on its way back to your bank account.", $why],
+            'View the order',
+            "/orders/{$order->id}",
+        ));
+
+        self::send($seller, new RezlifyEmail(
+            'refund_seller',
+            "Order {$order->reference} was refunded",
+            'Order refunded',
+            ["The buyer was refunded for {$title}.", $why, 'If the ad was sold through Rezlify, it\'s live again.'],
+            'View the order',
+            "/orders/{$order->id}",
+        ));
+    }
+
+    public static function disputeOpened(Order $order, string $reasonLabel): void
+    {
+        [$buyer, $seller, $title] = self::parties($order);
+
+        self::send($seller, new RezlifyEmail(
+            'dispute_seller',
+            "Problem reported on order {$order->reference}",
+            'The buyer reported a problem',
+            [
+                "{$buyer?->name} reported a problem with {$title}: {$reasonLabel}.",
+                'The money is on hold while our team looks into it. Reply to the buyer in chat and keep any proof (photos, receipts, delivery notes). We may contact you.',
+            ],
+            'View the order',
+            "/orders/{$order->id}",
+        ));
+
+        self::send($buyer, new RezlifyEmail(
+            'dispute_buyer',
+            "We've got your report on order {$order->reference}",
+            'We\'re on it',
+            [
+                "Your money for {$title} is on hold and won't go to the seller while we look into this.",
+                'Keep any photos or messages that show the problem. Our team will contact you.',
+            ],
+            'View the order',
+            "/orders/{$order->id}",
+        ));
+    }
+
+    /* --------------------------------- chats --------------------------------- */
+
+    /**
+     * New chat message, only if the other person isn't on the site right now,
+     * and at most once per chat every 30 minutes.
+     */
+    public static function newMessage(Message $message, Conversation $conversation): void
+    {
+        $toId = $message->sender_id === $conversation->buyer_id ? $conversation->seller_id : $conversation->buyer_id;
+        $to = User::find($toId);
+        if (! $to) {
+            return;
+        }
+
+        $awayMinutes = (int) config('rezlify.emails.chat_if_away_minutes', 5);
+        if ($to->last_seen_at && $to->last_seen_at->gt(now()->subMinutes($awayMinutes))) {
+            return; // they're online and will see it
+        }
+
+        $key = "email:chat:{$conversation->id}:{$to->id}";
+        if (! Cache::add($key, true, now()->addMinutes((int) config('rezlify.emails.chat_once_per_minutes', 30)))) {
+            return;
+        }
+
+        $from = User::find($message->sender_id);
+        $listing = Listing::withTrashed()->find($conversation->listing_id);
+        $preview = $message->type->value === 'image'
+            ? 'Sent you a photo'
+            : '"'.mb_strimwidth(trim((string) $message->body), 0, 140, '…').'"';
+
+        self::send($to, new RezlifyEmail(
+            'chat_message',
+            "{$from?->name} sent you a message",
+            'New message',
+            [
+                "{$from?->name} wrote about ".($listing?->title ?? 'an ad').':',
+                $preview,
+            ],
+            'Reply',
+            "/messages/{$conversation->id}",
+            'Never pay before seeing the item, and never pay outside Rezlify. Use Buy now to keep your money safe.',
+        ));
+    }
+
+    /* -------------------------------- ads -------------------------------- */
+
+    public static function listingApproved(Listing $listing): void
+    {
+        self::send(User::find($listing->user_id), new RezlifyEmail(
+            'listing_approved',
+            "Your ad is live: {$listing->title}",
+            'Your ad is live',
+            ["{$listing->title} passed review and buyers can see it now."],
+            'View your ad',
+            "/item/{$listing->slug}-{$listing->id}",
+        ));
+    }
+
+    public static function listingRejected(Listing $listing, string $reason): void
+    {
+        self::send(User::find($listing->user_id), new RezlifyEmail(
+            'listing_rejected',
+            "Your ad needs changes: {$listing->title}",
+            'Your ad wasn\'t approved',
+            ["{$listing->title} wasn't approved.", "Why: {$reason}", 'You can post it again after fixing this.'],
+            'Go to My ads',
+            '/account/ads',
+        ));
+    }
+
+    public static function listingRemoved(Listing $listing, string $reason): void
+    {
+        self::send(User::find($listing->user_id), new RezlifyEmail(
+            'listing_removed',
+            "Your ad was taken down: {$listing->title}",
+            'Your ad was taken down',
+            ["{$listing->title} was removed because it breaks our rules.", "Why: {$reason}"],
+            'Go to My ads',
+            '/account/ads',
+        ));
+    }
+
+    public static function accountSuspended(User $user, string $reason): void
+    {
+        self::send($user, new RezlifyEmail(
+            'account_suspended',
+            'Your Rezlify account has been suspended',
+            'Account suspended',
+            [
+                'Your account was suspended after a review by our team, and your live ads have been paused.',
+                "Reason: {$reason}",
+                'If you think this is a mistake, reply to this email.',
+            ],
+        ), evenIfInactive: true);
+    }
+
+    /* -------------------------------- helpers -------------------------------- */
+
+    private static function send(?User $to, RezlifyEmail $email, bool $evenIfInactive = false): void
+    {
+        if (! $to || ! $to->email || (! $evenIfInactive && ! $to->isActive())) {
+            return;
+        }
+
+        try {
+            $to->notify($email);
+        } catch (\Throwable $e) {
+            report($e); // never let an email problem break the action
+        }
+    }
+
+    /** @return array{0: ?User, 1: ?User, 2: string} */
+    private static function parties(Order $order): array
+    {
+        $users = User::whereIn('id', [$order->buyer_id, $order->seller_id])->get()->keyBy('id');
+        $title = Listing::withTrashed()->whereKey($order->listing_id)->value('title') ?? 'your item';
+
+        return [$users[$order->buyer_id] ?? null, $users[$order->seller_id] ?? null, $title];
+    }
+
+    private static function naira(int $kobo): string
+    {
+        return '₦'.number_format(intdiv($kobo, 100));
+    }
+}

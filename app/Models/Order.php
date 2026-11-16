@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DeliveryMethod;
 use App\Enums\OrderStatus;
+use App\Support\AppSettings;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,9 @@ class Order extends Model
         'delivery_note',
     ];
 
+    /** The release code never goes out in a general toArray(); OrderResource shows it to the buyer only. */
+    protected $hidden = ['release_code'];
+
     protected function casts(): array
     {
         return [
@@ -46,6 +50,8 @@ class Order extends Model
             'released_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'refunded_at' => 'datetime',
+            'release_code' => 'encrypted',
+            'release_code_attempts' => 'integer',
         ];
     }
 
@@ -86,7 +92,7 @@ class Order extends Model
 
     public function events(): HasMany
     {
-        return $this->hasMany(OrderEvent::class)->orderBy('created_at');
+        return $this->hasMany(OrderEvent::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function ledgerEntries(): HasMany
@@ -124,14 +130,21 @@ class Order extends Model
     }
 
     /**
-     * Work out the money split for an item price (kobo). The seller pays the fee.
+     * Work out the money split for an item price (kobo). The seller pays the fee:
+     * a percentage of the price, never more than the cap. Both live in the settings table
+     * (fee_percent, fee_cap_naira; a cap of 0 means no cap). Admins change them on the Settings page.
      *
      * @return array{item_amount: int, fee_amount: int, seller_amount: int}
      */
     public static function amountsFor(int $itemAmount): array
     {
-        $feePercent = (float) Setting::get('fee_percent', 2.5);
+        $feePercent = (float) AppSettings::get('fee_percent');
+        $capKobo = (int) round((float) AppSettings::get('fee_cap_naira') * 100);
+
         $fee = (int) round($itemAmount * $feePercent / 100);
+        if ($capKobo > 0) {
+            $fee = min($fee, $capKobo);
+        }
 
         return [
             'item_amount' => $itemAmount,
@@ -174,7 +187,7 @@ class Order extends Model
             }
 
             if ($next === OrderStatus::HandedOver) {
-                $hours = (int) Setting::get('auto_release_hours', 48);
+                $hours = (int) AppSettings::get('auto_release_hours');
                 $order->auto_release_at = now()->addHours($hours);
             }
 

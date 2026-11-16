@@ -6,6 +6,9 @@ use App\Models\Listing;
 use App\Services\Identity\DojahProvider;
 use App\Services\Identity\FakeProvider;
 use App\Services\Identity\IdentityProvider;
+use App\Services\Payments\FakePaymentProvider;
+use App\Services\Payments\PaymentProvider;
+use App\Services\Payments\VfdPaymentProvider;
 use App\Models\Message;
 use App\Models\User;
 use App\Support\ClientIp;
@@ -20,6 +23,18 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Buy now payments (VFD live; a fake one for local testing).
+        $this->app->singleton(PaymentProvider::class, function ($app) {
+            if (config('rezlify.payments.provider') === 'vfd') {
+                return new VfdPaymentProvider;
+            }
+            if ($app->isProduction()) {
+                throw new \RuntimeException('Set PAYMENT_PROVIDER=vfd in production.');
+            }
+
+            return new FakePaymentProvider;
+        });
+
         // Seller verification provider (Dojah live; a fake one for local testing).
         $this->app->singleton(IdentityProvider::class, function ($app) {
             $driver = config('rezlify.verification.provider');
@@ -83,7 +98,19 @@ class AppServiceProvider extends ServiceProvider
         // Looking up a bank account name as the seller types.
         RateLimiter::for('verify-lookup', fn (Request $request) => Limit::perHour(30)->by('verify-lookup:'.$request->user()?->id));
 
+        // Placing orders: generous for real buyers, stops someone locking up a seller's stock.
+        RateLimiter::for('orders', fn (Request $request) => [
+            Limit::perMinute(5)->by('orders-min:'.$request->user()?->id),
+            Limit::perHour(30)->by('orders-hour:'.$request->user()?->id),
+        ]);
+
         // General API limit.
+        // Reports: enough for real problems, not enough to flood moderators or bury a rival's ads.
+        RateLimiter::for('reports', fn (Request $request) => [
+            Limit::perMinute(5)->by('reports-min:'.$request->user()?->id),
+            Limit::perDay(30)->by('reports-day:'.$request->user()?->id),
+        ]);
+
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: ClientIp::from($request)));
     }
 }

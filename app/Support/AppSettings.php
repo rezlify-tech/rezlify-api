@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Setting;
+
+/**
+ * Business settings an admin can change from the website, without a deploy.
+ * Each one has a safe range, so a typo can't break checkout (e.g. a 150% fee).
+ * If an admin never saved a value, the default below (or config/rezlify.php) applies.
+ */
+class AppSettings
+{
+    /** @return array<string, array{group: string, label: string, hint: string, type: string, min?: float, max?: float, options?: array<string, string>, default: mixed}> */
+    public static function definitions(): array
+    {
+        return [
+            'fee_percent' => [
+                'group' => 'Buy now fee',
+                'label' => 'Fee (%)',
+                'hint' => 'Taken from the seller when an order completes. Buyers pay nothing extra.',
+                'type' => 'decimal', 'min' => 0, 'max' => 10,
+                'default' => 1.5,
+            ],
+            'fee_cap_naira' => [
+                'group' => 'Buy now fee',
+                'label' => 'Maximum fee (₦)',
+                'hint' => 'The fee never goes above this. 0 means no maximum.',
+                'type' => 'integer', 'min' => 0, 'max' => 1_000_000,
+                'default' => 3000,
+            ],
+            'payment_expires_minutes' => [
+                'group' => 'Buy now orders',
+                'label' => 'Time to pay (minutes)',
+                'hint' => 'Unpaid orders are cancelled after this and the item goes back on sale.',
+                'type' => 'integer', 'min' => 10, 'max' => 120,
+                'default' => (int) config('rezlify.payments.expires_minutes', 30),
+            ],
+            'auto_release_hours' => [
+                'group' => 'Buy now orders',
+                'label' => 'Time to report a problem (hours)',
+                'hint' => 'After the seller hands over, the buyer has this long. Then the seller is paid automatically.',
+                'type' => 'integer', 'min' => 24, 'max' => 168,
+                'default' => 48,
+            ],
+            'release_code_attempts' => [
+                'group' => 'Buy now orders',
+                'label' => 'Wrong release codes allowed',
+                'hint' => 'After this many wrong codes, the buyer has to confirm in their app instead.',
+                'type' => 'integer', 'min' => 3, 'max' => 10,
+                'default' => (int) config('rezlify.payments.release_code_attempts', 5),
+            ],
+            'listings_approval' => [
+                'group' => 'New ads',
+                'label' => 'How new ads go live',
+                'hint' => 'Smart: clean ads go live straight away, risky ones wait for a moderator.',
+                'type' => 'choice',
+                'options' => [
+                    'auto' => 'Straight away (no checks)',
+                    'smart' => 'Smart (risky ads wait for review)',
+                    'manual' => 'Every ad waits for a moderator',
+                ],
+                'default' => (string) config('rezlify.listings.approval', 'smart'),
+            ],
+        ];
+    }
+
+    public static function get(string $key): mixed
+    {
+        $def = static::definitions()[$key] ?? throw new \InvalidArgumentException("Unknown setting {$key}");
+        $raw = Setting::get($key);
+
+        if ($raw === null || $raw === '') {
+            return $def['default'];
+        }
+
+        return match ($def['type']) {
+            'integer' => (int) $raw,
+            'decimal' => (float) $raw,
+            default => isset($def['options'][$raw]) ? $raw : $def['default'],
+        };
+    }
+
+    /** Laravel validation rules for each setting, for the admin form. */
+    public static function rules(): array
+    {
+        $rules = [];
+        foreach (static::definitions() as $key => $def) {
+            $rules[$key] = match ($def['type']) {
+                'integer' => ['sometimes', 'integer', "min:{$def['min']}", "max:{$def['max']}"],
+                'decimal' => ['sometimes', 'numeric', "min:{$def['min']}", "max:{$def['max']}", 'decimal:0,2'],
+                default => ['sometimes', 'string', 'in:'.implode(',', array_keys($def['options']))],
+            };
+        }
+
+        return $rules;
+    }
+}

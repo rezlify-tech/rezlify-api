@@ -16,6 +16,7 @@ use App\Models\Message;
 use App\Models\User;
 use App\Support\ImageStore;
 use Illuminate\Database\Eloquent\Builder;
+use App\Support\Emails;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -92,6 +93,7 @@ class ChatController extends Controller
 
         $this->seen($me);
         $this->announce(new MessageSent($message, $conversation->buyer_id, $conversation->seller_id));
+        Emails::newMessage($message, $conversation);
 
         return (new ConversationResource($this->load($conversation, $me)))->response()->setStatusCode(201);
     }
@@ -191,8 +193,7 @@ class ChatController extends Controller
 
         $this->seen($me);
         $this->announce(new MessageSent($message, $conversation->buyer_id, $conversation->seller_id));
-
-        // TODO: email/push when the other person hasn't been online for a while.
+        Emails::newMessage($message, $conversation);
 
         return (new MessageResource($message->load('replyTo')))->response()->setStatusCode(201);
     }

@@ -34,6 +34,11 @@ class MessagePayload
                 'durationSeconds' => (int) ($meta['durationSeconds'] ?? 0),
                 'callerId' => $meta['callerId'] ?? null,
             ] : null,
+            // Buy now updates ("Paid ₦…", "Order complete…"): shown as a note that links to the order.
+            'order' => ($meta['kind'] ?? null) === 'order' && isset($meta['orderId']) ? [
+                'id' => $meta['orderId'],
+                'status' => $meta['status'] ?? null,
+            ] : null,
             'replyTo' => $m->reply_to_id && $m->relationLoaded('replyTo') && $m->replyTo ? [
                 'id' => $m->replyTo->id,
                 'senderId' => $m->replyTo->sender_id,

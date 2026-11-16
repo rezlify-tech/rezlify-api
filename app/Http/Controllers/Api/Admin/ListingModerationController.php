@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ModerationListingResource;
 use App\Models\Listing;
 use App\Models\ModerationLog;
+use App\Support\Emails;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -87,7 +88,7 @@ class ListingModerationController extends Controller
             ModerationLog::record($request->user(), 'listing', $listing->id, 'approved', null, ['flags' => $listing->risk_flags]);
         });
 
-        // TODO: email/notify the seller that their ad is live.
+        Emails::listingApproved($listing);
 
         return response()->json(['message' => 'Approved. The ad is live.', 'status' => $listing->status->value]);
     }
@@ -103,7 +104,7 @@ class ListingModerationController extends Controller
             ModerationLog::record($request->user(), 'listing', $listing->id, 'rejected', $reason, ['flags' => $listing->risk_flags]);
         });
 
-        // TODO: email/notify the seller with the reason.
+        Emails::listingRejected($listing, $reason);
 
         return response()->json(['message' => 'Rejected. The seller will see the reason.', 'status' => $listing->status->value]);
     }
@@ -118,6 +119,8 @@ class ListingModerationController extends Controller
             $listing->takeDown($request->user(), $reason);
             ModerationLog::record($request->user(), 'listing', $listing->id, 'removed', $reason);
         });
+
+        Emails::listingRemoved($listing, $reason);
 
         return response()->json(['message' => 'Taken down.', 'status' => $listing->status->value]);
     }
