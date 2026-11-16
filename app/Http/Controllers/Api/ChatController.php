@@ -1,0 +1,275 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\ListingStatus;
+use App\Enums\MessageType;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\ConversationResource;
+use App\Http\Resources\MessageResource;
+use App\Models\Conversation;
+use App\Models\Listing;
+use App\Models\Message;
+use App\Models\User;
+use App\Support\ImageStore;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Buyer and seller chat. One conversation per buyer per ad.
+ */
+class ChatController extends Controller
+{
+    private const PAGE = 50;
+
+    /** GET /api/conversations?filter=all|buying|selling|unread */
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $me = $request->user();
+        $this->seen($me);
+
+        $conversations = $this->baseQuery($me)
+            ->when($request->query('filter') === 'buying', fn ($q) => $q->where('buyer_id', $me->id))
+            ->when($request->query('filter') === 'selling', fn ($q) => $q->where('seller_id', $me->id))
+            ->when($request->query('filter') === 'unread', fn ($q) => $this->whereUnread($q, $me))
+            ->paginate(30)
+            ->withQueryString();
+
+        return ConversationResource::collection($conversations)->additional([
+            'unreadTotal' => $this->unreadTotal($me),
+        ]);
+    }
+
+    /** GET /api/conversations/unread-count: for the badge in the header. */
+    public function unreadCount(Request $request): JsonResponse
+    {
+        return response()->json(['count' => $this->unreadTotal($request->user())]);
+    }
+
+    /** POST /api/conversations  { listing_id, body }: message a seller about an ad. */
+    public function start(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        $data = $request->validate([
+            'listing_id' => ['required', 'string'],
+            'body' => ['required', 'string', 'min:1', 'max:2000'],
+        ], ['body.required' => 'Write a message first.']);
+
+        $listing = Listing::find($data['listing_id']);
+        if (! $listing || $listing->status !== ListingStatus::Active) {
+            abort(404, 'This ad is no longer available.');
+        }
+        if ($listing->user_id === $me->id) {
+            abort(422, "This is your own ad, so you can't message yourself about it.");
+        }
+
+        $seller = User::findOrFail($listing->user_id);
+        $this->ensureCanMessage($me, $seller);
+
+        $conversation = DB::transaction(function () use ($me, $listing, $data) {
+            $conversation = Conversation::firstOrCreate(
+                ['listing_id' => $listing->id, 'buyer_id' => $me->id],
+                ['seller_id' => $listing->user_id],
+            );
+
+            $conversation->messages()->create([
+                'sender_id' => $me->id,
+                'type' => MessageType::Text,
+                'body' => trim($data['body']),
+            ]);
+
+            $conversation->refresh()->markReadBy($me);
+
+            return $conversation;
+        });
+
+        $this->seen($me);
+
+        return (new ConversationResource($this->load($conversation, $me)))->response()->setStatusCode(201);
+    }
+
+    /**
+     * GET /api/conversations/{id}?before={messageId}|after={messageId}
+     * Latest 50 messages by default; "before" loads older ones, "after" gets new ones (for refreshing).
+     */
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $me = $request->user();
+        $conversation = $this->findFor($me, $id);
+
+        $query = $conversation->messages()->getQuery()->reorder();
+        $before = $request->integer('before');
+        $after = $request->integer('after');
+
+        if ($after) {
+            $messages = $query->where('id', '>', $after)->orderBy('id')->limit(100)->get();
+            $hasMore = false;
+        } else {
+            $messages = $query
+                ->when($before, fn ($q) => $q->where('id', '<', $before))
+                ->orderByDesc('id')
+                ->limit(self::PAGE + 1)
+                ->get();
+            $hasMore = $messages->count() > self::PAGE;
+            $messages = $messages->take(self::PAGE)->reverse()->values();
+        }
+
+        $conversation->markReadBy($me);
+        $this->seen($me);
+
+        return response()->json([
+            'conversation' => new ConversationResource($this->load($conversation, $me)),
+            'messages' => MessageResource::collection($messages),
+            'hasMore' => $hasMore,
+        ]);
+    }
+
+    /** POST /api/conversations/{id}/messages  { body } or multipart { image, body? } */
+    public function send(Request $request, int $id): JsonResponse
+    {
+        $me = $request->user();
+        $conversation = $this->findFor($me, $id);
+
+        $data = $request->validate([
+            'body' => ['nullable', 'string', 'max:2000', 'required_without:image'],
+            'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ], [
+            'body.required_without' => 'Write a message first.',
+            'image.max' => 'Photos must be 10MB or smaller.',
+        ]);
+
+        $other = User::findOrFail($conversation->otherParticipantId($me));
+        $this->ensureCanMessage($me, $other);
+
+        $message = DB::transaction(function () use ($request, $conversation, $me, $data) {
+            if ($request->hasFile('image')) {
+                $photo = ImageStore::store($request->file('image'), "chat/{$conversation->id}");
+                $message = $conversation->messages()->create([
+                    'sender_id' => $me->id,
+                    'type' => MessageType::Image,
+                    'body' => isset($data['body']) ? trim($data['body']) : null,
+                    'meta' => $photo,
+                ]);
+            } else {
+                $message = $conversation->messages()->create([
+                    'sender_id' => $me->id,
+                    'type' => MessageType::Text,
+                    'body' => trim($data['body']),
+                ]);
+            }
+
+            $conversation->refresh()->markReadBy($me);
+
+            return $message;
+        });
+
+        $this->seen($me);
+
+        // TODO: live delivery (Reverb) and an email/push when the other person is away.
+
+        return (new MessageResource($message))->response()->setStatusCode(201);
+    }
+
+    /** POST /api/conversations/{id}/read */
+    public function read(Request $request, int $id): JsonResponse
+    {
+        $this->findFor($request->user(), $id)->markReadBy($request->user());
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** POST /api/users/{id}/block */
+    public function block(Request $request, string $userId): JsonResponse
+    {
+        $me = $request->user();
+        if ($userId === $me->id) {
+            abort(422, "You can't block yourself.");
+        }
+        User::findOrFail($userId);
+
+        $me->blockedUsers()->syncWithoutDetaching([$userId => ['created_at' => now()]]);
+
+        return response()->json(['message' => "Blocked. They can't message you any more."]);
+    }
+
+    /** DELETE /api/users/{id}/block */
+    public function unblock(Request $request, string $userId): JsonResponse
+    {
+        $request->user()->blockedUsers()->detach($userId);
+
+        return response()->json(['message' => 'Unblocked.']);
+    }
+
+    /* -------------------------------- helpers -------------------------------- */
+
+    private function baseQuery(User $me): Builder
+    {
+        return Conversation::query()
+            ->select('conversations.*')
+            ->for($me)
+            ->addSelect(['i_blocked_them' => DB::table('blocks')
+                ->selectRaw('1')
+                ->where('blocks.user_id', $me->id)
+                ->whereRaw('blocks.blocked_user_id = CASE WHEN conversations.buyer_id = ? THEN conversations.seller_id ELSE conversations.buyer_id END', [$me->id])
+                ->limit(1)])
+            ->with(['listing.coverPhoto', 'buyer', 'seller', 'latestMessage']);
+    }
+
+    private function load(Conversation $conversation, User $me): Conversation
+    {
+        return $this->baseQuery($me)->whereKey($conversation->id)->firstOrFail();
+    }
+
+    private function findFor(User $me, int $id): Conversation
+    {
+        $conversation = Conversation::find($id);
+
+        // Not yours? Same answer as "doesn't exist".
+        if (! $conversation || ! $conversation->isParticipant($me)) {
+            abort(404, 'Conversation not found.');
+        }
+
+        return $conversation;
+    }
+
+    private function whereUnread(Builder $query, User $me): Builder
+    {
+        return $query->where(fn (Builder $w) => $w
+            ->where(fn (Builder $b) => $b->where('buyer_id', $me->id)
+                ->where(fn ($r) => $r->whereNull('buyer_last_read_id')->orWhereColumn('buyer_last_read_id', '<', 'last_message_id')))
+            ->orWhere(fn (Builder $s) => $s->where('seller_id', $me->id)
+                ->where(fn ($r) => $r->whereNull('seller_last_read_id')->orWhereColumn('seller_last_read_id', '<', 'last_message_id'))))
+            ->whereNotNull('last_message_id');
+    }
+
+    private function unreadTotal(User $me): int
+    {
+        return $this->whereUnread(Conversation::query()->for($me)->reorder(), $me)->count();
+    }
+
+    /** Either side blocking stops new messages. */
+    private function ensureCanMessage(User $me, User $other): void
+    {
+        if (! $other->isActive()) {
+            abort(403, "This account isn't active, so you can't message them.");
+        }
+        if ($me->hasBlocked($other)) {
+            abort(403, 'You blocked this person. Unblock them to send a message.');
+        }
+        if ($other->hasBlocked($me)) {
+            abort(403, "You can't message this person.");
+        }
+    }
+
+    /** Update "last seen", at most once a minute (one small query, no need to load the field first). */
+    private function seen(User $me): void
+    {
+        User::query()
+            ->whereKey($me->id)
+            ->where(fn ($q) => $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinute()))
+            ->update(['last_seen_at' => now()]);
+    }
+}

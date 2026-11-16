@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Admin\ListingModerationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Middleware\EnsureStaff;
@@ -47,6 +48,19 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
     Route::delete('/me/listings/{id}', [MyListingController::class, 'destroy']);
+
+    // Chat
+    Route::get('/conversations', [ChatController::class, 'index']);
+    Route::get('/conversations/unread-count', [ChatController::class, 'unreadCount']);
+    Route::get('/conversations/{id}', [ChatController::class, 'show'])->whereNumber('id');
+    Route::post('/conversations/{id}/read', [ChatController::class, 'read'])->whereNumber('id');
+    Route::middleware('throttle:chat')->group(function () {
+        Route::post('/conversations', [ChatController::class, 'start']);
+        Route::post('/conversations/{id}/messages', [ChatController::class, 'send'])->whereNumber('id');
+    });
+
+    Route::post('/users/{id}/block', [ChatController::class, 'block']);
+    Route::delete('/users/{id}/block', [ChatController::class, 'unblock']);
 });
 
 /* --------------------------- moderators and admins --------------------------- */

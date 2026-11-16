@@ -12,12 +12,22 @@ class Conversation extends Model
 {
     protected $fillable = ['listing_id', 'buyer_id', 'seller_id', 'last_message_at', 'buyer_read_at', 'seller_read_at'];
 
+    /** Defaults for a new conversation, so they're right before the first save. */
+    protected $attributes = [
+        'last_message_id' => null,
+        'buyer_last_read_id' => null,
+        'seller_last_read_id' => null,
+    ];
+
     protected function casts(): array
     {
         return [
             'last_message_at' => 'datetime',
             'buyer_read_at' => 'datetime',
             'seller_read_at' => 'datetime',
+            'last_message_id' => 'integer',
+            'buyer_last_read_id' => 'integer',
+            'seller_last_read_id' => 'integer',
         ];
     }
 
@@ -66,14 +76,26 @@ class Conversation extends Model
 
     public function hasUnreadFor(User $user): bool
     {
-        $readAt = $this->buyer_id === $user->getKey() ? $this->buyer_read_at : $this->seller_read_at;
+        $readId = $this->buyer_id === $user->getKey() ? $this->buyer_last_read_id : $this->seller_last_read_id;
 
-        return $this->last_message_at !== null && ($readAt === null || $readAt->lt($this->last_message_at));
+        return $this->last_message_id !== null && ($readId === null || $readId < $this->last_message_id);
     }
 
+    /** The other person has read up to this message (for "Seen"). */
+    public function lastReadIdOf(string $userId): ?int
+    {
+        return $this->buyer_id === $userId ? $this->buyer_last_read_id : $this->seller_last_read_id;
+    }
+
+    /** Mark everything up to the latest message as read by this user. */
     public function markReadBy(User $user): void
     {
-        $column = $this->buyer_id === $user->getKey() ? 'buyer_read_at' : 'seller_read_at';
-        $this->forceFill([$column => now()])->save();
+        $isBuyer = $this->buyer_id === $user->getKey();
+        $latest = $this->last_message_id ?? $this->messages()->getQuery()->reorder()->max('id');
+
+        $this->forceFill([
+            $isBuyer ? 'buyer_read_at' : 'seller_read_at' => now(),
+            $isBuyer ? 'buyer_last_read_id' : 'seller_last_read_id' => $latest,
+        ])->save();
     }
 }

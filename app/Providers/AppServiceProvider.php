@@ -48,6 +48,12 @@ class AppServiceProvider extends ServiceProvider
         // Posting ads: stops spam floods while leaving plenty of room for real shops.
         RateLimiter::for('post-ad', fn (Request $request) => Limit::perHour(30)->by('post-ad:'.$request->user()?->id));
 
+        // Chat: plenty for a real conversation, too few for spam blasts.
+        RateLimiter::for('chat', fn (Request $request) => [
+            Limit::perMinute(30)->by('chat-min:'.$request->user()?->id),
+            Limit::perDay(1000)->by('chat-day:'.$request->user()?->id),
+        ]);
+
         // General API limit.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: ClientIp::from($request)));
     }

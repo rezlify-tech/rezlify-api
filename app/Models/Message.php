@@ -28,7 +28,10 @@ class Message extends Model
         });
 
         static::created(function (Message $message) {
-            $message->conversation()->update(['last_message_at' => $message->created_at]);
+            $message->conversation()->update([
+                'last_message_at' => $message->created_at,
+                'last_message_id' => $message->id,
+            ]);
         });
     }
 
