@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\MyListingController;
+use App\Http\Controllers\Api\VerificationController;
 use App\Http\Middleware\EnsureStaff;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -45,6 +46,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
 
     Route::get('/listings', [ListingController::class, 'index']);
+    Route::get('/listings/shelves', [ListingController::class, 'shelves']);
     Route::get('/listings/{id}', [ListingController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
 });
 
@@ -66,6 +68,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/conversations', [ChatController::class, 'start']);
         Route::post('/conversations/{id}/messages', [ChatController::class, 'send'])->whereNumber('id');
     });
+    Route::delete('/conversations/{id}/messages/{messageId}', [ChatController::class, 'destroy'])->whereNumber(['id', 'messageId']);
+
+    // Seller verification (BVN/NIN + selfie, then a bank account in the same name)
+    Route::get('/verification', [VerificationController::class, 'status']);
+    Route::get('/verification/banks', [VerificationController::class, 'banks']);
+    Route::post('/verification/identity', [VerificationController::class, 'identity'])->middleware('throttle:verify');
+    Route::post('/verification/account/lookup', [VerificationController::class, 'lookup'])->middleware('throttle:verify-lookup');
+    Route::post('/verification/account', [VerificationController::class, 'account'])->middleware('throttle:verify');
 
     // Voice calls
     Route::get('/calls/ice', [CallController::class, 'ice']);

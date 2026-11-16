@@ -3,6 +3,9 @@
 namespace App\Providers;
 
 use App\Models\Listing;
+use App\Services\Identity\DojahProvider;
+use App\Services\Identity\FakeProvider;
+use App\Services\Identity\IdentityProvider;
 use App\Models\Message;
 use App\Models\User;
 use App\Support\ClientIp;
@@ -17,7 +20,18 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Seller verification provider (Dojah live; a fake one for local testing).
+        $this->app->singleton(IdentityProvider::class, function ($app) {
+            $driver = config('rezlify.verification.provider');
+            if ($driver === 'dojah') {
+                return new DojahProvider;
+            }
+            if ($app->isProduction()) {
+                throw new \RuntimeException('Set IDENTITY_PROVIDER=dojah in production.');
+            }
+
+            return new FakeProvider;
+        });
     }
 
     public function boot(): void
@@ -59,6 +73,15 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(6)->by('calls-min:'.$request->user()?->id),
             Limit::perHour(60)->by('calls-hour:'.$request->user()?->id),
         ]);
+
+        // Verification checks cost money per call: a few honest retries, no brute-forcing BVNs.
+        RateLimiter::for('verify', fn (Request $request) => [
+            Limit::perHour(6)->by('verify-hour:'.$request->user()?->id),
+            Limit::perDay(15)->by('verify-day:'.$request->user()?->id),
+        ]);
+
+        // Looking up a bank account name as the seller types.
+        RateLimiter::for('verify-lookup', fn (Request $request) => Limit::perHour(30)->by('verify-lookup:'.$request->user()?->id));
 
         // General API limit.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: ClientIp::from($request)));

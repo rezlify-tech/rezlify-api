@@ -3,7 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\ListingStatus;
-use App\Enums\MessageType;
+use App\Support\MessagePayload;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -44,10 +44,7 @@ class ConversationResource extends JsonResource
                 'lastSeenAt' => $other->last_seen_at?->toIso8601String(),
             ],
             'lastMessage' => $last ? [
-                'preview' => match ($last->type) {
-                    MessageType::Image => 'Photo',
-                    default => mb_strimwidth((string) $last->body, 0, 90, '…'),
-                },
+                'preview' => MessagePayload::preview($last),
                 'isMine' => $last->sender_id === $me->id,
                 'createdAt' => $last->created_at->toIso8601String(),
             ] : null,

@@ -32,6 +32,13 @@ return [
         'key' => env('API_PROXY_KEY'),
     ],
 
+    // Identity and bank account checks for seller verification (see App\Services\Identity).
+    'dojah' => [
+        'app_id' => env('DOJAH_APP_ID'),
+        'secret_key' => env('DOJAH_SECRET_KEY'),
+        'base_url' => env('DOJAH_BASE_URL', 'https://sandbox.dojah.io'),
+    ],
+
     // Voice calls: STUN finds a direct line, TURN relays when networks block it. See App\Support\IceServers.
     'turn' => [
         'stun_urls' => env('STUN_URLS', 'stun:stun.l.google.com:19302,stun:stun1.l.google.com:19302'),

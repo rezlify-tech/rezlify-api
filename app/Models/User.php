@@ -84,6 +84,12 @@ class User extends Authenticatable
         return $this->hasMany(IdentityVerification::class);
     }
 
+    public function identityVerification(): HasOne
+    {
+        // The latest approved identity check.
+        return $this->hasOne(IdentityVerification::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'approved'));
+    }
+
     public function payoutAccounts(): HasMany
     {
         return $this->hasMany(PayoutAccount::class);

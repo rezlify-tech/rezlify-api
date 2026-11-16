@@ -15,6 +15,7 @@ class PayoutAccount extends Model
         'account_number',
         'account_last4',
         'account_name',
+        'provider_reference',
         'is_default',
     ];
 

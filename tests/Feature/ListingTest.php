@@ -178,3 +178,45 @@ it("doesn't let you change someone else's ad", function () {
 
     expect(Listing::find($id)->status)->toBe(ListingStatus::Active);
 });
+
+it('sorts by most viewed and by most buyers chatting this week', function () {
+    $this->seed(DemoListingSeeder::class);
+
+    $hp = Listing::where('title', 'like', 'HP EliteBook%')->first();
+    $ps5 = Listing::where('title', 'like', 'PS5%')->first();
+    $hp->forceFill(['views_count' => 500])->save();
+
+    $this->getJson('/api/listings?sort=popular')->assertOk()->assertJsonPath('data.0.id', $hp->id);
+
+    // Two different buyers start chats about the PS5.
+    foreach (range(1, 2) as $i) {
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson('/api/conversations', ['listing_id' => $ps5->id, 'body' => 'Still available?'])->assertCreated();
+    }
+    app('auth')->forgetGuards();
+
+    $this->getJson('/api/listings?sort=hot')->assertOk()->assertJsonPath('data.0.id', $ps5->id);
+});
+
+it('serves all homepage shelves in one request', function () {
+    $this->seed(DemoListingSeeder::class);
+
+    $this->getJson('/api/listings/shelves')
+        ->assertOk()
+        ->assertJsonCount(6, 'data.new')
+        ->assertJsonCount(4, 'data.protected')
+        ->assertJsonCount(1, 'data.bargains')
+        ->assertJsonStructure(['data' => ['hot', 'popular', 'new', 'protected', 'bargains', 'verified']]);
+});
+
+it('records where a sold item was sold', function () {
+    config(['rezlify.listings.approval' => 'auto']);
+    Sanctum::actingAs(User::factory()->create());
+    $id = $this->post('/api/listings', phoneAd(), ['Accept' => 'application/json'])->json('data.id');
+
+    $this->patchJson("/api/me/listings/{$id}", ['status' => 'sold', 'sold_via' => 'rezlify'])->assertOk();
+    expect(Listing::find($id)->sold_via)->toBe('rezlify');
+
+    $this->patchJson("/api/me/listings/{$id}", ['status' => 'active'])->assertOk();
+    expect(Listing::find($id)->sold_via)->toBeNull();
+});

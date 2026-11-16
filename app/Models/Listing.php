@@ -264,11 +264,13 @@ class Listing extends Model
         return $this->belongsTo(User::class, 'reviewed_by');
     }
 
-    public function markSold(): void
+    /** @param  string|null  $via  "rezlify" or "elsewhere", as the seller told us. */
+    public function markSold(?string $via = null): void
     {
         $this->forceFill([
             'status' => ListingStatus::Sold,
             'sold_at' => now(),
+            'sold_via' => $via,
         ])->save();
     }
 }

@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Filters (all optional, from the query string):
  *   q, category (root or sub slug), brand, min_price, max_price (naira),
- *   condition, state (slug), verified=1, buy_now=1, sort=newest|price_asc|price_desc
+ *   condition, state (slug), verified=1, buy_now=1,
+ *   sort=newest|price_asc|price_desc|popular (most viewed)|hot (in demand: most buyers chatting this week)
  */
 class ListingSearch
 {
@@ -75,6 +76,12 @@ class ListingSearch
         match ($filters['sort'] ?? 'newest') {
             'price_asc' => $query->orderBy('price')->orderByDesc('published_at'),
             'price_desc' => $query->orderByDesc('price')->orderByDesc('published_at'),
+            'popular' => $query->orderByDesc('views_count')->orderByDesc('published_at'),
+            'hot' => $query
+                ->withCount(['conversations as recent_chats_count' => fn ($c) => $c->where('created_at', '>=', now()->subDays(7))])
+                ->orderByDesc('recent_chats_count')
+                ->orderByDesc('views_count')
+                ->orderByDesc('published_at'),
             default => $this->newestFirst($query, $term),
         };
 

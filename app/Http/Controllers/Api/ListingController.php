@@ -26,6 +26,34 @@ class ListingController extends Controller
         return ListingSummaryResource::collection($search->paginate($filters, $request->user('sanctum')));
     }
 
+    /** The homepage shelves, in the order they appear. Each is a normal search. */
+    private const SHELVES = [
+        'hot' => ['sort' => 'hot'],
+        'popular' => ['sort' => 'popular'],
+        'new' => ['sort' => 'newest'],
+        'protected' => ['buy_now' => '1'],
+        'bargains' => ['max_price' => '50000', 'sort' => 'newest'],
+        'verified' => ['verified' => '1'],
+    ];
+
+    /**
+     * GET /api/listings/shelves: every homepage shelf in one request (up to 10 ads each).
+     * Cached for a minute: the same for everyone, and cheap to serve to lots of visitors.
+     */
+    public function shelves(ListingSearch $search): JsonResponse
+    {
+        $data = Cache::remember('listings:shelves', now()->addMinute(), function () use ($search) {
+            $out = [];
+            foreach (self::SHELVES as $key => $filters) {
+                $out[$key] = ListingSummaryResource::collection($search->query($filters)->limit(10)->get())->resolve();
+            }
+
+            return $out;
+        });
+
+        return response()->json(['data' => $data]);
+    }
+
     /** GET /api/listings/{id}: the item page, plus similar ads. */
     public function show(Request $request, string $id): JsonResponse
     {

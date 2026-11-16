@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Message extends Model
 {
-    protected $fillable = ['conversation_id', 'sender_id', 'type', 'body', 'meta', 'flagged'];
+    protected $fillable = ['conversation_id', 'sender_id', 'reply_to_id', 'type', 'body', 'meta', 'flagged'];
 
     protected $touches = ['conversation'];
 
@@ -18,6 +18,7 @@ class Message extends Model
             'type' => MessageType::class,
             'meta' => 'array',
             'flagged' => 'boolean',
+            'unsent_at' => 'datetime',
         ];
     }
 
@@ -43,6 +44,25 @@ class Message extends Model
     public function sender(): BelongsTo
     {
         return $this->belongsTo(User::class, 'sender_id');
+    }
+
+    public function replyTo(): BelongsTo
+    {
+        return $this->belongsTo(Message::class, 'reply_to_id');
+    }
+
+    public function isUnsent(): bool
+    {
+        return $this->unsent_at !== null;
+    }
+
+    /** Your own text or photo, not yet deleted, and recent enough (config rezlify.chat.unsend_minutes). */
+    public function canBeUnsentBy(User $user): bool
+    {
+        return $this->sender_id === $user->getKey()
+            && ! $this->isUnsent()
+            && in_array($this->type, [MessageType::Text, MessageType::Image], true)
+            && $this->created_at->gt(now()->subMinutes((int) config('rezlify.chat.unsend_minutes', 60)));
     }
 
     /**

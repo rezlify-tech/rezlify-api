@@ -10,6 +10,21 @@ return [
     // Order references look like RZ-7KQ2M9. Must match the website's site.ts.
     'order_prefix' => env('ORDER_PREFIX', 'RZ'),
 
+    'verification' => [
+        // "dojah" for real checks, "fake" for local testing without keys (never allowed in production).
+        'provider' => env('IDENTITY_PROVIDER', 'fake'),
+        // Lowest selfie match confidence (0–100) we accept, even if the provider says "match".
+        'min_selfie_score' => (float) env('IDENTITY_MIN_SELFIE_SCORE', 70),
+        // Names the fake provider returns, so you can test with your own name.
+        'fake_first_name' => env('FAKE_IDENTITY_FIRST_NAME', 'Ada'),
+        'fake_last_name' => env('FAKE_IDENTITY_LAST_NAME', 'Okafor'),
+    ],
+
+    'chat' => [
+        // How long after sending you can still "delete for everyone".
+        'unsend_minutes' => (int) env('CHAT_UNSEND_MINUTES', 60),
+    ],
+
     'listings' => [
         // How new ads are approved:
         //   "auto"   every ad goes live straight away (handy while developing)

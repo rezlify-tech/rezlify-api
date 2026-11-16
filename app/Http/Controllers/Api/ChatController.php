@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\ListingStatus;
 use App\Enums\MessageType;
 use App\Events\ConversationRead;
+use App\Events\MessageDeleted;
 use App\Events\MessageSent;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ConversationResource;
@@ -104,7 +105,7 @@ class ChatController extends Controller
         $me = $request->user();
         $conversation = $this->findFor($me, $id);
 
-        $query = $conversation->messages()->getQuery()->reorder();
+        $query = $conversation->messages()->getQuery()->reorder()->with('replyTo');
         $before = $request->integer('before');
         $after = $request->integer('after');
 
@@ -142,6 +143,7 @@ class ChatController extends Controller
         $data = $request->validate([
             'body' => ['nullable', 'string', 'max:2000', 'required_without:image'],
             'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'reply_to' => ['nullable', 'integer'],
         ], [
             'body.required_without' => 'Write a message first.',
             'image.max' => 'Photos must be 10MB or smaller.',
@@ -150,11 +152,25 @@ class ChatController extends Controller
         $other = User::findOrFail($conversation->otherParticipantId($me));
         $this->ensureCanMessage($me, $other);
 
-        $message = DB::transaction(function () use ($request, $conversation, $me, $data) {
+        // Replying: the quoted message must be in this same chat (and not a call note).
+        $replyToId = null;
+        if (! empty($data['reply_to'])) {
+            $replyToId = Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->whereKey($data['reply_to'])
+                ->where('type', '!=', MessageType::System)
+                ->value('id');
+            if (! $replyToId) {
+                abort(422, "The message you're replying to isn't in this chat.");
+            }
+        }
+
+        $message = DB::transaction(function () use ($request, $conversation, $me, $data, $replyToId) {
             if ($request->hasFile('image')) {
                 $photo = ImageStore::store($request->file('image'), "chat/{$conversation->id}");
                 $message = $conversation->messages()->create([
                     'sender_id' => $me->id,
+                    'reply_to_id' => $replyToId,
                     'type' => MessageType::Image,
                     'body' => isset($data['body']) ? trim($data['body']) : null,
                     'meta' => $photo,
@@ -162,6 +178,7 @@ class ChatController extends Controller
             } else {
                 $message = $conversation->messages()->create([
                     'sender_id' => $me->id,
+                    'reply_to_id' => $replyToId,
                     'type' => MessageType::Text,
                     'body' => trim($data['body']),
                 ]);
@@ -177,7 +194,38 @@ class ChatController extends Controller
 
         // TODO: email/push when the other person hasn't been online for a while.
 
-        return (new MessageResource($message))->response()->setStatusCode(201);
+        return (new MessageResource($message->load('replyTo')))->response()->setStatusCode(201);
+    }
+
+    /**
+     * DELETE /api/conversations/{id}/messages/{messageId}: "delete for everyone".
+     * Only your own text or photo, within the time limit. Both people then see
+     * "This message was deleted"; the original stays in the database for reports and disputes.
+     */
+    public function destroy(Request $request, int $id, int $messageId): JsonResponse
+    {
+        $me = $request->user();
+        $conversation = $this->findFor($me, $id);
+
+        $message = Message::query()->where('conversation_id', $conversation->id)->whereKey($messageId)->first();
+        if (! $message) {
+            abort(404, 'Message not found.');
+        }
+        if ($message->sender_id !== $me->id) {
+            abort(403, 'You can only delete your own messages.');
+        }
+        if ($message->isUnsent()) {
+            return response()->json(['data' => new MessageResource($message->load('replyTo'))]);
+        }
+        if (! $message->canBeUnsentBy($me)) {
+            abort(422, 'Messages can only be deleted within '.config('rezlify.chat.unsend_minutes', 60).' minutes of sending.');
+        }
+
+        $message->forceFill(['unsent_at' => now()])->save();
+
+        $this->announce(new MessageDeleted($message, $conversation->buyer_id, $conversation->seller_id));
+
+        return response()->json(['data' => new MessageResource($message->load('replyTo'))]);
     }
 
     /** POST /api/conversations/{id}/read */

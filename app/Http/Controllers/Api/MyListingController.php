@@ -61,6 +61,8 @@ class MyListingController extends Controller
 
         $data = $request->validate([
             'status' => ['required', Rule::in(['sold', 'paused', 'active'])],
+            // Asked when marking sold: where did it sell?
+            'sold_via' => ['nullable', Rule::in(['rezlify', 'elsewhere'])],
         ]);
 
         $allowed = match ($data['status']) {
@@ -73,12 +75,13 @@ class MyListingController extends Controller
         }
 
         match ($data['status']) {
-            'sold' => $listing->markSold(),
+            'sold' => $listing->markSold($data['sold_via'] ?? null),
             'paused' => $listing->forceFill(['status' => ListingStatus::Paused])->save(),
             // Reposting: back to live (it was approved before), with a fresh date.
             'active' => $listing->forceFill([
                 'status' => ListingStatus::Active,
                 'sold_at' => null,
+                'sold_via' => null,
                 'published_at' => $listing->published_at ? now() : null,
             ])->save(),
         };

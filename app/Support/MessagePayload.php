@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\MessageType;
+use App\Models\Message;
+
+/**
+ * One chat message as the website sees it. Used by the API response and the live update,
+ * so both always have the same shape. ("isMine" is added per person by MessageResource.)
+ * Load the replyTo relation first when sending a list.
+ */
+class MessagePayload
+{
+    public static function make(Message $m): array
+    {
+        $meta = $m->meta ?? [];
+        $unsent = $m->isUnsent();
+
+        return [
+            'id' => $m->id,
+            'conversationId' => $m->conversation_id,
+            'type' => $m->type->value,
+            // Deleted for everyone: the content is never sent again (it stays in the database for reports).
+            'body' => $unsent ? null : $m->body,
+            'image' => ! $unsent && isset($meta['path']) ? [
+                'url' => ImageStore::url($meta['path']),
+                'width' => $meta['width'] ?? null,
+                'height' => $meta['height'] ?? null,
+            ] : null,
+            // Voice call notes: "Missed voice call", "Voice call · 02:34".
+            'call' => ($meta['kind'] ?? null) === 'call' ? [
+                'status' => $meta['status'] ?? null,
+                'durationSeconds' => (int) ($meta['durationSeconds'] ?? 0),
+                'callerId' => $meta['callerId'] ?? null,
+            ] : null,
+            'replyTo' => $m->reply_to_id && $m->relationLoaded('replyTo') && $m->replyTo ? [
+                'id' => $m->replyTo->id,
+                'senderId' => $m->replyTo->sender_id,
+                'preview' => self::preview($m->replyTo),
+            ] : null,
+            'deleted' => $unsent,
+            'senderId' => $m->sender_id,
+            'flagged' => ! $unsent && (bool) $m->flagged,
+            'createdAt' => $m->created_at->toIso8601String(),
+        ];
+    }
+
+    /** Short text for quotes and the inbox: "Photo", "Deleted message", or the first line of text. */
+    public static function preview(Message $m): string
+    {
+        if ($m->isUnsent()) {
+            return 'Deleted message';
+        }
+        if ($m->type === MessageType::Image) {
+            return $m->body ? 'Photo: '.mb_strimwidth($m->body, 0, 80, '…') : 'Photo';
+        }
+
+        return mb_strimwidth(trim((string) $m->body), 0, 120, '…');
+    }
+}

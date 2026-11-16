@@ -3,7 +3,7 @@
 namespace App\Events;
 
 use App\Models\Message;
-use App\Support\ImageStore;
+use App\Support\MessagePayload;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -36,30 +36,11 @@ class MessageSent implements ShouldBroadcastNow
     /** Same shape as MessageResource, minus "isMine" (each browser works that out from senderId). */
     public function broadcastWith(): array
     {
-        $m = $this->message;
-        $meta = $m->meta ?? [];
+        $this->message->loadMissing('replyTo');
 
         return [
-            'conversationId' => $m->conversation_id,
-            'message' => [
-                'id' => $m->id,
-                'type' => $m->type->value,
-                'body' => $m->body,
-                'image' => isset($meta['path']) ? [
-                    'url' => ImageStore::url($meta['path']),
-                    'width' => $meta['width'] ?? null,
-                    'height' => $meta['height'] ?? null,
-                ] : null,
-                // Voice call notes: "Missed voice call", "Voice call · 02:34".
-                'call' => ($meta['kind'] ?? null) === 'call' ? [
-                    'status' => $meta['status'] ?? null,
-                    'durationSeconds' => (int) ($meta['durationSeconds'] ?? 0),
-                    'callerId' => $meta['callerId'] ?? null,
-                ] : null,
-                'senderId' => $m->sender_id,
-                'flagged' => (bool) $m->flagged,
-                'createdAt' => $m->created_at->toIso8601String(),
-            ],
+            'conversationId' => $this->message->conversation_id,
+            'message' => MessagePayload::make($this->message),
         ];
     }
 }
