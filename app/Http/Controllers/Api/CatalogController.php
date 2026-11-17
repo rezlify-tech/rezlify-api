@@ -19,7 +19,7 @@ class CatalogController extends Controller
     /** GET /api/catalog/categories: roots with their sub-categories, fields and live ad counts. */
     public function categories(): JsonResponse
     {
-        $data = Cache::remember('catalog:categories', now()->addMinutes(10), function () {
+        $data = Cache::remember('catalog:categories:v2', now()->addMinutes(10), function () {
             $counts = DB::table('listings')
                 ->where('status', ListingStatus::Active->value)
                 ->whereNull('deleted_at')
@@ -57,31 +57,34 @@ class CatalogController extends Controller
                         'children' => $children,
                     ];
                 })
-                ->values();
+                ->values()
+                // Plain arrays: the cache won't store PHP objects like Collections.
+                ->toArray();
         });
 
         return response()->json(['data' => $data]);
     }
 
-    /** GET /api/catalog/locations: states with their cities. */
     /** GET /api/features: which parts of the app are switched on (set by admins in Settings). */
     public function features(): JsonResponse
     {
         return response()->json(['verification' => \App\Support\AppSettings::verificationOpen()]);
     }
 
+    /** GET /api/catalog/locations: states with their cities. */
     public function locations(): JsonResponse
     {
-        $data = Cache::remember('catalog:locations', now()->addDay(), fn () => State::query()
+        $data = Cache::remember('catalog:locations:v2', now()->addDay(), fn () => State::query()
             ->with(['cities' => fn ($q) => $q->orderBy('name')])
             ->orderBy('name')
             ->get()
             ->map(fn (State $state) => [
                 'name' => $state->name,
                 'slug' => $state->slug,
-                'cities' => $state->cities->map(fn ($c) => ['name' => $c->name, 'slug' => $c->slug])->values(),
+                'cities' => $state->cities->map(fn ($c) => ['name' => $c->name, 'slug' => $c->slug])->values()->all(),
             ])
-            ->values());
+            ->values()
+            ->all());
 
         return response()->json(['data' => $data]);
     }
