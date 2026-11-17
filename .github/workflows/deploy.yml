@@ -101,11 +101,16 @@ jobs:
             "$SSH_USER@$SSH_HOST" "cd /var/www/rezlify-api && bash deploy/deploy.sh"
 
       - name: Check the API answers
+        # PHP and the workers have just restarted, so give it a few tries before calling it broken.
         run: |
-          sleep 3
-          code=$(curl -s -o /dev/null -w '%{http_code}' https://api.rezlify.com/api/catalog/categories)
-          echo "API returned $code"
-          test "$code" = "200"
+          for i in 1 2 3 4 5 6; do
+            sleep 5
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://api.rezlify.com/api/catalog/categories)
+            echo "Try $i: API returned $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+          done
+          echo "The API is still not answering properly. Check storage/logs on the server."
+          exit 1
 
       - name: Remove the key
         if: always()
