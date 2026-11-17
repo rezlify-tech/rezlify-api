@@ -10,7 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "intervention/image": "^4.4",
+        "intervention/image": "^3.11",
         "laravel/framework": "^13.17",
         "laravel/horizon": "^5.51",
         "laravel/reverb": "^1.0",
