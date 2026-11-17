@@ -24,7 +24,9 @@ class CatalogController extends Controller
                 ->where('status', ListingStatus::Active->value)
                 ->whereNull('deleted_at')
                 ->groupBy('category_id')
-                ->pluck(DB::raw('count(*)'), 'category_id');
+                // Named column: PostgreSQL calls an unnamed count(*) "count", SQLite calls it "count(*)".
+                ->selectRaw('category_id, count(*) as total')
+                ->pluck('total', 'category_id');
 
             return Category::query()
                 ->roots()
