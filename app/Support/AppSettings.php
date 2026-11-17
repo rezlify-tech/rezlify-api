@@ -62,6 +62,17 @@ class AppSettings
                 ],
                 'default' => (string) config('rezlify.listings.approval', 'smart'),
             ],
+            'seller_verification' => [
+                'group' => 'Seller verification',
+                'label' => 'ID check and bank accounts',
+                'hint' => 'While paused, anyone who tries to get verified sees "Coming soon, our developers are working on it".',
+                'type' => 'choice',
+                'options' => [
+                    'paused' => 'Paused (coming soon)',
+                    'open' => 'Open (sellers can get verified)',
+                ],
+                'default' => config('rezlify.verification.open') ? 'open' : 'paused',
+            ],
         ];
     }
 
@@ -79,6 +90,12 @@ class AppSettings
             'decimal' => (float) $raw,
             default => isset($def['options'][$raw]) ? $raw : $def['default'],
         };
+    }
+
+    /** Can sellers verify their ID and add a bank account right now? */
+    public static function verificationOpen(): bool
+    {
+        return static::get('seller_verification') === 'open';
     }
 
     /** Laravel validation rules for each setting, for the admin form. */

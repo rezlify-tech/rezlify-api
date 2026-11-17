@@ -62,6 +62,12 @@ class CatalogController extends Controller
     }
 
     /** GET /api/catalog/locations: states with their cities. */
+    /** GET /api/features: which parts of the app are switched on (set by admins in Settings). */
+    public function features(): JsonResponse
+    {
+        return response()->json(['verification' => \App\Support\AppSettings::verificationOpen()]);
+    }
+
     public function locations(): JsonResponse
     {
         $data = Cache::remember('catalog:locations', now()->addDay(), fn () => State::query()

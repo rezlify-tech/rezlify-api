@@ -72,6 +72,7 @@ Route::get('/listings/{id}/share.jpg', ShareImageController::class)->where('id',
 Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/categories', [CatalogController::class, 'categories']);
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
+    Route::get('/features', [CatalogController::class, 'features']);
 
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);

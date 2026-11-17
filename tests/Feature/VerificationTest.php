@@ -17,6 +17,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     config([
+        'rezlify.verification.open' => true,
         'rezlify.verification.provider' => 'fake',
         'rezlify.verification.fake_first_name' => 'Ada',
         'rezlify.verification.fake_last_name' => 'Okafor',
@@ -172,4 +173,22 @@ it('reads Dojah responses', function () {
         ->and($live->score)->toBe(96.4);
 
     Http::assertSent(fn ($req) => $req->hasHeader('AppId', 'app') && $req->hasHeader('Authorization', 'key'));
+});
+
+it('turns people away politely while an admin has verification paused', function () {
+    \App\Models\Setting::set('seller_verification', 'paused');
+
+    $this->getJson('/api/features')->assertOk()->assertJsonPath('verification', false);
+    $this->getJson('/api/verification')->assertOk()->assertJsonPath('data.isOpen', false);
+
+    $this->postJson('/api/verification/account/lookup', ['bank_code' => '058', 'account_number' => '0123456789'])
+        ->assertStatus(503)
+        ->assertJsonPath('message', 'Seller verification is coming soon. Our developers are working on it.');
+
+    identity()->assertStatus(503);
+    $this->postJson('/api/verification/account', ['bank_code' => '058', 'account_number' => '0123456789'])->assertStatus(503);
+
+    // Switched back on: works again.
+    \App\Models\Setting::set('seller_verification', 'open');
+    $this->getJson('/api/features')->assertJsonPath('verification', true);
 });

@@ -32,6 +32,9 @@ return [
     ],
 
     'verification' => [
+        // Seller verification (ID check + bank account): the starting value only.
+        // Admins switch it on and off in Admin → Settings.
+        'open' => (bool) env('VERIFICATION_OPEN', false),
         // "dojah" for real checks, "fake" for local testing without keys (never allowed in production).
         'provider' => env('IDENTITY_PROVIDER', 'fake'),
         // Lowest selfie match confidence (0–100) we accept, even if the provider says "match".

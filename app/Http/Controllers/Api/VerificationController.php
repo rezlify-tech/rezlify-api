@@ -9,6 +9,7 @@ use App\Models\PayoutAccount;
 use App\Models\User;
 use App\Services\Identity\IdentityProvider;
 use App\Services\Identity\ProviderUnavailable;
+use App\Support\AppSettings;
 use App\Support\NameMatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,6 +49,7 @@ class VerificationController extends Controller
     /** POST /api/verification/identity  multipart { type: bvn|nin, number, selfie (image) } */
     public function identity(Request $request): JsonResponse
     {
+        $this->ensureOpen();
         $me = $request->user();
 
         $data = $request->validate([
@@ -156,6 +158,7 @@ class VerificationController extends Controller
      */
     public function lookup(Request $request): JsonResponse
     {
+        $this->ensureOpen();
         $me = $request->user();
         $data = $this->validateAccount($request);
         $name = $this->resolveName($data['bank_code'], $data['account_number']);
@@ -170,6 +173,7 @@ class VerificationController extends Controller
     /** POST /api/verification/account  { bank_code, account_number }: save the payout account. */
     public function account(Request $request): JsonResponse
     {
+        $this->ensureOpen();
         $me = $request->user();
         $data = $this->validateAccount($request);
 
@@ -210,6 +214,14 @@ class VerificationController extends Controller
     /* -------------------------------- helpers -------------------------------- */
 
     /** @return array{bank_code: string, account_number: string} */
+    /** An admin can pause verification from Admin → Settings. */
+    private function ensureOpen(): void
+    {
+        if (! AppSettings::verificationOpen()) {
+            abort(503, 'Seller verification is coming soon. Our developers are working on it.');
+        }
+    }
+
     private function validateAccount(Request $request): array
     {
         $data = $request->validate([
@@ -269,6 +281,7 @@ class VerificationController extends Controller
         $verifiedAt = User::query()->whereKey($me->id)->value('verified_at');
 
         return [
+            'isOpen' => AppSettings::verificationOpen(),
             'isVerified' => $verifiedAt !== null,
             'identity' => $identity ? [
                 'status' => 'approved',
