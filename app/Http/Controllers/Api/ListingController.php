@@ -9,6 +9,7 @@ use App\Http\Resources\ListingDetailResource;
 use App\Http\Resources\ListingSummaryResource;
 use App\Http\Resources\MyListingResource;
 use App\Models\Listing;
+use App\Services\Listings\HomeFeed;
 use App\Services\Listings\ListingCreator;
 use App\Services\Listings\ListingSearch;
 use Illuminate\Http\JsonResponse;
@@ -52,6 +53,32 @@ class ListingController extends Controller
         });
 
         return response()->json(['data' => $data]);
+    }
+
+    /**
+     * GET /api/listings/feed?terms[]=iphone&categories[]=phones
+     * The homepage list: up to 30 ads picked from the visitor's interests, then the newest ads (50 in all).
+     */
+    public function feed(Request $request, HomeFeed $feed): JsonResponse
+    {
+        $clean = fn (string $key, int $max) => collect((array) $request->query($key, []))
+            ->filter(fn ($v) => is_string($v))
+            ->map(fn (string $v) => mb_substr(trim(preg_replace('/\s+/', ' ', $v)), 0, $max))
+            ->filter(fn (string $v) => mb_strlen($v) >= 2)
+            ->unique()
+            ->take(5)
+            ->values()
+            ->all();
+
+        $terms = $clean('terms', 60);
+        $categories = array_values(array_filter($clean('categories', 60), fn ($s) => preg_match('/^[a-z0-9-]+$/', $s)));
+
+        ['forYou' => $forYou, 'fresh' => $fresh] = $feed->build($terms, $categories, $request->user('sanctum'));
+
+        return response()->json([
+            'forYou' => ListingSummaryResource::collection($forYou)->resolve(),
+            'fresh' => ListingSummaryResource::collection($fresh)->resolve(),
+        ]);
     }
 
     /** GET /api/listings/{id}: the item page, plus similar ads. */

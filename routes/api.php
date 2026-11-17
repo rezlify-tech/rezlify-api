@@ -75,6 +75,7 @@ Route::middleware('throttle:api')->group(function () {
 
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);
+    Route::get('/listings/feed', [ListingController::class, 'feed']);
     Route::get('/listings/{id}', [ListingController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
 });
 
