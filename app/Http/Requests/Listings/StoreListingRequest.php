@@ -14,7 +14,7 @@ use Illuminate\Validation\Validator;
 /**
  * POST /api/listings (multipart/form-data)
  *
- * category, title, description, condition, price (naira), negotiable (1/0), quantity,
+ * category, title, description, condition, price (naira), negotiable (1/0), free (1/0), quantity,
  * state (slug), city (name), delivery[] (meetup, seller_delivery), specs[key], photos[]
  */
 class StoreListingRequest extends FormRequest
@@ -39,11 +39,15 @@ class StoreListingRequest extends FormRequest
             ->filter(fn ($v) => $v !== null && $v !== '')
             ->all();
 
+        // Free items ("give it away"): price is ₦0 and there's nothing to negotiate.
+        $free = $bool($this->input('free'));
+
         $this->merge([
             'title' => trim((string) $this->input('title')),
             'description' => trim((string) $this->input('description')),
-            'price' => preg_replace('/\D/', '', (string) $this->input('price')),
-            'negotiable' => $bool($this->input('negotiable')),
+            'free' => $free,
+            'price' => $free ? '0' : preg_replace('/\D/', '', (string) $this->input('price')),
+            'negotiable' => $free ? false : $bool($this->input('negotiable')),
             'quantity' => $this->input('quantity', 1),
             'specs' => $specs,
         ]);
@@ -59,7 +63,10 @@ class StoreListingRequest extends FormRequest
             'title' => ['required', 'string', 'min:5', 'max:120'],
             'description' => ['required', 'string', 'min:20', 'max:5000'],
             'condition' => ['required', Rule::enum(ListingCondition::class)],
-            'price' => ['required', 'integer', 'min:100', 'max:100000000000'],
+            'free' => ['boolean'],
+            'price' => $this->boolean('free')
+                ? ['required', 'integer', 'in:0']
+                : ['required', 'integer', 'min:100', 'max:100000000000'],
             'negotiable' => ['boolean'],
             'quantity' => ['required', 'integer', 'min:1', 'max:9999'],
             'state' => ['required', 'string', 'exists:states,slug'],

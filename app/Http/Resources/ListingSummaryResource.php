@@ -34,6 +34,7 @@ class ListingSummaryResource extends JsonResource
             'title' => $listing->title,
             'price' => (int) $listing->price,
             'isNegotiable' => (bool) $listing->is_negotiable,
+            'isFree' => $listing->isFree(),
             'condition' => $listing->condition->value,
             'brand' => $listing->specs['brand'] ?? null,
             'highlights' => ListingPresenter::highlights($listing),

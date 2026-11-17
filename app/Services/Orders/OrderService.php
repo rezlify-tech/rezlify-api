@@ -208,6 +208,9 @@ class OrderService
         if ($item->status !== ListingStatus::Active || $item->published_at === null) {
             $fail('This item is no longer available.', 410);
         }
+        if ($item->isFree()) {
+            $fail("This item is free. Chat with the giver to arrange pickup.");
+        }
         if (! $item->user?->canReceivePayments()) {
             $fail("This seller can't take payments through Rezlify yet. You can still chat with them.");
         }
