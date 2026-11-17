@@ -22,7 +22,7 @@ class ListingController extends Controller
     /** GET /api/listings: search and filter live ads. */
     public function index(Request $request, ListingSearch $search): AnonymousResourceCollection
     {
-        $filters = $request->only(['q', 'seller', 'category', 'brand', 'min_price', 'max_price', 'condition', 'state', 'verified', 'buy_now', 'free', 'sort']);
+        $filters = $request->only(['q', 'seller', 'category', 'brand', 'min_price', 'max_price', 'condition', 'state', 'verified', 'buy_now', 'sort']);
 
         return ListingSummaryResource::collection($search->paginate($filters, $request->user('sanctum')));
     }
@@ -35,7 +35,6 @@ class ListingController extends Controller
         'protected' => ['buy_now' => '1'],
         'bargains' => ['max_price' => '50000', 'sort' => 'newest'],
         'verified' => ['verified' => '1'],
-        'free' => ['free' => '1', 'sort' => 'newest'],
     ];
 
     /**

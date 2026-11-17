@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Filters (all optional, from the query string):
  *   q, category (root or sub slug), brand, min_price, max_price (naira),
- *   condition, state (slug), verified=1, buy_now=1, free=1 (given away), seller (user id, for a seller's profile),
+ *   condition, state (slug), verified=1, buy_now=1, seller (user id, for a seller's profile),
  *   sort=newest|price_asc|price_desc|popular (most viewed)|hot (in demand: most buyers chatting this week)
  */
 class ListingSearch
@@ -64,10 +64,6 @@ class ListingSearch
         if (! empty($filters['state'])) {
             $stateId = State::where('slug', $filters['state'])->value('id');
             $query->where('state_id', $stateId ?: 0);
-        }
-
-        if (($filters['free'] ?? null) === '1') {
-            $query->where('price', 0);
         }
 
         if (($filters['verified'] ?? null) === '1') {

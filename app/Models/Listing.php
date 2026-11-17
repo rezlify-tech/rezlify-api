@@ -200,16 +200,9 @@ class Listing extends Model
     public function canBuyNow(): bool
     {
         return $this->isActive()
-            && ! $this->isFree()
             && $this->quantity > 0
             && $this->user !== null
             && $this->user->canReceivePayments();
-    }
-
-    /** Given away for free: no Buy now, people just chat to arrange pickup. */
-    public function isFree(): bool
-    {
-        return (int) $this->price === 0;
     }
 
     public function isBoosted(): bool

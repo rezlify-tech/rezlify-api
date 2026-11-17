@@ -48,8 +48,7 @@ class ListingRiskChecker
             $flags[] = ['code' => 'suspicious_words', 'label' => "Mentions \"{$word}\", often used for fakes or scams."];
         }
 
-        // Free items are cheap on purpose, so the "too cheap" check doesn't apply.
-        if (! $listing->isFree() && ($typical = $this->typicalPrice($listing))) {
+        if ($typical = $this->typicalPrice($listing)) {
             if ($listing->price < $typical * self::LOW_PRICE_RATIO) {
                 $flags[] = [
                     'code' => 'price_too_low',
