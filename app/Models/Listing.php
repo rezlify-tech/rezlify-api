@@ -79,7 +79,7 @@ class Listing extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed(); // closed accounts still show as "Deleted user"
     }
 
     public function shop(): BelongsTo

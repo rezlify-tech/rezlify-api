@@ -3,9 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\ListingStatus;
+use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Listings\UpdateListingRequest;
 use App\Http\Resources\MyListingResource;
 use App\Models\Listing;
+use App\Models\Order;
+use App\Services\Listings\ListingCreator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -87,6 +91,77 @@ class MyListingController extends Controller
         };
 
         return new MyListingResource($listing->load(Listing::SUMMARY_RELATIONS)->loadCount('photos'));
+    }
+
+    /** GET /api/me/listings/{id}: everything the edit form needs. */
+    public function show(Request $request, string $id): JsonResponse
+    {
+        $listing = $this->ownListing($request, $id);
+        $listing->load(['category.parent', 'state', 'city', 'photos']);
+
+        return response()->json([
+            'data' => [
+                'id' => $listing->id,
+                'slug' => $listing->slug,
+                'status' => $listing->status->value,
+                'rejectionReason' => $listing->rejection_reason,
+                'category' => [
+                    'slug' => $listing->category->slug,
+                    'name' => $listing->category->name,
+                    'parentSlug' => $listing->category->parent?->slug,
+                ],
+                'title' => $listing->title,
+                'description' => $listing->description,
+                'condition' => $listing->condition->value,
+                'price' => intdiv($listing->price, 100), // naira, like the form
+                'negotiable' => (bool) $listing->is_negotiable,
+                'quantity' => (int) $listing->quantity,
+                'state' => $listing->state?->slug,
+                'city' => $listing->city?->name,
+                'delivery' => $listing->delivery_options ?? ['meetup'],
+                'specs' => (object) ($listing->specs ?? []),
+                'photos' => $listing->photos->map(fn ($p) => ['id' => $p->id, 'url' => $p->url])->values(),
+                // Why it can't be edited right now, if it can't.
+                'locked' => $this->lockReason($listing),
+            ],
+        ]);
+    }
+
+    /** POST /api/me/listings/{id} (multipart): save changes to an ad. */
+    public function edit(UpdateListingRequest $request, ListingCreator $creator, string $id): MyListingResource
+    {
+        $listing = $this->ownListing($request, $id);
+
+        if ($reason = $this->lockReason($listing)) {
+            abort(422, $reason);
+        }
+
+        $creator->update(
+            $listing,
+            $request->validated(),
+            $request->categoryModel(),
+            $request->stateModel(),
+            $request->cityModel(),
+            $request->input('order', []),
+            $request->file('photos', []),
+        );
+
+        return new MyListingResource($listing->fresh()->load(Listing::SUMMARY_RELATIONS)->loadCount('photos'));
+    }
+
+    /** Ads can't be edited once sold, or while someone is buying them. */
+    private function lockReason(Listing $listing): ?string
+    {
+        if ($listing->status === ListingStatus::Sold) {
+            return 'This ad is marked as sold. Repost it first if you want to change it.';
+        }
+
+        $busy = Order::query()
+            ->where('listing_id', $listing->id)
+            ->whereIn('status', [OrderStatus::PendingPayment, OrderStatus::Paid, OrderStatus::HandedOver, OrderStatus::Disputed])
+            ->exists();
+
+        return $busy ? 'Someone is buying this item right now, so it can\'t be changed until that order is finished.' : null;
     }
 
     /** DELETE /api/me/listings/{id} */

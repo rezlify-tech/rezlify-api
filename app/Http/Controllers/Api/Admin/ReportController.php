@@ -12,6 +12,7 @@ use App\Models\Message;
 use App\Models\ModerationLog;
 use App\Models\Report;
 use App\Models\User;
+use App\Services\Moderation\UserModeration;
 use App\Support\Emails;
 use App\Support\MessagePayload;
 use Illuminate\Http\JsonResponse;
@@ -180,16 +181,7 @@ class ReportController extends Controller
     private function suspend(?User $user, User $me, string $note): void
     {
         abort_unless($user, 404, 'Person not found.');
-        abort_if($user->isStaff(), 422, "Staff accounts can't be suspended here.");
-
-        $user->forceFill(['status' => UserStatus::Suspended])->save();
-        $user->tokens()->delete(); // signed out everywhere
-
-        $paused = Listing::where('user_id', $user->id)->where('status', ListingStatus::Active)->pluck('id');
-        Listing::whereIn('id', $paused)->update(['status' => ListingStatus::Paused->value, 'updated_at' => now()]);
-
-        ModerationLog::record($me, 'user', $user->id, 'suspended', $note, ['paused_listings' => $paused->all()]);
-        Emails::accountSuspended($user, $note);
+        app(UserModeration::class)->suspend($user, $me, $note);
     }
 
     /* ------------------------------- helpers ------------------------------- */

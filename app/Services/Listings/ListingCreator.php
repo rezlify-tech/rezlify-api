@@ -14,10 +14,11 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Creates a listing and stores its photos (resized and compressed).
+ * Creates and edits listings, and stores their photos (resized and compressed).
  */
 class ListingCreator
 {
@@ -81,6 +82,121 @@ class ListingCreator
             }
             throw $e;
         }
+    }
+
+    /**
+     * Edit an ad. $order lists the photos in display order: "p{id}" keeps an existing photo,
+     * "n{index}" is one of $newPhotos. Existing photos not in the order are deleted.
+     *
+     * Whether it needs checking again follows the same rule as posting: in "smart" mode an ad
+     * whose words, price or photos changed is checked again and waits for a moderator if it now
+     * looks risky. A rejected or waiting ad that's now fine goes live.
+     *
+     * @param  array<int, string>  $order
+     * @param  array<int, UploadedFile>  $newPhotos
+     */
+    public function update(Listing $listing, array $data, Category $category, State $state, City $city, array $order, array $newPhotos): Listing
+    {
+        $existing = $listing->photos()->get()->keyBy('id');
+        $newPhotos = array_values($newPhotos);
+
+        // Check the photo order makes sense before touching anything.
+        foreach ($order as $token) {
+            $n = (int) substr($token, 1);
+            if ($token[0] === 'p' && ! $existing->has($n)) {
+                throw ValidationException::withMessages(['photos' => 'One of the photos no longer exists. Reload and try again.']);
+            }
+            if ($token[0] === 'n' && ! isset($newPhotos[$n])) {
+                throw ValidationException::withMessages(['photos' => 'A new photo is missing. Please add it again.']);
+            }
+        }
+
+        $before = [
+            'category_id' => $listing->category_id,
+            'title' => $listing->title,
+            'description' => $listing->description,
+            'price' => $listing->price,
+            'photos' => $existing->sortBy('sort_order')->keys()->map(fn ($id) => "p{$id}")->values()->all(),
+        ];
+
+        $stored = [];
+        $removedPaths = [];
+
+        try {
+            DB::transaction(function () use ($listing, $data, $category, $state, $city, $order, $newPhotos, $existing, $before, &$stored, &$removedPaths) {
+                $listing->fill([
+                    'category_id' => $category->id,
+                    'title' => $data['title'],
+                    'description' => $data['description'],
+                    'price' => (int) $data['price'] * 100,
+                    'is_negotiable' => (bool) ($data['negotiable'] ?? false),
+                    'condition' => $data['condition'],
+                    'quantity' => (int) ($data['quantity'] ?? 1),
+                    'delivery_options' => array_values(array_unique($data['delivery'])),
+                    'specs' => $data['specs'] ?? [],
+                    'state_id' => $state->id,
+                    'city_id' => $city->id,
+                ]);
+
+                // Photos: keep, add and reorder.
+                $keep = [];
+                foreach (array_values($order) as $i => $token) {
+                    $n = (int) substr($token, 1);
+                    if ($token[0] === 'p') {
+                        $existing[$n]->forceFill(['sort_order' => $i])->save();
+                        $keep[] = $n;
+                    } else {
+                        $photo = $this->storePhoto($newPhotos[$n], $listing->id);
+                        $stored[] = $photo['path'];
+                        $listing->photos()->create($photo + ['sort_order' => $i]);
+                    }
+                }
+                foreach ($existing as $id => $photo) {
+                    if (! in_array($id, $keep, true)) {
+                        $removedPaths[] = $photo->path;
+                        $photo->delete();
+                    }
+                }
+
+                $contentChanged = $before['category_id'] !== $category->id
+                    || $before['title'] !== $listing->title
+                    || $before['description'] !== $listing->description
+                    || $before['price'] !== $listing->price
+                    || $before['photos'] !== array_values($order);
+
+                $wasWaiting = in_array($listing->status, [ListingStatus::PendingReview, ListingStatus::Rejected], true);
+
+                $flags = $this->risk->check($listing);
+                $needsReview = match (AppSettings::get('listings_approval')) {
+                    'auto' => false,
+                    'manual' => $contentChanged || $wasWaiting,
+                    default => $flags !== [] && ($contentChanged || $wasWaiting),
+                };
+
+                $listing->risk_flags = $flags ?: null;
+
+                if ($needsReview) {
+                    $listing->forceFill(['status' => ListingStatus::PendingReview, 'rejection_reason' => null]);
+                } elseif ($wasWaiting) {
+                    $listing->forceFill(['status' => ListingStatus::Active, 'rejection_reason' => null, 'published_at' => now()]);
+                }
+                // Otherwise a live ad stays live and a paused ad stays paused.
+
+                $listing->save();
+            });
+        } catch (Throwable $e) {
+            if ($stored) {
+                Storage::disk($this->disk())->delete($stored);
+            }
+            throw $e;
+        }
+
+        // Only delete removed photo files once the change is saved.
+        if ($removedPaths) {
+            Storage::disk($this->disk())->delete($removedPaths);
+        }
+
+        return $listing;
     }
 
     private function disk(): string

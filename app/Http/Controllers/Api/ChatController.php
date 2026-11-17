@@ -314,6 +314,9 @@ class ChatController extends Controller
     /** Either side blocking stops new messages. */
     private function ensureCanMessage(User $me, User $other): void
     {
+        if ($other->trashed()) {
+            abort(403, 'This person closed their account.');
+        }
         if (! $other->isActive()) {
             abort(403, "This account isn't active, so you can't message them.");
         }

@@ -4,7 +4,6 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * The signed-in user as the website sees them (camelCase, matching the frontend types).
@@ -20,7 +19,9 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'phone' => $this->phone,
-            'avatarUrl' => $this->avatar_path ? Storage::url($this->avatar_path) : $this->avatar_url,
+            'avatarUrl' => $this->avatar_url,
+            'hasUploadedAvatar' => $this->avatar_path !== null,
+            'bio' => $this->bio,
             'isVerified' => $this->isVerified(),
             'role' => $this->role->value,
             'isStaff' => $this->isStaff(),
@@ -31,6 +32,9 @@ class UserResource extends JsonResource
             'ratingCount' => (int) $this->rating_count,
             'stateId' => $this->state_id,
             'cityId' => $this->city_id,
+            'state' => $this->state?->slug,
+            'city' => $this->city?->name,
+            'emailChat' => (bool) $this->email_chat_notifications,
             'createdAt' => $this->created_at?->toIso8601String(),
         ];
     }

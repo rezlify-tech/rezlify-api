@@ -168,8 +168,8 @@ class Emails
     {
         $toId = $message->sender_id === $conversation->buyer_id ? $conversation->seller_id : $conversation->buyer_id;
         $to = User::find($toId);
-        if (! $to) {
-            return;
+        if (! $to || ! $to->email_chat_notifications) {
+            return; // turned off in Settings
         }
 
         $awayMinutes = (int) config('rezlify.emails.chat_if_away_minutes', 5);
@@ -198,7 +198,7 @@ class Emails
             ],
             'Reply',
             "/messages/{$conversation->id}",
-            'Never pay before seeing the item, and never pay outside Rezlify. Use Buy now to keep your money safe.',
+            'Never pay before seeing the item, and never pay outside Rezlify. Use Buy now to keep your money safe. You can turn off message emails in Settings.',
         ));
     }
 
@@ -252,6 +252,18 @@ class Emails
                 'If you think this is a mistake, reply to this email.',
             ],
         ), evenIfInactive: true);
+    }
+
+    public static function accountReinstated(User $user): void
+    {
+        self::send($user, new RezlifyEmail(
+            'account_reinstated',
+            'Your Rezlify account is active again',
+            'Welcome back',
+            ['Your account has been reinstated after a review by our team. You can sign in again.', 'Please keep to our rules so it stays that way.'],
+            'Sign in',
+            '/login',
+        ));
     }
 
     /* -------------------------------- helpers -------------------------------- */

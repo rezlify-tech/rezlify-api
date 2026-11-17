@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use App\Support\EmailVerification;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -33,7 +34,12 @@ class AuthController extends Controller
             'password' => $data['password'], // hashed by the model cast
         ]);
 
-        // TODO: send a verification email through Resend once mail templates are ready.
+        // A code to confirm their email. Sign-up still works if the email can't be sent right now.
+        try {
+            EmailVerification::send($user);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return $this->respondWithToken($user, $request, 201);
     }
@@ -79,7 +85,7 @@ class AuthController extends Controller
             if ($user) {
                 $user->forceFill([
                     'google_id' => $google['sub'],
-                    'avatar_url' => $user->avatar_url ?? $google['picture'],
+                    'avatar_url' => $user->getAttributes()['avatar_url'] ?? $google['picture'],
                     'email_verified_at' => $user->email_verified_at ?? now(),
                 ])->save();
 

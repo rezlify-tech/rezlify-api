@@ -29,7 +29,7 @@ class ReviewController extends Controller
 
         $reviews = Review::query()
             ->where('reviewee_id', $seller->id)
-            ->with(['reviewer:id,name,avatar_url', 'order:id,listing_id', 'order.listing' => fn ($q) => $q->select('id', 'title', 'slug')])
+            ->with(['reviewer:id,name,avatar_url,avatar_path', 'order:id,listing_id', 'order.listing' => fn ($q) => $q->select('id', 'title', 'slug')])
             ->latest()
             ->paginate(10);
 
@@ -91,7 +91,7 @@ class ReviewController extends Controller
             ]);
         });
 
-        return (new ReviewResource($review->fresh()->load(['reviewer:id,name,avatar_url'])))
+        return (new ReviewResource($review->fresh()->load(['reviewer:id,name,avatar_url,avatar_path'])))
             ->response()
             ->setStatusCode($created ? 201 : 200);
     }
@@ -114,6 +114,6 @@ class ReviewController extends Controller
 
         $review->reply(trim($data['reply']));
 
-        return new ReviewResource($review->fresh()->load(['reviewer:id,name,avatar_url']));
+        return new ReviewResource($review->fresh()->load(['reviewer:id,name,avatar_url,avatar_path']));
     }
 }

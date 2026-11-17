@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Support\ImageStore;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -54,7 +56,19 @@ class User extends Authenticatable
             'rating_avg' => 'decimal:2',
             'rating_count' => 'integer',
             'password' => 'hashed',
+            'email_chat_notifications' => 'boolean',
         ];
+    }
+
+    /**
+     * The photo to show for this person: one they uploaded wins, otherwise their Google photo.
+     * Works even when a query only selected some columns.
+     */
+    protected function avatarUrl(): Attribute
+    {
+        return Attribute::get(fn (?string $value, array $attributes) => ! empty($attributes['avatar_path'])
+            ? ImageStore::url($attributes['avatar_path'])
+            : $value);
     }
 
     /* ------------------------------ relationships ----------------------------- */
