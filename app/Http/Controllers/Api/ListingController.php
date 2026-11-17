@@ -93,16 +93,18 @@ class ListingController extends Controller
             ->findOrFail($id);
 
         $isOwner = $viewer && $viewer->id === $listing->user_id;
+        $isStaff = (bool) $viewer?->isStaff();
 
-        // Only live ads are public. Owners can preview their own pending or paused ads.
-        if (! $listing->isActive() && ! $isOwner && $listing->status !== ListingStatus::Sold) {
+        // Only live ads are public. Owners can preview their own pending or paused ads,
+        // and moderators can open any ad (to check it before approving).
+        if (! $listing->isActive() && ! $isOwner && ! $isStaff && $listing->status !== ListingStatus::Sold) {
             abort(404);
         }
 
         $listing->user->loadCount(['listings as active_listings_count' => fn ($q) => $q->where('status', ListingStatus::Active)]);
 
-        // Count one view per visitor per ad per hour; owners don't count.
-        if (! $isOwner) {
+        // Count one view per visitor per ad per hour; owners and moderators don't count.
+        if (! $isOwner && ! $isStaff) {
             $key = 'viewed:'.$listing->id.':'.($viewer?->id ?? $request->ip());
             if (Cache::add($key, true, now()->addHour())) {
                 $listing->increment('views_count');
@@ -125,6 +127,8 @@ class ListingController extends Controller
             'data' => new ListingDetailResource($listing),
             'similar' => ListingSummaryResource::collection($similar),
             'isOwner' => $isOwner,
+            // A moderator looking at an ad the public can't see yet.
+            'isStaffPreview' => $isStaff && ! $isOwner && ! $listing->isActive() && $listing->status !== ListingStatus::Sold,
         ]);
     }
 

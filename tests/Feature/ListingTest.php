@@ -146,6 +146,21 @@ it('hides pending ads from the public but not from the owner', function () {
     $this->getJson('/api/listings')->assertJsonPath('meta.total', 0);
 });
 
+it('lets moderators open ads that are waiting for review', function () {
+    Sanctum::actingAs(User::factory()->create());
+    $id = $this->post('/api/listings', phoneAd(), ['Accept' => 'application/json'])->json('data.id');
+
+    $moderator = User::factory()->create();
+    $moderator->forceFill(['role' => \App\Enums\UserRole::Moderator])->save();
+    app('auth')->forgetGuards();
+    Sanctum::actingAs($moderator);
+
+    $this->getJson("/api/listings/{$id}")
+        ->assertOk()
+        ->assertJsonPath('isOwner', false)
+        ->assertJsonPath('isStaffPreview', true);
+});
+
 it("manages the seller's own ads", function () {
     config(['rezlify.listings.approval' => 'auto']);
     $seller = User::factory()->create();
