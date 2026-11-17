@@ -14,6 +14,8 @@ composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
 
 echo "==> Maintenance mode on (visitors see a short 'back soon' message)"
 php artisan down --retry=15 || true
+# If any step below fails, come back out of maintenance mode instead of staying down.
+trap 'echo "==> Deploy failed. Bringing the site back up on the previous settings."; php artisan up || true' ERR
 
 echo "==> Database changes"
 php artisan migrate --force
@@ -32,5 +34,6 @@ php artisan queue:restart
 php artisan reverb:restart || true
 sudo systemctl reload php8.4-fpm
 
+trap - ERR
 php artisan up
 echo "==> Live."

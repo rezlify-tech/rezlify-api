@@ -184,3 +184,28 @@ then `php artisan optimize`. The Simulate payment button and fake ID checks stop
 
 In Lightsail → your instance → **Snapshots**, turn on **automatic daily snapshots**. That backs up the whole server,
 database and photos included.
+
+## Automatic deploys (GitHub Actions)
+
+Every push to `main` runs the tests on GitHub. If they pass, GitHub logs into the server and runs
+`deploy/deploy.sh`, then checks the API answers. If a test fails, nothing is deployed.
+Watch it in GitHub → your repo → **Actions**. To deploy by hand: Actions → **Test and deploy** → **Run workflow**.
+
+One-time setup:
+
+1. On the server, make a key just for GitHub and allow it to log in:
+   ```bash
+   ssh-keygen -t ed25519 -C "github-actions" -N "" -f ~/.ssh/github_actions
+   cat ~/.ssh/github_actions.pub >> ~/.ssh/authorized_keys
+   cat ~/.ssh/github_actions   # the PRIVATE key: copy all of it, including the BEGIN/END lines
+   ```
+2. In GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret**, add:
+   - `SSH_HOST` = the server's static IP
+   - `SSH_USER` = `ubuntu`
+   - `SSH_PRIVATE_KEY` = the private key from step 1
+3. Delete the private key from the server (GitHub has it now; the public half stays in authorized_keys):
+   ```bash
+   rm ~/.ssh/github_actions
+   ```
+
+To stop GitHub deploying, remove its line from `~/.ssh/authorized_keys` on the server.
