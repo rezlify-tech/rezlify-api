@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\Admin\BusinessReviewController;
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
@@ -180,6 +181,14 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
 
     Route::get('/reports', [AdminReportController::class, 'index']);
     Route::post('/reports/resolve', [AdminReportController::class, 'resolve']);
+
+    Route::get('/businesses', [BusinessReviewController::class, 'index']);
+    Route::get('/businesses/{id}/cac-document', [BusinessReviewController::class, 'cacDocument'])->whereNumber('id');
+    Route::post('/businesses/{id}/approve', [BusinessReviewController::class, 'approve'])->whereNumber('id');
+    Route::post('/businesses/{id}/reject', [BusinessReviewController::class, 'reject'])->whereNumber('id');
+    Route::post('/businesses/{id}/suspend', [BusinessReviewController::class, 'suspend'])->whereNumber('id');
+    Route::post('/businesses/{id}/reinstate', [BusinessReviewController::class, 'reinstate'])->whereNumber('id');
+    Route::post('/businesses/{id}/cac', [BusinessReviewController::class, 'cac'])->whereNumber('id');
 
     Route::get('/settings', [SettingsController::class, 'index']);
     Route::patch('/settings', [SettingsController::class, 'update']);

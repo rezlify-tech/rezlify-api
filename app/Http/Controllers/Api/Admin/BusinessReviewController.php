@@ -1,0 +1,204 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Enums\ListingStatus;
+use App\Enums\ShopStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Listing;
+use App\Models\Shop;
+use App\Support\AppSettings;
+use App\Support\Emails;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * Staff review of business account requests (moderators and admins):
+ *   GET  /api/admin/businesses?status=pending|active|rejected|suspended&q=
+ *   GET  /api/admin/businesses/{id}/cac-document   the private CAC certificate
+ *   POST /api/admin/businesses/{id}/approve        { cac_verified? }
+ *   POST /api/admin/businesses/{id}/reject         { reason }
+ *   POST /api/admin/businesses/{id}/suspend        { reason }
+ *   POST /api/admin/businesses/{id}/reinstate
+ *   POST /api/admin/businesses/{id}/cac            { verified }   give or remove the CAC badge
+ */
+class BusinessReviewController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $status = (string) $request->query('status', 'pending');
+        if (! in_array($status, array_column(ShopStatus::cases(), 'value'), true)) {
+            $status = 'pending';
+        }
+        $term = trim((string) $request->query('q'));
+
+        $shops = Shop::query()
+            ->with(['photos', 'state', 'city', 'user' => fn ($q) => $q->withCount([
+                'listings as live_ads_count' => fn ($l) => $l->where('status', ListingStatus::Active),
+            ])])
+            ->where('status', $status)
+            ->when($term !== '', fn ($q) => $q->where(function ($w) use ($term) {
+                $like = '%'.mb_strtolower($term).'%';
+                $w->whereRaw('lower(name) like ?', [$like])
+                    ->orWhereRaw('lower(address) like ?', [$like])
+                    ->orWhereHas('user', fn ($u) => $u->whereRaw('lower(name) like ? or lower(email) like ?', [$like, $like]));
+            }))
+            // Oldest request first, so nobody waits too long; others newest first.
+            ->when($status === 'pending', fn ($q) => $q->orderBy('submitted_at'), fn ($q) => $q->latest('updated_at'))
+            ->paginate(20);
+
+        $counts = Shop::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+
+        return response()->json([
+            'data' => $shops->getCollection()->map(fn (Shop $s) => $this->present($s))->values(),
+            'meta' => [
+                'current_page' => $shops->currentPage(),
+                'last_page' => $shops->lastPage(),
+                'total' => $shops->total(),
+                'counts' => collect(ShopStatus::cases())->mapWithKeys(fn ($c) => [$c->value => (int) ($counts[$c->value] ?? 0)]),
+            ],
+        ]);
+    }
+
+    public function cacDocument(int $id): StreamedResponse
+    {
+        $shop = Shop::findOrFail($id);
+        abort_unless($shop->cac_document_path && Storage::disk('local')->exists($shop->cac_document_path), 404);
+
+        return Storage::disk('local')->response($shop->cac_document_path, 'cac-'.$shop->slug.'.'.pathinfo($shop->cac_document_path, PATHINFO_EXTENSION), [
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function approve(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['cac_verified' => ['sometimes', 'boolean']]);
+        $shop = Shop::with('user')->findOrFail($id);
+        abort_unless($shop->status === ShopStatus::Pending, 409, 'Only requests waiting for review can be approved.');
+
+        $trialMonths = (int) AppSettings::get('business_trial_months');
+
+        DB::transaction(function () use ($shop, $request, $data, $trialMonths) {
+            $shop->status = ShopStatus::Active;
+            $shop->rejection_reason = null;
+            $shop->approved_at = now();
+            $shop->business_verified_at = now();
+            $shop->reviewed_by = $request->user()->id;
+            // The free months start now (and only the first time; a re-approval keeps the date).
+            $shop->subscription_ends_at ??= now()->addMonths($trialMonths);
+            if (($data['cac_verified'] ?? false) && $shop->cac_document_path) {
+                $shop->cac_verified_at = now();
+            }
+            $shop->save();
+
+            // Their existing ads now belong to the business.
+            Listing::where('user_id', $shop->user_id)->whereNull('shop_id')->update(['shop_id' => $shop->id]);
+        });
+
+        Emails::businessApproved($shop->fresh(['user']));
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user'])), 'message' => "{$shop->name} is now a business account."]);
+    }
+
+    public function reject(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']], [
+            'reason.required' => 'Tell them why, so they can fix it and apply again.',
+            'reason.min' => 'Give a little more detail, so they know what to fix.',
+        ]);
+        $shop = Shop::with('user')->findOrFail($id);
+        abort_unless($shop->status === ShopStatus::Pending, 409, 'Only requests waiting for review can be rejected.');
+
+        $shop->forceFill([
+            'status' => ShopStatus::Rejected,
+            'rejection_reason' => trim($data['reason']),
+            'reviewed_by' => $request->user()->id,
+        ])->save();
+
+        Emails::businessRejected($shop);
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user'])), 'message' => 'Request rejected. They\'ve been told why.']);
+    }
+
+    public function suspend(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']]);
+        $shop = Shop::with('user')->findOrFail($id);
+        abort_unless($shop->status === ShopStatus::Active, 409, 'Only active business accounts can be suspended.');
+
+        $shop->forceFill([
+            'status' => ShopStatus::Suspended,
+            'rejection_reason' => trim($data['reason']),
+            'reviewed_by' => $request->user()->id,
+        ])->save();
+
+        Emails::businessSuspended($shop);
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user'])), 'message' => 'Business suspended.']);
+    }
+
+    public function reinstate(Request $request, int $id): JsonResponse
+    {
+        $shop = Shop::findOrFail($id);
+        abort_unless($shop->status === ShopStatus::Suspended, 409, 'Only suspended business accounts can be reinstated.');
+
+        $shop->forceFill(['status' => ShopStatus::Active, 'rejection_reason' => null, 'reviewed_by' => $request->user()->id])->save();
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user'])), 'message' => 'Business reinstated.']);
+    }
+
+    public function cac(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['verified' => ['required', 'boolean']]);
+        $shop = Shop::findOrFail($id);
+        abort_unless($shop->cac_document_path, 422, 'This business has no CAC certificate to check.');
+
+        $shop->forceFill(['cac_verified_at' => $data['verified'] ? now() : null])->save();
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user']))]);
+    }
+
+    private function present(Shop $s): array
+    {
+        $owner = $s->user;
+
+        return [
+            'id' => $s->id,
+            'slug' => $s->slug,
+            'name' => $s->name,
+            'status' => $s->status->value,
+            'reason' => $s->rejection_reason,
+            'description' => $s->description,
+            'categories' => $s->categories ?? [],
+            'location' => trim(($s->city?->name ?? '').', '.($s->state?->name ?? ''), ', '),
+            'address' => $s->address,
+            'landmark' => $s->landmark,
+            'latitude' => $s->latitude,
+            'longitude' => $s->longitude,
+            'openingHours' => $s->opening_hours,
+            'cacNumber' => $s->cac_number,
+            'hasCacDocument' => (bool) $s->cac_document_path,
+            'cacVerified' => $s->cac_verified_at !== null,
+            'photos' => $s->photos->map(fn ($p) => [
+                'id' => $p->id,
+                'url' => $p->url(),
+                'isCover' => $p->is_cover,
+                'isStorefront' => $p->is_storefront,
+            ])->values(),
+            'owner' => $owner ? [
+                'id' => $owner->id,
+                'name' => $owner->name,
+                'email' => $owner->email,
+                'joinedAt' => $owner->created_at?->toIso8601String(),
+                'isVerified' => $owner->verified_at !== null,
+                'liveAds' => (int) ($owner->live_ads_count ?? 0),
+            ] : null,
+            'submittedAt' => $s->submitted_at?->toIso8601String(),
+            'approvedAt' => $s->approved_at?->toIso8601String(),
+            'subscriptionEndsAt' => $s->subscription_ends_at?->toIso8601String(),
+        ];
+    }
+}

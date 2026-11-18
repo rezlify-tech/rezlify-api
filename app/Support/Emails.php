@@ -305,6 +305,60 @@ class Emails
         ));
     }
 
+    public static function businessApproved(Shop $shop): void
+    {
+        $until = $shop->subscription_ends_at;
+        $free = $until && $until->isFuture()
+            ? 'Your business account is free until '.$until->format('j F Y').'.'
+            : null;
+
+        self::send($shop->user, new RezlifyEmail(
+            'business_approved',
+            "{$shop->name} is now a business on Rezlify",
+            'You\'re approved!',
+            array_values(array_filter([
+                "Good news: {$shop->name} is now a business account on Rezlify.",
+                'Your ads now show your business name, and buyers can visit your business page with your shop photos and directions.',
+                $shop->cac_verified_at ? 'We also checked your CAC certificate, so your page shows the "CAC registered" badge.' : null,
+                $free,
+            ])),
+            'See your business page',
+            "/shops/{$shop->slug}",
+        ));
+    }
+
+    public static function businessRejected(Shop $shop): void
+    {
+        self::send($shop->user, new RezlifyEmail(
+            'business_rejected',
+            'Your business account request needs a change',
+            'Almost there',
+            [
+                "We couldn't approve {$shop->name} as a business account yet.",
+                'Reason: '.$shop->rejection_reason,
+                'Fix this and send your request again. You can keep selling as normal in the meantime.',
+            ],
+            'Update your request',
+            '/account/business',
+        ));
+    }
+
+    public static function businessSuspended(Shop $shop): void
+    {
+        self::send($shop->user, new RezlifyEmail(
+            'business_suspended',
+            "{$shop->name}'s business account is suspended",
+            'Your business account is on hold',
+            [
+                "We've suspended the business account for {$shop->name}.",
+                'Reason: '.$shop->rejection_reason,
+                'If you think this is a mistake, reply to this email or contact support.',
+            ],
+            'Contact us',
+            '/contact',
+        ));
+    }
+
     /** Admin emails go to everyone in config rezlify.admin_emails. */
     private static function toAdmins(RezlifyEmail $email): void
     {
