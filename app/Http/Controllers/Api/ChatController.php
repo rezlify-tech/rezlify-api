@@ -95,6 +95,11 @@ class ChatController extends Controller
         $this->announce(new MessageSent($message, $conversation->buyer_id, $conversation->seller_id));
         Emails::newMessage($message, $conversation);
 
+        // A closer (AI) look at money talk and photos, in the background.
+        if (\App\Jobs\ScanMessageForScams::worthChecking($message)) {
+            \App\Jobs\ScanMessageForScams::dispatch($message)->afterCommit();
+        }
+
         return (new ConversationResource($this->load($conversation, $me)))->response()->setStatusCode(201);
     }
 

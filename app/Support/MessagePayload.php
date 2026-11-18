@@ -47,6 +47,8 @@ class MessagePayload
             'deleted' => $unsent,
             'senderId' => $m->sender_id,
             'flagged' => ! $unsent && (bool) $m->flagged,
+            // Why: shown to the person who received it as a matching safety tip (null = general tip).
+            'safety' => ! $unsent && $m->flagged ? $m->safety_code : null,
             'createdAt' => $m->created_at->toIso8601String(),
         ];
     }

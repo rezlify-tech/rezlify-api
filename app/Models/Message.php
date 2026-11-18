@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Message extends Model
 {
-    protected $fillable = ['conversation_id', 'sender_id', 'reply_to_id', 'type', 'body', 'meta', 'flagged'];
+    protected $fillable = ['conversation_id', 'sender_id', 'reply_to_id', 'type', 'body', 'meta', 'flagged', 'safety_code'];
 
     protected $touches = ['conversation'];
 
@@ -25,7 +25,11 @@ class Message extends Model
     protected static function booted(): void
     {
         static::creating(function (Message $message) {
-            $message->flagged = $message->flagged || static::looksRisky((string) $message->body);
+            // Quick scam checks on the words; the AI check runs afterwards for money talk and photos.
+            if (! $message->safety_code && $message->body && $message->type !== \App\Enums\MessageType::System) {
+                $message->safety_code = \App\Support\ScamPatterns::check((string) $message->body);
+            }
+            $message->flagged = $message->flagged || $message->safety_code !== null;
         });
 
         static::created(function (Message $message) {
