@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\Builder;
  *   q, category (root or sub slug), brand, min_price, max_price (naira),
  *   condition, state (slug), verified=1, buy_now=1, seller (user id, for a seller's profile),
  *   sort=newest|price_asc|price_desc|popular (most viewed)|hot (in demand: most buyers chatting this week)
+ *   f[key]=value  a category's own details, e.g. f[type]=Shoes&f[shoe_size]=EU 43 (needs a sub-category):
+ *                 choices match exactly, yes/no details take "yes", numbers take "min-max" (either side optional),
+ *                 and text details match any part ("csc" finds "CSC 201").
  */
 class ListingSearch
 {
@@ -40,6 +43,10 @@ class ListingSearch
         if (! empty($filters['category'])) {
             $ids = $this->categoryIds((string) $filters['category']);
             $query->whereIn('category_id', $ids ?: [0]);
+        }
+
+        if (! empty($filters['f']) && is_array($filters['f']) && ! empty($filters['category'])) {
+            $this->applyDetails($query, (string) $filters['category'], $filters['f']);
         }
 
         if (! empty($filters['seller']) && is_string($filters['seller'])) {
@@ -97,6 +104,55 @@ class ListingSearch
         return $this->query($filters, $viewer)
             ->paginate((int) config('rezlify.listings.per_page', 24))
             ->withQueryString();
+    }
+
+    /** Filter by the category's own details. Only details marked filterable for that sub-category count. */
+    private function applyDetails(Builder $query, string $categorySlug, array $details): void
+    {
+        $category = Category::where('slug', $categorySlug)->where('is_active', true)->first();
+        if (! $category) {
+            return;
+        }
+
+        $fields = $category->fields()->where('is_filterable', true)->get()->keyBy('key');
+        $pgsql = $query->getConnection()->getDriverName() === 'pgsql';
+
+        foreach ($details as $key => $value) {
+            $field = $fields->get($key);
+            if (! $field || ! is_string($value) || ! preg_match('/^[a-z0-9_]+$/', (string) $key)) {
+                continue;
+            }
+            $value = mb_substr(trim($value), 0, 60);
+            if ($value === '') {
+                continue;
+            }
+
+            // The key comes from our own category list (checked above), so it's safe inside the SQL.
+            $text = $pgsql ? "(specs->>'{$key}')" : "json_extract(specs, '$.{$key}')";
+
+            switch ($field->type) {
+                case 'number':
+                    [$min, $max] = array_pad(explode('-', $value, 2), 2, '');
+                    $number = $pgsql
+                        ? "(CASE WHEN {$text} ~ '^[0-9]+(\\.[0-9]+){0,1}$' THEN {$text}::numeric END)"
+                        : "CAST({$text} AS REAL)";
+                    if (is_numeric($min)) {
+                        $query->whereRaw("{$number} >= ?", [(float) $min]);
+                    }
+                    if (is_numeric($max)) {
+                        $query->whereRaw("{$number} <= ?", [(float) $max]);
+                    }
+                    break;
+                case 'text':
+                    $query->whereRaw($pgsql ? "{$text} ILIKE ?" : "{$text} LIKE ?", ['%'.addcslashes($value, '%_\\').'%']);
+                    break;
+                case 'boolean':
+                    $query->where("specs->{$key}", 'yes');
+                    break;
+                default:
+                    $query->where("specs->{$key}", $value);
+            }
+        }
     }
 
     /** A root category includes all its sub-categories. */
