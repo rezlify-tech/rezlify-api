@@ -35,13 +35,13 @@ function fashionAd(array $overrides = []): array
     ], $overrides);
 }
 
-function postAd(array $data): \Illuminate\Testing\TestResponse
+function postFashionAd(array $data): \Illuminate\Testing\TestResponse
 {
     return test()->post('/api/listings', $data, ['Accept' => 'application/json']);
 }
 
 it('asks for shoe size on shoes, and calls used clothes "thrift"', function () {
-    postAd(fashionAd())
+    postFashionAd(fashionAd())
         ->assertCreated()
         ->assertJsonPath('data.conditionLabel', 'Thrift / okrika');
 
@@ -50,11 +50,11 @@ it('asks for shoe size on shoes, and calls used clothes "thrift"', function () {
 
 it('needs the details that apply, and only those', function () {
     // Shoes without a shoe size: missing.
-    postAd(fashionAd(['specs' => ['type' => 'Shoes', 'shoe_style' => 'Sneakers']]))
+    postFashionAd(fashionAd(['specs' => ['type' => 'Shoes', 'shoe_style' => 'Sneakers']]))
         ->assertJsonValidationErrors(['specs.shoe_size']);
 
     // A shirt: clothing size is needed; a shoe size sent by mistake is dropped.
-    postAd(fashionAd(['specs' => ['type' => 'Clothing', 'item' => 'Shirt', 'size' => 'L', 'shoe_size' => 'EU 43']]))
+    postFashionAd(fashionAd(['specs' => ['type' => 'Clothing', 'item' => 'Shirt', 'size' => 'L', 'shoe_size' => 'EU 43']]))
         ->assertCreated();
 
     expect(Listing::latest('id')->first()->specs)
@@ -63,7 +63,7 @@ it('needs the details that apply, and only those', function () {
 });
 
 it('only accepts conditions that fit the category', function () {
-    postAd(fashionAd(['condition' => 'refurbished']))->assertJsonValidationErrors(['condition']);
+    postFashionAd(fashionAd(['condition' => 'refurbished']))->assertJsonValidationErrors(['condition']);
 });
 
 it('lists conditions and dependent details in the catalog', function () {
