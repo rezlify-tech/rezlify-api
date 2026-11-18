@@ -71,3 +71,37 @@ it('is off without an AI key', function () {
     searchPhoto()->assertStatus(503);
     $this->getJson('/api/features')->assertJsonPath('photoSearch', false);
 });
+
+it('loosens the search until it finds the item', function () {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    config(['rezlify.listings.disk' => 'public', 'rezlify.listings.approval' => 'manual']);
+    \Laravel\Sanctum\Sanctum::actingAs(\App\Models\User::factory()->create());
+    $this->post('/api/listings', [
+        'category' => 'mens-fashion',
+        'title' => "Binbond men's wristwatch black leather strap",
+        'description' => 'Brand new Binbond wristwatch with black leather strap, comes in the box.',
+        'condition' => 'brand_new',
+        'price' => '80000',
+        'quantity' => '1',
+        'state' => 'ondo',
+        'city' => 'Akure',
+        'delivery' => ['meetup'],
+        'specs' => ['type' => 'Watches'], // the seller didn't pick a colour
+        'photos' => [UploadedFile::fake()->image('w.jpg', 800, 800)],
+    ], ['Accept' => 'application/json'])->assertCreated();
+    \App\Models\Listing::query()->update(['status' => \App\Enums\ListingStatus::Active, 'published_at' => now()]);
+
+    geminiSees([
+        'is_item' => true,
+        'label' => "BINBOND Men's Black Analog Watch",
+        'category' => 'mens-fashion',
+        'search_words' => 'BINBOND watch',
+        'filters' => [['key' => 'type', 'value' => 'Watches'], ['key' => 'colour', 'value' => 'Black']],
+    ]);
+
+    // "watch" isn't a word in the title ("wristwatch") and there's no colour: falls back to the brand word.
+    $res = searchPhoto()->assertOk();
+    expect($res->json('data.q'))->toBe('BINBOND')
+        ->and($res->json('data.category'))->toBe('mens-fashion')
+        ->and($res->json('data.label'))->toBe("BINBOND Men's Black Analog Watch");
+});
