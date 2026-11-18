@@ -2,7 +2,9 @@
 
 namespace App\Services\Ai;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -10,13 +12,27 @@ use RuntimeException;
  * Talks to the AI provider chosen in .env (AI_PROVIDER = claude | openai | gemini).
  * Every feature asks for an answer in a fixed shape (a "tool" with a JSON schema), so replies
  * can be checked before use. Images are optional base64 JPEGs.
+ *
+ * If the provider says we're out of credit or over the limit, AI features pause for a while
+ * (their buttons hide) and everything carries on without AI. It then tries again by itself.
  */
 class AiClient
 {
-    /** On when the chosen provider has a key. */
+    /** How long AI features stay paused after "out of credit" / "limit reached". */
+    public const PAUSE_MINUTES = 30;
+
+    private const PAUSE_KEY = 'ai:paused';
+
+    /** On when the chosen provider has a key and isn't paused for credit or limits. */
     public static function enabled(): bool
     {
-        return filled(self::key());
+        return filled(self::key()) && ! Cache::has(self::PAUSE_KEY);
+    }
+
+    /** Why AI is paused right now (for logs and admins), or null. */
+    public static function pausedBecause(): ?string
+    {
+        return Cache::get(self::PAUSE_KEY);
     }
 
     public static function provider(): string
@@ -125,8 +141,25 @@ class AiClient
 
     private function ensureOk(\Illuminate\Http\Client\Response $res, string $name): void
     {
-        if (! $res->successful()) {
-            throw new RuntimeException("{$name} API error ".$res->status().': '.Str::limit($res->body(), 300));
+        if ($res->successful()) {
+            return;
         }
+
+        $body = Str::limit($res->body(), 300);
+
+        // Out of credit, over the free limit, or the key was turned off: pause AI features
+        // instead of failing for every visitor, and say so once in the log.
+        $outOfCredit = in_array($res->status(), [402, 429], true)
+            || ($res->status() === 403)
+            || ($res->status() === 400 && Str::contains(strtolower($body), ['credit balance', 'billing', 'quota']));
+        if ($outOfCredit) {
+            $reason = "{$name} said {$res->status()} (credit or limit). AI features paused for ".self::PAUSE_MINUTES.' minutes.';
+            if (Cache::add(self::PAUSE_KEY, $reason, now()->addMinutes(self::PAUSE_MINUTES))) {
+                Log::warning($reason.' '.$body);
+            }
+            throw new AiUnavailable($reason);
+        }
+
+        throw new RuntimeException("{$name} API error ".$res->status().': '.$body);
     }
 }

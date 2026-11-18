@@ -46,7 +46,9 @@ class PhotoSearchController extends Controller
         try {
             $result = $search->understand($request->file('photo'));
         } catch (Throwable $e) {
-            report($e);
+            if (! $e instanceof \App\Services\Ai\AiUnavailable) {
+                report($e); // out of credit is logged once by AiClient, not for every request
+            }
             abort(503, "We couldn't read your photo right now. Try typing what you're looking for.");
         }
 

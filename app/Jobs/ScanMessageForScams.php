@@ -79,7 +79,9 @@ class ScanMessageForScams implements ShouldQueue
                 'required' => ['reason'],
             ], $images, maxTokens: 100);
         } catch (Throwable $e) {
-            report($e);
+            if (! $e instanceof \App\Services\Ai\AiUnavailable) {
+                report($e); // out of credit is logged once by AiClient, not for every request
+            }
 
             return; // no warning is better than a stuck queue
         }

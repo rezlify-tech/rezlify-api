@@ -56,7 +56,9 @@ class ListingSuggestionController extends Controller
         try {
             $better = $improver->improve($category, $data['title'], (string) ($data['description'] ?? ''), $conditionLabel, array_map('strval', array_filter($data['specs'] ?? [], 'is_string')));
         } catch (Throwable $e) {
-            report($e);
+            if (! $e instanceof \App\Services\Ai\AiUnavailable) {
+                report($e); // out of credit is logged once by AiClient, not for every request
+            }
             abort(503, "We couldn't improve your ad right now. Please try again in a moment.");
         }
 
@@ -97,7 +99,9 @@ class ListingSuggestionController extends Controller
         try {
             $draft = $suggester->suggest($request->file('photos'));
         } catch (Throwable $e) {
-            report($e);
+            if (! $e instanceof \App\Services\Ai\AiUnavailable) {
+                report($e); // out of credit is logged once by AiClient, not for every request
+            }
             abort(503, "We couldn't read your photo right now. Please fill in the details yourself.");
         }
 
