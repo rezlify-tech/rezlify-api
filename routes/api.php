@@ -2,32 +2,17 @@
 
 use App\Http\Controllers\Api\Admin\ListingModerationController;
 use App\Http\Controllers\Api\Admin\OrderDisputeController;
-use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Api\Admin\SettingsController;
-use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
-use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
-use App\Http\Controllers\Api\Admin\BusinessReviewController;
-use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
-use App\Http\Controllers\Api\ListingSuggestionController;
-use App\Http\Controllers\Api\PhotoSearchController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Controllers\Api\OrderController;
-use App\Http\Controllers\Api\PasswordResetController;
-use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\ReviewController;
-use App\Http\Controllers\Api\SavedController;
 use App\Http\Controllers\Api\SellerProfileController;
-use App\Http\Controllers\Api\ShopController;
-use App\Http\Controllers\Api\ShareImageController;
-use App\Http\Controllers\Api\SitemapController;
 use App\Http\Controllers\Api\VerificationController;
-use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsureStaff;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -51,15 +36,11 @@ Route::prefix('auth')->group(function () {
         Route::post('/register', [AuthController::class, 'register']);
         Route::post('/login', [AuthController::class, 'login']);
         Route::post('/google', [AuthController::class, 'google']);
-        Route::post('/forgot-password', [PasswordResetController::class, 'forgot']);
-        Route::post('/reset-password', [PasswordResetController::class, 'reset']);
     });
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
-        Route::post('/email/send', [EmailVerificationController::class, 'send']);
-        Route::post('/email/verify', [EmailVerificationController::class, 'verify'])->middleware('throttle:20,10');
     });
 });
 
@@ -69,40 +50,25 @@ Route::prefix('auth')->group(function () {
 Route::post('/webhooks/payments/{name}', [OrderController::class, 'webhook'])->middleware('throttle:120,1');
 Route::get('/users/{id}/reviews', [ReviewController::class, 'index'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
 Route::get('/users/{id}', [SellerProfileController::class, 'show'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
-Route::get('/shops/{slug}', [ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,120}')->middleware('throttle:api');
-Route::get('/sitemap', SitemapController::class)->middleware('throttle:30,1');
-Route::get('/listings/{id}/share.jpg', ShareImageController::class)->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,1');
 
 /* --------------------------------- public --------------------------------- */
 
 Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/categories', [CatalogController::class, 'categories']);
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
-    Route::get('/features', [CatalogController::class, 'features']);
-    Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1');
 
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);
-    Route::get('/listings/feed', [ListingController::class, 'feed']);
     Route::get('/listings/{id}', [ListingController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
 });
 
 /* ------------------------------ signed in only ----------------------------- */
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
-    Route::post('/listings', [ListingController::class, 'store'])->middleware(['throttle:post-ad', EnsureEmailIsVerified::class]);
-    Route::post('/listings/suggest', ListingSuggestionController::class)->middleware('throttle:10,1');
-    Route::post('/listings/improve', [ListingSuggestionController::class, 'improve'])->middleware('throttle:10,1');
-
-    // Business accounts: apply with shop photos; an admin approves.
-    Route::get('/me/business', [BusinessController::class, 'show']);
-    Route::post('/me/business', [BusinessController::class, 'apply'])->middleware(['throttle:5,10', EnsureEmailIsVerified::class]);
-    Route::post('/me/business/renewal', [BusinessController::class, 'requestRenewal'])->middleware('throttle:5,60');
+    Route::post('/listings', [ListingController::class, 'store'])->middleware('throttle:post-ad');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
-    Route::get('/me/listings/{id}', [MyListingController::class, 'show']);
-    Route::post('/me/listings/{id}', [MyListingController::class, 'edit'])->middleware('throttle:post-ad');
     Route::delete('/me/listings/{id}', [MyListingController::class, 'destroy']);
 
     // Chat
@@ -111,27 +77,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/conversations/{id}', [ChatController::class, 'show'])->whereNumber('id');
     Route::post('/conversations/{id}/read', [ChatController::class, 'read'])->whereNumber('id');
     Route::middleware('throttle:chat')->group(function () {
-        Route::post('/conversations', [ChatController::class, 'start'])->middleware(EnsureEmailIsVerified::class);
+        Route::post('/conversations', [ChatController::class, 'start']);
         Route::post('/conversations/{id}/messages', [ChatController::class, 'send'])->whereNumber('id');
     });
     Route::delete('/conversations/{id}/messages/{messageId}', [ChatController::class, 'destroy'])->whereNumber(['id', 'messageId']);
 
     // Buy now (escrow)
-    Route::post('/reports', [ReportController::class, 'store'])->middleware('throttle:reports');
-
-    Route::patch('/me/profile', [AccountController::class, 'profile']);
-    Route::post('/me/avatar', [AccountController::class, 'uploadAvatar'])->middleware('throttle:20,60');
-    Route::delete('/me/avatar', [AccountController::class, 'removeAvatar']);
-    Route::post('/me/password', [AccountController::class, 'password'])->middleware('throttle:10,60');
-    Route::patch('/me/notifications', [AccountController::class, 'notifications']);
-    Route::delete('/me', [AccountController::class, 'destroy'])->middleware('throttle:5,60');
-
-    Route::get('/me/saved', [SavedController::class, 'index']);
-    Route::get('/me/saved/ids', [SavedController::class, 'ids']);
-    Route::post('/listings/{id}/save', [SavedController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
-    Route::delete('/listings/{id}/save', [SavedController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
-
-    Route::post('/orders', [OrderController::class, 'store'])->middleware(['throttle:orders', EnsureEmailIsVerified::class]);
+    Route::post('/orders', [OrderController::class, 'store'])->middleware('throttle:orders');
     Route::get('/me/orders', [OrderController::class, 'index']);
     Route::get('/orders/{id}', [OrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
@@ -175,25 +127,6 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::get('/orders', [OrderDisputeController::class, 'index']);
     Route::get('/orders/{id}', [OrderDisputeController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/resolve', [OrderDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
-
-    Route::get('/users', [AdminUserController::class, 'index']);
-    Route::get('/users/{id}', [AdminUserController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/users/{id}/suspend', [AdminUserController::class, 'suspend'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/users/{id}/reinstate', [AdminUserController::class, 'reinstate'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/users/{id}/role', [AdminUserController::class, 'role'])->where('id', '[0-9A-Za-z]{26}');
-
-    Route::get('/reports', [AdminReportController::class, 'index']);
-    Route::post('/reports/resolve', [AdminReportController::class, 'resolve']);
-
-    Route::get('/businesses', [BusinessReviewController::class, 'index']);
-    Route::get('/businesses/{id}/cac-document', [BusinessReviewController::class, 'cacDocument'])->whereNumber('id');
-    Route::post('/businesses/{id}/approve', [BusinessReviewController::class, 'approve'])->whereNumber('id');
-    Route::post('/businesses/{id}/reject', [BusinessReviewController::class, 'reject'])->whereNumber('id');
-    Route::post('/businesses/{id}/suspend', [BusinessReviewController::class, 'suspend'])->whereNumber('id');
-    Route::post('/businesses/{id}/reinstate', [BusinessReviewController::class, 'reinstate'])->whereNumber('id');
-    Route::post('/businesses/{id}/cac', [BusinessReviewController::class, 'cac'])->whereNumber('id');
-    Route::post('/businesses/{id}/renew', [BusinessReviewController::class, 'renew'])->whereNumber('id');
-    Route::post('/businesses/{id}/renewal/decline', [BusinessReviewController::class, 'declineRenewal'])->whereNumber('id');
 
     Route::get('/settings', [SettingsController::class, 'index']);
     Route::patch('/settings', [SettingsController::class, 'update']);

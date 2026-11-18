@@ -9,7 +9,6 @@ use App\Http\Resources\ListingDetailResource;
 use App\Http\Resources\ListingSummaryResource;
 use App\Http\Resources\MyListingResource;
 use App\Models\Listing;
-use App\Services\Listings\HomeFeed;
 use App\Services\Listings\ListingCreator;
 use App\Services\Listings\ListingSearch;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +21,7 @@ class ListingController extends Controller
     /** GET /api/listings: search and filter live ads. */
     public function index(Request $request, ListingSearch $search): AnonymousResourceCollection
     {
-        $filters = $request->only(['q', 'seller', 'category', 'brand', 'min_price', 'max_price', 'condition', 'state', 'verified', 'buy_now', 'f', 'sort']);
+        $filters = $request->only(['q', 'seller', 'category', 'brand', 'min_price', 'max_price', 'condition', 'state', 'verified', 'buy_now', 'sort']);
 
         return ListingSummaryResource::collection($search->paginate($filters, $request->user('sanctum')));
     }
@@ -55,32 +54,6 @@ class ListingController extends Controller
         return response()->json(['data' => $data]);
     }
 
-    /**
-     * GET /api/listings/feed?terms[]=iphone&categories[]=phones
-     * The homepage list: up to 30 ads picked from the visitor's interests, then the newest ads (50 in all).
-     */
-    public function feed(Request $request, HomeFeed $feed): JsonResponse
-    {
-        $clean = fn (string $key, int $max) => collect((array) $request->query($key, []))
-            ->filter(fn ($v) => is_string($v))
-            ->map(fn (string $v) => mb_substr(trim(preg_replace('/\s+/', ' ', $v)), 0, $max))
-            ->filter(fn (string $v) => mb_strlen($v) >= 2)
-            ->unique()
-            ->take(5)
-            ->values()
-            ->all();
-
-        $terms = $clean('terms', 60);
-        $categories = array_values(array_filter($clean('categories', 60), fn ($s) => preg_match('/^[a-z0-9-]+$/', $s)));
-
-        ['forYou' => $forYou, 'fresh' => $fresh] = $feed->build($terms, $categories, $request->user('sanctum'));
-
-        return response()->json([
-            'forYou' => ListingSummaryResource::collection($forYou)->resolve(),
-            'fresh' => ListingSummaryResource::collection($fresh)->resolve(),
-        ]);
-    }
-
     /** GET /api/listings/{id}: the item page, plus similar ads. */
     public function show(Request $request, string $id): JsonResponse
     {
@@ -93,22 +66,16 @@ class ListingController extends Controller
             ->findOrFail($id);
 
         $isOwner = $viewer && $viewer->id === $listing->user_id;
-        $isStaff = (bool) $viewer?->isStaff();
 
-        // Only live ads are public. Owners can preview their own pending or paused ads,
-        // and moderators can open any ad (to check it before approving).
-        if (! $listing->isActive() && ! $isOwner && ! $isStaff && $listing->status !== ListingStatus::Sold) {
-            abort(404);
-        }
-        // A business that didn't renew: its ads are hidden from everyone but the owner and staff.
-        if ($listing->shop?->isLapsed() && ! $isOwner && ! $isStaff) {
+        // Only live ads are public. Owners can preview their own pending or paused ads.
+        if (! $listing->isActive() && ! $isOwner && $listing->status !== ListingStatus::Sold) {
             abort(404);
         }
 
         $listing->user->loadCount(['listings as active_listings_count' => fn ($q) => $q->where('status', ListingStatus::Active)]);
 
-        // Count one view per visitor per ad per hour; owners and moderators don't count.
-        if (! $isOwner && ! $isStaff) {
+        // Count one view per visitor per ad per hour; owners don't count.
+        if (! $isOwner) {
             $key = 'viewed:'.$listing->id.':'.($viewer?->id ?? $request->ip());
             if (Cache::add($key, true, now()->addHour())) {
                 $listing->increment('views_count');
@@ -120,7 +87,6 @@ class ListingController extends Controller
             ->whereNotNull('published_at')
             ->where('category_id', $listing->category_id)
             ->whereKeyNot($listing->id)
-            ->visibleToPublic()
             ->with(Listing::SUMMARY_RELATIONS)
             ->withCount('photos')
             ->orderByRaw('CASE WHEN state_id = ? THEN 0 ELSE 1 END', [$listing->state_id])
@@ -132,8 +98,6 @@ class ListingController extends Controller
             'data' => new ListingDetailResource($listing),
             'similar' => ListingSummaryResource::collection($similar),
             'isOwner' => $isOwner,
-            // A moderator looking at an ad the public can't see yet.
-            'isStaffPreview' => $isStaff && ! $isOwner && ! $listing->isActive() && $listing->status !== ListingStatus::Sold,
         ]);
     }
 
