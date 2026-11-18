@@ -137,3 +137,30 @@ it('needs a message to send', function () {
     Sanctum::actingAs($this->buyer);
     startChat('')->assertUnprocessable()->assertJsonValidationErrors(['body']);
 });
+
+it('asks the AI about money talk the quick checks miss, and says why', function () {
+    config(['rezlify.ai.provider' => 'gemini', 'rezlify.ai.gemini_key' => 'g-key']);
+    \Illuminate\Support\Facades\Http::fake(['generativelanguage.googleapis.com/*' => \Illuminate\Support\Facades\Http::response([
+        'candidates' => [['content' => ['parts' => [['functionCall' => ['name' => 'check_message', 'args' => ['reason' => 'pay_first']]]]]]],
+    ])]);
+    \Illuminate\Support\Facades\Queue::fake();
+
+    Sanctum::actingAs($this->buyer);
+    $id = startChat()->json('data.id');
+
+    Sanctum::actingAs($this->seller);
+    $this->postJson("/api/conversations/{$id}/messages", ['body' => 'Drop small money make I hold am for you'])->assertCreated();
+
+    // Sending stays instant: the AI check is queued for the background.
+    $message = \App\Models\Message::latest('id')->first();
+    expect($message->flagged)->toBeFalse();
+    \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\ScanMessageForScams::class, fn ($job) => $job->message->is($message));
+
+    // The background worker runs it.
+    (new \App\Jobs\ScanMessageForScams($message))->handle(app(\App\Services\Ai\AiClient::class));
+
+    expect($message->fresh()->safety_code)->toBe('pay_first');
+
+    Sanctum::actingAs($this->buyer);
+    expect(collect($this->getJson("/api/conversations/{$id}")->json('messages'))->last()['safety'] ?? null)->toBe('pay_first');
+});

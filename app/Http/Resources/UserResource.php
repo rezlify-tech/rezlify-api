@@ -14,6 +14,8 @@ class UserResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $shop = $this->resource->shop()->first(['id', 'user_id', 'slug', 'status', 'subscription_ends_at']);
+
         return [
             'id' => $this->id,
             'name' => $this->name,
@@ -36,6 +38,12 @@ class UserResource extends JsonResource
             'city' => $this->city?->name,
             'emailChat' => (bool) $this->email_chat_notifications,
             'createdAt' => $this->created_at?->toIso8601String(),
+            // Their business account, if they've applied: decides where "Profile" goes in the menu.
+            'business' => $shop ? [
+                'slug' => $shop->slug,
+                'status' => $shop->status->value,
+                'adsHidden' => $shop->isLapsed(),
+            ] : null,
         ];
     }
 }

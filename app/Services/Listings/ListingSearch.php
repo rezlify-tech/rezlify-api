@@ -17,6 +17,9 @@ use Illuminate\Database\Eloquent\Builder;
  *   q, category (root or sub slug), brand, min_price, max_price (naira),
  *   condition, state (slug), verified=1, buy_now=1, seller (user id, for a seller's profile),
  *   sort=newest|price_asc|price_desc|popular (most viewed)|hot (in demand: most buyers chatting this week)
+ *   f[key]=value  a category's own details, e.g. f[type]=Shoes&f[shoe_size]=EU 43 (needs a sub-category):
+ *                 choices match exactly, yes/no details take "yes", numbers take "min-max" (either side optional),
+ *                 and text details match any part ("csc" finds "CSC 201").
  */
 class ListingSearch
 {
@@ -25,6 +28,8 @@ class ListingSearch
         $query = Listing::query()
             ->where('status', ListingStatus::Active)
             ->whereNotNull('published_at')
+            // The owner of a business that didn't renew still sees its ads on their own page.
+            ->when(($filters['include_lapsed_shop'] ?? false) !== true, fn ($q) => $q->visibleToPublic())
             ->with(Listing::SUMMARY_RELATIONS)
             ->withCount('photos');
 
@@ -42,8 +47,16 @@ class ListingSearch
             $query->whereIn('category_id', $ids ?: [0]);
         }
 
+        if (! empty($filters['f']) && is_array($filters['f']) && ! empty($filters['category'])) {
+            $this->applyDetails($query, (string) $filters['category'], $filters['f']);
+        }
+
         if (! empty($filters['seller']) && is_string($filters['seller'])) {
             $query->where('user_id', $filters['seller']);
+        }
+
+        if (! empty($filters['shop']) && is_numeric($filters['shop'])) {
+            $query->where('shop_id', (int) $filters['shop']);
         }
 
         if (! empty($filters['brand'])) {
@@ -99,6 +112,55 @@ class ListingSearch
             ->withQueryString();
     }
 
+    /** Filter by the category's own details. Only details marked filterable for that sub-category count. */
+    private function applyDetails(Builder $query, string $categorySlug, array $details): void
+    {
+        $category = Category::where('slug', $categorySlug)->where('is_active', true)->first();
+        if (! $category) {
+            return;
+        }
+
+        $fields = $category->fields()->where('is_filterable', true)->get()->keyBy('key');
+        $pgsql = $query->getConnection()->getDriverName() === 'pgsql';
+
+        foreach ($details as $key => $value) {
+            $field = $fields->get($key);
+            if (! $field || ! is_string($value) || ! preg_match('/^[a-z0-9_]+$/', (string) $key)) {
+                continue;
+            }
+            $value = mb_substr(trim($value), 0, 60);
+            if ($value === '') {
+                continue;
+            }
+
+            // The key comes from our own category list (checked above), so it's safe inside the SQL.
+            $text = $pgsql ? "(specs->>'{$key}')" : "json_extract(specs, '$.{$key}')";
+
+            switch ($field->type) {
+                case 'number':
+                    [$min, $max] = array_pad(explode('-', $value, 2), 2, '');
+                    $number = $pgsql
+                        ? "(CASE WHEN {$text} ~ '^[0-9]+(\\.[0-9]+){0,1}$' THEN {$text}::numeric END)"
+                        : "CAST({$text} AS REAL)";
+                    if (is_numeric($min)) {
+                        $query->whereRaw("{$number} >= ?", [(float) $min]);
+                    }
+                    if (is_numeric($max)) {
+                        $query->whereRaw("{$number} <= ?", [(float) $max]);
+                    }
+                    break;
+                case 'text':
+                    $query->whereRaw($pgsql ? "{$text} ILIKE ?" : "{$text} LIKE ?", ['%'.addcslashes($value, '%_\\').'%']);
+                    break;
+                case 'boolean':
+                    $query->where("specs->{$key}", 'yes');
+                    break;
+                default:
+                    $query->where("specs->{$key}", $value);
+            }
+        }
+    }
+
     /** A root category includes all its sub-categories. */
     public function categoryIds(string $slug): array
     {
@@ -111,27 +173,84 @@ class ListingSearch
     }
 
     /**
-     * Full-text search on PostgreSQL, plus a "squashed" match so "mac book" finds "MacBook",
-     * plus an exact brand match so "Apple" finds iPhones and MacBooks.
+     * Search words. An ad matches when EVERY word is found somewhere:
+     * the title or description (full text, so "phones" finds "phone"), part of a title word
+     * ("watch" finds "wristwatch"), the category ("laptop" finds ads in Laptops), or the
+     * brand / model / type / item details ("samsung", "sneakers").
+     * Also: the whole phrase squashed, so "mac book" finds "MacBook".
      */
     private function applySearch(Builder $query, string $term): void
     {
-        $compact = '%'.str_replace(' ', '', mb_strtolower($term)).'%';
+        $pgsql = $query->getConnection()->getDriverName() === 'pgsql';
+        $compact = '%'.$this->likeEscape(str_replace(' ', '', mb_strtolower($term))).'%';
+        $words = $this->words($term);
 
-        if ($query->getConnection()->getDriverName() === 'pgsql') {
-            $query->where(function (Builder $w) use ($term, $compact) {
-                $w->whereRaw("search_vector @@ websearch_to_tsquery('english', ?)", [$term])
-                    ->orWhereRaw("replace(lower(title), ' ', '') like ?", [$compact])
-                    ->orWhereRaw("lower(specs->>'brand') = ?", [mb_strtolower($term)]);
-            });
+        $query->where(function (Builder $outer) use ($words, $compact, $pgsql) {
+            // Every word matches somewhere.
+            if ($words) {
+                $outer->where(function (Builder $all) use ($words, $pgsql) {
+                    foreach ($words as $word) {
+                        $all->where(fn (Builder $w) => $this->wordMatches($w, $word, $pgsql));
+                    }
+                });
+            }
+            // Or the whole phrase without spaces ("mac book" -> "macbook").
+            $outer->orWhereRaw("replace(lower(title), ' ', '') like ?", [$compact]);
+        });
+    }
 
-            return;
+    private function wordMatches(Builder $w, string $word, bool $pgsql): void
+    {
+        $like = '%'.$this->likeEscape($word).'%';
+        $details = $pgsql
+            ? "lower(coalesce(specs->>'brand','') || ' ' || coalesce(specs->>'model','') || ' ' || coalesce(specs->>'type','') || ' ' || coalesce(specs->>'item','') || ' ' || coalesce(specs->>'native_style','') || ' ' || coalesce(specs->>'shoe_style',''))"
+            : "lower(coalesce(json_extract(specs,'$.brand'),'') || ' ' || coalesce(json_extract(specs,'$.model'),'') || ' ' || coalesce(json_extract(specs,'$.type'),'') || ' ' || coalesce(json_extract(specs,'$.item'),'') || ' ' || coalesce(json_extract(specs,'$.native_style'),'') || ' ' || coalesce(json_extract(specs,'$.shoe_style'),''))";
+
+        if ($pgsql) {
+            $w->whereRaw("search_vector @@ plainto_tsquery('english', ?)", [$word]);
+        }
+        $w->orWhereRaw('lower(title) like ?', [$like])
+            ->orWhereRaw("{$details} like ?", [$like]);
+
+        $categoryIds = $this->categoriesNamed($word);
+        if ($categoryIds) {
+            $w->orWhereIn('category_id', $categoryIds);
+        }
+    }
+
+    /** Categories whose name contains the word ("laptop" -> Laptops; "phone" -> Mobile Phones, Phones & Tablets and its sub-categories). */
+    private function categoriesNamed(string $word): array
+    {
+        if (mb_strlen($word) < 3) {
+            return [];
+        }
+        // "laptops" and "laptop" both match "Laptops".
+        $stem = preg_replace('/(es|s)$/', '', $word);
+        $matches = Category::query()->where('is_active', true)
+            ->whereRaw('lower(name) like ?', ['%'.$this->likeEscape(mb_strlen($stem) >= 3 ? $stem : $word).'%'])
+            ->pluck('id');
+        if ($matches->isEmpty()) {
+            return [];
         }
 
-        $query->where(function (Builder $w) use ($term, $compact) {
-            $w->whereRaw("replace(lower(title), ' ', '') like ?", [$compact])
-                ->orWhere('specs->brand', $term);
-        });
+        return Category::whereIn('parent_id', $matches)->pluck('id')->merge($matches)->unique()->values()->all();
+    }
+
+    /** @return list<string> lowercased search words, without filler like "for" or "sale" */
+    private function words(string $term): array
+    {
+        $stop = ['a', 'an', 'the', 'for', 'in', 'on', 'of', 'and', 'with', 'to', 'at', 'is', 'sale', 'buy', 'cheap', 'price', 'want', 'need', 'selling'];
+        $words = preg_split('/[^\pL\pN.+]+/u', mb_strtolower($term), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_values(array_slice(array_unique(array_filter(
+            $words,
+            fn ($w) => mb_strlen($w) >= 2 && ! in_array($w, $stop, true),
+        )), 0, 6));
+    }
+
+    private function likeEscape(string $value): string
+    {
+        return addcslashes($value, '%_\\');
     }
 
     /** Boosted first, then most relevant (when searching), then newest. */

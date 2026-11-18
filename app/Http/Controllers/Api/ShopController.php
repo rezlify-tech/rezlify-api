@@ -26,12 +26,16 @@ class ShopController extends Controller
             ->where('slug', $slug)
             ->first();
 
-        if (! $shop || ! $shop->isLive() || ! $shop->user?->isActive()) {
+        $viewer = $request->user('sanctum');
+        $isOwner = $shop && $viewer && $viewer->id === $shop->user_id;
+
+        // The owner can still open their page after it lapses (to see what buyers are missing).
+        if (! $shop || ! $shop->user?->isActive() || ! ($shop->isLive() || ($isOwner && $shop->isActive()))) {
             abort(404, 'Shop not found.');
         }
 
         $sort = in_array($request->query('sort'), ['newest', 'price_asc', 'price_desc', 'popular'], true) ? $request->query('sort') : 'newest';
-        $listings = $search->paginate(['shop' => $shop->id, 'sort' => $sort], $request->user('sanctum'));
+        $listings = $search->paginate(['shop' => $shop->id, 'sort' => $sort, 'include_lapsed_shop' => $isOwner], $viewer);
 
         $categoryNames = Category::query()
             ->whereIn('slug', $shop->categories ?? [])
@@ -40,6 +44,13 @@ class ShopController extends Controller
         $attrs = $shop->getAttributes();
 
         return ListingSummaryResource::collection($listings)->additional([
+            'isOwner' => (bool) $isOwner,
+            // Only the owner learns this: buyers simply can't see a lapsed page.
+            'ownerNotice' => $isOwner ? [
+                'adsHidden' => $shop->isLapsed(),
+                'state' => $shop->subscriptionState(),
+                'endsAt' => $shop->subscription_ends_at?->toIso8601String(),
+            ] : null,
             'shop' => [
                 'slug' => $shop->slug,
                 'name' => $shop->name,

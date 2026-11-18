@@ -82,3 +82,24 @@ it('keeps website paths free when naming a shop', function () {
 it('lists approved businesses in the sitemap', function () {
     $this->getJson('/api/sitemap')->assertOk()->assertJsonPath('shops.0.slug', 'ade-gadgets');
 });
+
+it('tells the website where the owner\'s profile is', function () {
+    \Laravel\Sanctum\Sanctum::actingAs($this->owner);
+    $this->getJson('/api/auth/me')->assertOk()
+        ->assertJsonPath('data.business.slug', 'ade-gadgets')
+        ->assertJsonPath('data.business.status', 'active');
+
+    $this->getJson('/api/shops/ade-gadgets')->assertOk()->assertJsonPath('isOwner', true);
+});
+
+it('still opens a lapsed business page for its owner, with its ads', function () {
+    \App\Models\Setting::set('business_grace_days', 7);
+    $this->shop->forceFill(['subscription_ends_at' => now()->subDays(30)])->save();
+
+    $this->getJson('/api/shops/ade-gadgets')->assertNotFound();
+
+    \Laravel\Sanctum\Sanctum::actingAs($this->owner);
+    $res = $this->getJson('/api/shops/ade-gadgets')->assertOk()
+        ->assertJsonPath('ownerNotice.adsHidden', true);
+    expect($res->json('data'))->not->toBeEmpty();
+});

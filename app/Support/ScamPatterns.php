@@ -56,6 +56,7 @@ class ScamPatterns
     /** Worth a closer (AI) look: talks about money but the quick checks found nothing. */
     public static function mentionsMoney(string $text): bool
     {
-        return (bool) preg_match('/(₦|\bn\d|naira|\bpay|transfer|send\s+money|deposit|account|alert|bank|fee|refund|cash|balance|opay|palmpay|moniepoint)/i', $text);
+        // Includes everyday Nigerian ways of talking about money ("drop small money", "owo", "kudi").
+        return (bool) preg_match('/(₦|\bn\d|naira|\bpay|transfer|money|\bowo\b|\bkudi\b|\bego\b|deposit|account|alert|bank|fee|refund|cash|balance|opay|palmpay|moniepoint)/i', $text);
     }
 }
