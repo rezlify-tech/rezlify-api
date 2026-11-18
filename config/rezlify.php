@@ -13,6 +13,10 @@ return [
     // The website's address, for links in emails. https://rezlify.com in production.
     'web_url' => rtrim(env('WEB_URL', 'http://localhost:3000'), '/'),
 
+    // Who gets admin emails (new business account requests, …). Comma-separated in .env to add more:
+    // ADMIN_EMAILS=myrezlify@gmail.com,someone@rezlify.com
+    'admin_emails' => array_values(array_filter(array_map('trim', explode(',', (string) env('ADMIN_EMAILS', 'myrezlify@gmail.com'))))),
+
     // "Fill in from a photo" on the sell form: an AI looks at the photo and suggests the ad's details.
     // Works with Claude (Anthropic), GPT (OpenAI) or Gemini (Google): set AI_PROVIDER and that provider's key.
     // AI_MODEL is optional; each provider has a quality-first default below.

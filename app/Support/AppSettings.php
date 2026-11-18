@@ -62,6 +62,27 @@ class AppSettings
                 ],
                 'default' => (string) config('rezlify.listings.approval', 'smart'),
             ],
+            'business_trial_months' => [
+                'group' => 'Business accounts',
+                'label' => 'Free months after approval',
+                'hint' => 'New business accounts are free for this long, then they pay to renew.',
+                'type' => 'integer', 'min' => 0, 'max' => 24,
+                'default' => 6,
+            ],
+            'business_period_months' => [
+                'group' => 'Business accounts',
+                'label' => 'Months per renewal',
+                'hint' => 'How long each paid renewal lasts.',
+                'type' => 'integer', 'min' => 1, 'max' => 24,
+                'default' => 6,
+            ],
+            'business_fee_naira' => [
+                'group' => 'Business accounts',
+                'label' => 'Renewal price (₦)',
+                'hint' => 'What a business pays for each renewal period.',
+                'type' => 'integer', 'min' => 0, 'max' => 1_000_000,
+                'default' => 10000,
+            ],
             'seller_verification' => [
                 'group' => 'Seller verification',
                 'label' => 'ID check and bank accounts',

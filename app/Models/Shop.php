@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ShopStatus;
 use App\Enums\SubscriptionStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,12 +24,26 @@ class Shop extends Model
         'city_id',
         'address',
         'cac_number',
+        'categories',
+        'landmark',
+        'latitude',
+        'longitude',
+        'opening_hours',
+        'cac_document_path',
     ];
 
     protected function casts(): array
     {
         return [
             'business_verified_at' => 'datetime',
+            'status' => ShopStatus::class,
+            'categories' => 'array',
+            'latitude' => 'float',
+            'longitude' => 'float',
+            'cac_verified_at' => 'datetime',
+            'submitted_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'subscription_ends_at' => 'datetime',
         ];
     }
 
@@ -71,6 +86,21 @@ class Shop extends Model
     public function listings(): HasMany
     {
         return $this->hasMany(Listing::class);
+    }
+
+    public function photos(): HasMany
+    {
+        return $this->hasMany(ShopPhoto::class)->orderBy('sort_order');
+    }
+
+    public function coverPhoto(): HasOne
+    {
+        return $this->hasOne(ShopPhoto::class)->where('is_cover', true);
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === ShopStatus::Active;
     }
 
     public function subscriptions(): HasMany

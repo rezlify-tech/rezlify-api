@@ -6,6 +6,7 @@ use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\Shop;
 use App\Models\User;
 use App\Notifications\RezlifyEmail;
 use Illuminate\Support\Facades\Cache;
@@ -267,6 +268,54 @@ class Emails
     }
 
     /* -------------------------------- helpers -------------------------------- */
+
+    /* --------------------------- business accounts --------------------------- */
+
+    /** Someone applied for a business account: tell the admins, and confirm to the applicant. */
+    public static function businessApplied(Shop $shop): void
+    {
+        $owner = $shop->user;
+        $place = trim(($shop->city?->name ?? '').', '.($shop->state?->name ?? ''), ', ');
+
+        self::toAdmins(new RezlifyEmail(
+            'business_applied_admin',
+            "New business account request: {$shop->name}",
+            'A business wants to join',
+            [
+                "{$shop->name}".($place ? " in {$place}" : '').' has asked to become a business account.',
+                'Applied by '.($owner?->name ?? 'a user').($owner?->email ? " ({$owner->email})" : '').'.',
+                $shop->cac_number ? "They added CAC details ({$shop->cac_number}). Check the document before giving the CAC badge." : 'They did not add CAC details.',
+                'Check the shop photos (including the storefront) and the address, then approve or reject.',
+            ],
+            'Review the request',
+            '/admin/businesses',
+        ));
+
+        self::send($owner, new RezlifyEmail(
+            'business_applied',
+            'We got your business account request',
+            'Thanks for applying',
+            [
+                "We've received your request to make {$shop->name} a business account on Rezlify.",
+                "Our team checks every business by hand, usually within 1–2 working days. We'll email you as soon as it's done.",
+                'You can keep selling as normal in the meantime.',
+            ],
+            'See your request',
+            '/account/business',
+        ));
+    }
+
+    /** Admin emails go to everyone in config rezlify.admin_emails. */
+    private static function toAdmins(RezlifyEmail $email): void
+    {
+        foreach (config('rezlify.admin_emails', []) as $address) {
+            try {
+                \Illuminate\Support\Facades\Notification::route('mail', $address)->notify(clone $email);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
 
     private static function send(?User $to, RezlifyEmail $email, bool $evenIfInactive = false): void
     {

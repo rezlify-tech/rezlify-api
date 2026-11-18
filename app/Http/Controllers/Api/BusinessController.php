@@ -1,0 +1,218 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\ShopStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Category;
+use App\Models\City;
+use App\Models\Shop;
+use App\Models\State;
+use App\Support\AppSettings;
+use App\Support\Emails;
+use App\Support\ImageStore;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+/**
+ * The signed-in person's business account (shop):
+ *   GET  /api/me/business  their request or shop, plus the price
+ *   POST /api/me/business  apply (multipart), or apply again after a rejection
+ * An admin approves each one by hand.
+ */
+class BusinessController extends Controller
+{
+    public const MIN_PHOTOS = 3;
+
+    public const MAX_PHOTOS = 10;
+
+    public function show(Request $request): JsonResponse
+    {
+        $shop = $request->user()->shop()->with(['photos', 'state', 'city'])->first();
+
+        return response()->json(['data' => [
+            'shop' => $shop ? $this->present($shop) : null,
+            'pricing' => [
+                'trialMonths' => (int) AppSettings::get('business_trial_months'),
+                'periodMonths' => (int) AppSettings::get('business_period_months'),
+                'feeNaira' => (int) AppSettings::get('business_fee_naira'),
+            ],
+        ]]);
+    }
+
+    public function apply(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        if (! $me->isActive()) {
+            abort(403, 'Your account cannot do this right now. Please contact support.');
+        }
+
+        $existing = $me->shop()->first();
+        if ($existing && $existing->status !== ShopStatus::Rejected) {
+            abort(409, $existing->status === ShopStatus::Pending
+                ? 'Your request is already being reviewed. We\'ll email you when it\'s done.'
+                : 'You already have a business account.');
+        }
+
+        $rootSlugs = Category::query()->roots()->active()->pluck('slug')->all();
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:3', 'max:80'],
+            'description' => ['required', 'string', 'min:30', 'max:1000'],
+            'categories' => ['required', 'array', 'min:1', 'max:3'],
+            'categories.*' => ['string', Rule::in($rootSlugs)],
+            'state' => ['required', 'string', 'exists:states,slug'],
+            'city' => ['required', 'string', 'max:80'],
+            'address' => ['required', 'string', 'min:5', 'max:200'],
+            'landmark' => ['nullable', 'string', 'max:120'],
+            // Pinned while standing in the shop. Roughly Nigeria, so a wrong pin can't land abroad.
+            'latitude' => ['nullable', 'numeric', 'between:4,14', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:2.5,15', 'required_with:latitude'],
+            'opening_hours' => ['nullable', 'string', 'max:120'],
+            'cac_number' => ['nullable', 'string', 'regex:/^(RC|BN|IT)?\s?-?\d{4,9}$/i'],
+            'cac_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:5120', 'required_with:cac_number'],
+            'photos' => ['required', 'array', 'min:'.self::MIN_PHOTOS, 'max:'.self::MAX_PHOTOS],
+            'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+            'cover' => ['required', 'integer', 'min:0'],
+            'storefront' => ['required', 'integer', 'min:0'],
+        ], [
+            'name.required' => 'Enter your business name.',
+            'description.min' => 'Tell buyers a little more about your business (at least 30 characters).',
+            'categories.required' => 'Pick what your business mainly sells.',
+            'address.required' => 'Enter your shop address.',
+            'cac_number.regex' => 'Enter the CAC number as it appears on your certificate, e.g. RC 1234567 or BN 1234567.',
+            'cac_document.required_with' => 'Add a photo or PDF of your CAC certificate, or leave the CAC number empty.',
+            'photos.required' => 'Add photos of your shop.',
+            'photos.min' => 'Add at least :min photos of your shop, including the storefront.',
+            'photos.max' => 'You can add up to :max photos.',
+            'photos.*.max' => 'Each photo must be 10MB or smaller.',
+        ]);
+
+        $state = State::where('slug', $data['state'])->firstOrFail();
+        $city = City::where('state_id', $state->id)->where('slug', Str::slug($data['city']))->first();
+        $photoCount = count($data['photos']);
+
+        $errors = [];
+        if (! $city) {
+            $errors['city'] = 'Choose a city in the selected state.';
+        }
+        if ($data['cover'] >= $photoCount) {
+            $errors['cover'] = 'Pick which photo is the cover.';
+        }
+        if ($data['storefront'] >= $photoCount) {
+            $errors['storefront'] = 'Pick which photo shows your storefront.';
+        }
+        $nameTaken = Shop::query()
+            ->whereRaw('lower(name) = ?', [mb_strtolower(trim($data['name']))])
+            ->whereIn('status', [ShopStatus::Pending, ShopStatus::Active])
+            ->when($existing, fn ($q) => $q->whereKeyNot($existing->id))
+            ->exists();
+        if ($nameTaken) {
+            $errors['name'] = 'Another business on Rezlify already uses this name. Add your area, e.g. "Mama Tee Fabrics Akure".';
+        }
+        if ($errors) {
+            return response()->json(['message' => reset($errors), 'errors' => array_map(fn ($e) => [$e], $errors)], 422);
+        }
+
+        $shop = DB::transaction(function () use ($me, $existing, $data, $state, $city, $request) {
+            $shop = $existing ?? new Shop(['name' => trim($data['name'])]);
+            $shop->user_id = $me->id;
+            $shop->fill([
+                'name' => trim($data['name']),
+                'description' => trim($data['description']),
+                'categories' => array_values(array_unique($data['categories'])),
+                'state_id' => $state->id,
+                'city_id' => $city->id,
+                'address' => trim($data['address']),
+                'landmark' => isset($data['landmark']) ? trim($data['landmark']) : null,
+                'latitude' => $data['latitude'] ?? null,
+                'longitude' => $data['longitude'] ?? null,
+                'opening_hours' => isset($data['opening_hours']) ? trim($data['opening_hours']) : null,
+                'cac_number' => isset($data['cac_number']) ? strtoupper(preg_replace('/\s+|-/', ' ', trim($data['cac_number']))) : null,
+            ]);
+            $shop->status = ShopStatus::Pending;
+            $shop->rejection_reason = null;
+            $shop->submitted_at = now();
+            $shop->save();
+
+            // A new application replaces the old photos and CAC document.
+            foreach ($shop->photos as $old) {
+                Storage::disk(ImageStore::disk())->delete($old->path);
+            }
+            $shop->photos()->delete();
+
+            foreach ($request->file('photos') as $i => $file) {
+                $stored = ImageStore::store($file, "shops/{$shop->id}", 1800, 82);
+                $shop->photos()->create([
+                    'path' => $stored['path'],
+                    'width' => $stored['width'],
+                    'height' => $stored['height'],
+                    'is_cover' => $i === (int) $data['cover'],
+                    'is_storefront' => $i === (int) $data['storefront'],
+                    'sort_order' => $i,
+                ]);
+            }
+
+            if ($request->hasFile('cac_document')) {
+                if ($shop->cac_document_path) {
+                    Storage::disk('local')->delete($shop->cac_document_path);
+                }
+                // Private disk: only admins can open it.
+                $shop->cac_document_path = $request->file('cac_document')->store("cac/{$shop->id}", 'local');
+                $shop->cac_verified_at = null;
+                $shop->save();
+            } elseif (! $shop->cac_number && $shop->cac_document_path) {
+                Storage::disk('local')->delete($shop->cac_document_path);
+                $shop->cac_document_path = null;
+                $shop->save();
+            }
+
+            return $shop;
+        });
+
+        $shop->load(['photos', 'state', 'city', 'user']);
+        Emails::businessApplied($shop);
+
+        return response()->json([
+            'data' => $this->present($shop),
+            'message' => "Thanks! We'll review your business and email you, usually within 1–2 working days.",
+        ], 201);
+    }
+
+    private function present(Shop $shop): array
+    {
+        return [
+            'id' => $shop->id,
+            'slug' => $shop->slug,
+            'name' => $shop->name,
+            'status' => $shop->status->value,
+            'rejectionReason' => $shop->rejection_reason,
+            'description' => $shop->description,
+            'categories' => $shop->categories ?? [],
+            'state' => $shop->state?->slug,
+            'stateName' => $shop->state?->name,
+            'city' => $shop->city?->name,
+            'address' => $shop->address,
+            'landmark' => $shop->landmark,
+            'latitude' => $shop->latitude,
+            'longitude' => $shop->longitude,
+            'openingHours' => $shop->opening_hours,
+            'cacNumber' => $shop->cac_number,
+            'hasCacDocument' => (bool) $shop->cac_document_path,
+            'cacVerified' => $shop->cac_verified_at !== null,
+            'photos' => $shop->photos->map(fn ($p) => [
+                'id' => $p->id,
+                'url' => $p->url(),
+                'isCover' => $p->is_cover,
+                'isStorefront' => $p->is_storefront,
+            ])->values(),
+            'submittedAt' => $shop->submitted_at?->toIso8601String(),
+            'approvedAt' => $shop->approved_at?->toIso8601String(),
+            'subscriptionEndsAt' => $shop->subscription_ends_at?->toIso8601String(),
+        ];
+    }
+}

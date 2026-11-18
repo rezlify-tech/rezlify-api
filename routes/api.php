@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
@@ -89,6 +90,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/listings', [ListingController::class, 'store'])->middleware(['throttle:post-ad', EnsureEmailIsVerified::class]);
     Route::post('/listings/suggest', ListingSuggestionController::class)->middleware('throttle:10,1');
     Route::post('/listings/improve', [ListingSuggestionController::class, 'improve'])->middleware('throttle:10,1');
+
+    // Business accounts: apply with shop photos; an admin approves.
+    Route::get('/me/business', [BusinessController::class, 'show']);
+    Route::post('/me/business', [BusinessController::class, 'apply'])->middleware(['throttle:5,10', EnsureEmailIsVerified::class]);
 
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
