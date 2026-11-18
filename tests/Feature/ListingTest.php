@@ -118,6 +118,23 @@ it('searches and filters live ads', function () {
     $this->getJson('/api/listings?sort=price_asc')->assertOk()->assertJsonPath('data.0.price', 650000);
 });
 
+it('finds ads by category name, details and parts of words', function () {
+    $this->seed(DemoListingSeeder::class);
+    $laptops = \App\Models\Listing::whereHas('category', fn ($q) => $q->where('slug', 'laptops'))->where('status', ListingStatus::Active)->count();
+    expect($laptops)->toBeGreaterThan(0);
+
+    // Nobody wrote "laptop" in the title, but the ads are in Laptops.
+    $res = $this->getJson('/api/listings?q=laptop')->assertOk();
+    expect($res->json('meta.total'))->toBeGreaterThanOrEqual($laptops)
+        ->and(collect($res->json('data'))->pluck('category.slug'))->toContain('laptops');
+
+    // Every word has to match somewhere: brand (a detail) + category.
+    $this->getJson('/api/listings?q=hp%20laptop')->assertOk()->assertJsonPath('meta.total', 1);
+
+    // Part of a word: "book" is inside "MacBook".
+    expect($this->getJson('/api/listings?q=book')->json('meta.total'))->toBeGreaterThanOrEqual(1);
+});
+
 it('shows the item page, hides private specs, and lists similar ads', function () {
     $this->seed(DemoListingSeeder::class);
     $phone = Listing::where('title', 'like', 'iPhone 13%')->first();
