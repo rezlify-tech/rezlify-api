@@ -5,71 +5,50 @@ namespace Database\Seeders;
 use App\Models\City;
 use App\Models\State;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * All 36 states + FCT with their main towns. Safe to run again: it only adds what's missing.
- * Add more towns to the lists any time and re-run: php artisan db:seed --class=StateCitySeeder
+ * All 36 states + FCT with their towns and main city areas (about 1,100), from
+ * database/data/towns.json: [state => [[town, latitude|null, longitude|null], …]].
+ *
+ * Safe to run any time (deploy runs it): it only adds towns that are missing and fills in
+ * map points that are still empty. It never removes or renames a town, because ads,
+ * profiles and businesses point at them.
+ *
+ * The website keeps the same list in src/lib/mock/locations.ts. Change both together.
  */
 class StateCitySeeder extends Seeder
 {
-    private const STATES = [
-        'Abia' => ['Umuahia', 'Aba', 'Ohafia', 'Arochukwu'],
-        'Adamawa' => ['Yola', 'Jimeta', 'Mubi', 'Numan'],
-        'Akwa Ibom' => ['Uyo', 'Eket', 'Ikot Ekpene', 'Oron'],
-        'Anambra' => ['Awka', 'Onitsha', 'Nnewi', 'Ekwulobia'],
-        'Bauchi' => ['Bauchi', 'Azare', 'Misau', "Jama'are"],
-        'Bayelsa' => ['Yenagoa', 'Brass', 'Ogbia', 'Sagbama'],
-        'Benue' => ['Makurdi', 'Gboko', 'Otukpo', 'Katsina-Ala'],
-        'Borno' => ['Maiduguri', 'Biu', 'Bama', 'Monguno'],
-        'Cross River' => ['Calabar', 'Ikom', 'Ogoja', 'Ugep'],
-        'Delta' => ['Asaba', 'Warri', 'Sapele', 'Ughelli', 'Agbor'],
-        'Ebonyi' => ['Abakaliki', 'Afikpo', 'Onueke'],
-        'Edo' => ['Benin City', 'Auchi', 'Ekpoma', 'Uromi'],
-        'Ekiti' => ['Ado-Ekiti', 'Ikere-Ekiti', 'Ijero-Ekiti', 'Ise-Ekiti'],
-        'Enugu' => ['Enugu', 'Nsukka', 'Oji River', 'Agbani'],
-        'FCT Abuja' => ['Garki', 'Wuse', 'Maitama', 'Asokoro', 'Gwarinpa', 'Kubwa', 'Lugbe', 'Gwagwalada'],
-        'Gombe' => ['Gombe', 'Kumo', 'Billiri', 'Kaltungo'],
-        'Imo' => ['Owerri', 'Orlu', 'Okigwe', 'Oguta'],
-        'Jigawa' => ['Dutse', 'Hadejia', 'Kazaure', 'Gumel'],
-        'Kaduna' => ['Kaduna', 'Zaria', 'Kafanchan', 'Kagoro'],
-        'Kano' => ['Kano', 'Wudil', 'Gaya', 'Rano'],
-        'Katsina' => ['Katsina', 'Daura', 'Funtua', 'Malumfashi'],
-        'Kebbi' => ['Birnin Kebbi', 'Argungu', 'Yauri', 'Zuru'],
-        'Kogi' => ['Lokoja', 'Okene', 'Idah', 'Kabba', 'Anyigba'],
-        'Kwara' => ['Ilorin', 'Offa', 'Omu-Aran', 'Jebba'],
-        'Lagos' => [
-            'Ikeja', 'Lekki', 'Victoria Island', 'Ikoyi', 'Surulere', 'Yaba', 'Ajah', 'Ikorodu',
-            'Festac', 'Alimosho', 'Oshodi', 'Apapa', 'Lagos Island', 'Ojo', 'Epe', 'Badagry',
-        ],
-        'Nasarawa' => ['Lafia', 'Keffi', 'Akwanga', 'Karu', 'Mararaba'],
-        'Niger' => ['Minna', 'Bida', 'Suleja', 'Kontagora'],
-        'Ogun' => ['Abeokuta', 'Ijebu-Ode', 'Sagamu', 'Ota', 'Ilaro', 'Mowe'],
-        'Ondo' => ['Akure', 'Ondo', 'Owo', 'Ikare', 'Okitipupa', 'Ore'],
-        'Osun' => ['Osogbo', 'Ile-Ife', 'Ilesa', 'Ede', 'Iwo'],
-        'Oyo' => ['Ibadan', 'Ogbomoso', 'Oyo', 'Iseyin', 'Saki'],
-        'Plateau' => ['Jos', 'Bukuru', 'Pankshin', 'Shendam'],
-        'Rivers' => ['Port Harcourt', 'Obio-Akpor', 'Bonny', 'Eleme', 'Omoku'],
-        'Sokoto' => ['Sokoto', 'Tambuwal', 'Wurno', 'Gwadabawa'],
-        'Taraba' => ['Jalingo', 'Wukari', 'Bali', 'Takum'],
-        'Yobe' => ['Damaturu', 'Potiskum', 'Gashua', 'Nguru'],
-        'Zamfara' => ['Gusau', 'Kaura Namoda', 'Talata Mafara', 'Anka'],
-    ];
-
     public function run(): void
     {
-        foreach (self::STATES as $stateName => $cities) {
-            $state = State::firstOrCreate(
-                ['slug' => Str::slug($stateName)],
-                ['name' => $stateName],
-            );
+        $data = json_decode((string) file_get_contents(database_path('data/towns.json')), true, flags: JSON_THROW_ON_ERROR);
 
-            foreach ($cities as $cityName) {
-                City::firstOrCreate(
-                    ['state_id' => $state->id, 'slug' => Str::slug($cityName)],
-                    ['name' => $cityName],
-                );
+        DB::transaction(function () use ($data) {
+            foreach ($data as $stateName => $towns) {
+                $state = State::firstOrCreate(['slug' => Str::slug($stateName)], ['name' => $stateName]);
+
+                $existing = City::where('state_id', $state->id)->get()->keyBy('slug');
+                $new = [];
+
+                foreach ($towns as [$name, $lat, $lng]) {
+                    $slug = Str::slug($name);
+                    $city = $existing->get($slug);
+
+                    if (! $city) {
+                        $new[$slug] = ['state_id' => $state->id, 'name' => $name, 'slug' => $slug, 'latitude' => $lat, 'longitude' => $lng];
+                    } elseif ($city->latitude === null && $lat !== null) {
+                        $city->update(['latitude' => $lat, 'longitude' => $lng]);
+                    }
+                }
+
+                if ($new) {
+                    City::insert(array_values($new));
+                }
             }
-        }
+        });
+
+        Cache::forget('catalog:locations:v3');
     }
 }

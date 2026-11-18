@@ -82,7 +82,7 @@ class CatalogController extends Controller
     /** GET /api/catalog/locations: states with their cities. */
     public function locations(): JsonResponse
     {
-        $data = Cache::remember('catalog:locations:v2', now()->addDay(), fn () => State::query()
+        $data = Cache::remember('catalog:locations:v3', now()->addDay(), fn () => State::query()
             ->with(['cities' => fn ($q) => $q->orderBy('name')])
             ->orderBy('name')
             ->get()
