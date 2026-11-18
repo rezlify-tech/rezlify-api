@@ -224,6 +224,8 @@ class BusinessReviewController extends Controller
             'name' => $s->name,
             'status' => $s->status->value,
             'reason' => $s->rejection_reason,
+            'kind' => $s->kind,
+            'artisan' => $s->artisanDetails(),
             'description' => $s->description,
             'categories' => $s->categories ?? [],
             'location' => trim(($s->city?->name ?? '').', '.($s->state?->name ?? ''), ', '),

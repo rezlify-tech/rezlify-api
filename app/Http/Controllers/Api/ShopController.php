@@ -54,6 +54,8 @@ class ShopController extends Controller
             'shop' => [
                 'slug' => $shop->slug,
                 'name' => $shop->name,
+                'kind' => $shop->kind,
+                'artisan' => $shop->artisanDetails(),
                 'description' => $shop->description,
                 'categories' => collect($shop->categories ?? [])
                     ->map(fn ($slug) => ['slug' => $slug, 'name' => $categoryNames[$slug] ?? null])

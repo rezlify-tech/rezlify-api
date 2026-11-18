@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ShopStatus;
 use App\Enums\SubscriptionStatus;
 use App\Support\AppSettings;
+use App\Support\Trades;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -33,7 +34,17 @@ class Shop extends Model
         'longitude',
         'opening_hours',
         'cac_document_path',
+        'kind',
+        'trade',
+        'extra_trades',
+        'service_modes',
+        'travel_km',
+        'years_experience',
     ];
+
+    public const KIND_SHOP = 'shop';
+
+    public const KIND_ARTISAN = 'artisan';
 
     protected function casts(): array
     {
@@ -41,12 +52,44 @@ class Shop extends Model
             'business_verified_at' => 'datetime',
             'status' => ShopStatus::class,
             'categories' => 'array',
+            'extra_trades' => 'array',
+            'service_modes' => 'array',
+            'travel_km' => 'integer',
+            'years_experience' => 'integer',
             'latitude' => 'float',
             'longitude' => 'float',
             'cac_verified_at' => 'datetime',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
             'subscription_ends_at' => 'datetime',
+        ];
+    }
+
+    /* ------------------------------- artisans ------------------------------- */
+
+    public function isArtisan(): bool
+    {
+        return $this->kind === self::KIND_ARTISAN;
+    }
+
+    /**
+     * What an artisan offers, for pages and admin. Null for shops.
+     *
+     * @return array{trade: array|null, extraTrades: list<array>, modes: list<string>, travelKm: int|null, yearsExperience: int|null}|null
+     */
+    public function artisanDetails(): ?array
+    {
+        if (! $this->isArtisan()) {
+            return null;
+        }
+        $brief = fn (?array $t) => $t ? ['slug' => $t['slug'], 'name' => $t['name'], 'group' => $t['group'], 'groupName' => $t['groupName']] : null;
+
+        return [
+            'trade' => $brief(Trades::find($this->trade)),
+            'extraTrades' => array_values(array_filter(array_map(fn ($s) => $brief(Trades::find($s)), $this->extra_trades ?? []))),
+            'modes' => array_values($this->service_modes ?? []),
+            'travelKm' => $this->travel_km,
+            'yearsExperience' => $this->years_experience,
         ];
     }
 

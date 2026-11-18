@@ -13,6 +13,7 @@ use App\Support\AppSettings;
 use App\Support\BusinessSubscription;
 use App\Support\Emails;
 use App\Support\ImageStore;
+use App\Support\Trades;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,9 @@ use Illuminate\Validation\Rule;
 /**
  * The signed-in person's business account (shop):
  *   GET  /api/me/business  their request or shop, plus the price
- *   POST /api/me/business  apply (multipart), or apply again after a rejection
+ *   POST /api/me/business  apply (multipart), or apply again after a rejection.
+ *                          kind=shop (sells items: categories[]) or kind=artisan (a service:
+ *                          trade, extra_trades[], service_modes[], travel_km, years_experience)
  *   POST /api/me/business/renewal  "I've paid by transfer": asks an admin to confirm and renew
  * An admin approves each one by hand.
  */
@@ -62,12 +65,22 @@ class BusinessController extends Controller
         }
 
         $rootSlugs = Category::query()->roots()->active()->pluck('slug')->all();
+        $artisan = $request->input('kind') === Shop::KIND_ARTISAN;
 
         $data = $request->validate([
+            'kind' => ['nullable', Rule::in([Shop::KIND_SHOP, Shop::KIND_ARTISAN])],
             'name' => ['required', 'string', 'min:3', 'max:80'],
             'description' => ['required', 'string', 'min:30', 'max:1000'],
-            'categories' => ['required', 'array', 'min:1', 'max:3'],
+            // Shops: what they sell. Artisans: their trade instead.
+            'categories' => [Rule::requiredIf(! $artisan), 'array', 'min:1', 'max:3'],
             'categories.*' => ['string', Rule::in($rootSlugs)],
+            'trade' => [Rule::requiredIf($artisan), 'nullable', 'string', Rule::in(Trades::slugs())],
+            'extra_trades' => ['nullable', 'array', 'max:'.Trades::MAX_EXTRA],
+            'extra_trades.*' => ['string', 'distinct', Rule::in(Trades::slugs())],
+            'service_modes' => [Rule::requiredIf($artisan), 'array', 'min:1'],
+            'service_modes.*' => ['string', 'distinct', Rule::in(Trades::MODES)],
+            'travel_km' => ['nullable', 'integer', 'between:1,100'],
+            'years_experience' => ['nullable', 'integer', 'between:0,60'],
             'state' => ['required', 'string', 'exists:states,slug'],
             'city' => ['required', 'string', 'max:80'],
             'address' => ['required', 'string', 'min:5', 'max:200'],
@@ -86,6 +99,10 @@ class BusinessController extends Controller
             'name.required' => 'Enter your business name.',
             'description.min' => 'Tell buyers a little more about your business (at least 30 characters).',
             'categories.required' => 'Pick what your business mainly sells.',
+            'trade.required' => 'Pick your main trade, e.g. Barber or Tailor.',
+            'extra_trades.max' => 'You can add up to :max more trades.',
+            'service_modes.required' => 'Choose how you work with customers.',
+            'travel_km.between' => 'Choose how far you travel, between 1 and 100 km.',
             'address.required' => 'Enter your shop address.',
             'cac_number.regex' => 'Enter the CAC number as it appears on your certificate, e.g. RC 1234567 or BN 1234567.',
             'cac_document.required_with' => 'Add a photo or PDF of your CAC certificate, or leave the CAC number empty.',
@@ -107,7 +124,15 @@ class BusinessController extends Controller
             $errors['cover'] = 'Pick which photo is the cover.';
         }
         if ($data['storefront'] >= $photoCount) {
-            $errors['storefront'] = 'Pick which photo shows your storefront.';
+            $errors['storefront'] = $artisan ? 'Pick which photo shows your workshop or you at work.' : 'Pick which photo shows your storefront.';
+        }
+        if ($artisan) {
+            if (in_array($data['trade'], $data['extra_trades'] ?? [], true)) {
+                $errors['extra_trades'] = 'Your main trade is already included. Pick different ones.';
+            }
+            if (in_array('home', $data['service_modes'] ?? [], true) && empty($data['travel_km'])) {
+                $errors['travel_km'] = 'Choose how far you can travel to customers.';
+            }
         }
         $nameTaken = Shop::query()
             ->whereRaw('lower(name) = ?', [mb_strtolower(trim($data['name']))])
@@ -121,13 +146,19 @@ class BusinessController extends Controller
             return response()->json(['message' => reset($errors), 'errors' => array_map(fn ($e) => [$e], $errors)], 422);
         }
 
-        $shop = DB::transaction(function () use ($me, $existing, $data, $state, $city, $request) {
+        $shop = DB::transaction(function () use ($me, $existing, $data, $state, $city, $request, $artisan) {
             $shop = $existing ?? new Shop(['name' => trim($data['name'])]);
             $shop->user_id = $me->id;
             $shop->fill([
                 'name' => trim($data['name']),
                 'description' => trim($data['description']),
-                'categories' => array_values(array_unique($data['categories'])),
+                'kind' => $artisan ? Shop::KIND_ARTISAN : Shop::KIND_SHOP,
+                'categories' => $artisan ? [] : array_values(array_unique($data['categories'])),
+                'trade' => $artisan ? $data['trade'] : null,
+                'extra_trades' => $artisan ? array_values($data['extra_trades'] ?? []) : null,
+                'service_modes' => $artisan ? array_values(array_intersect(Trades::MODES, $data['service_modes'])) : null,
+                'travel_km' => $artisan && in_array('home', $data['service_modes'], true) ? (int) $data['travel_km'] : null,
+                'years_experience' => $artisan && isset($data['years_experience']) ? (int) $data['years_experience'] : null,
                 'state_id' => $state->id,
                 'city_id' => $city->id,
                 'address' => trim($data['address']),
@@ -193,6 +224,8 @@ class BusinessController extends Controller
             'slug' => $shop->slug,
             'name' => $shop->name,
             'status' => $shop->status->value,
+            'kind' => $shop->kind,
+            'artisan' => $shop->artisanDetails(),
             'rejectionReason' => $shop->rejection_reason,
             'description' => $shop->description,
             'categories' => $shop->categories ?? [],

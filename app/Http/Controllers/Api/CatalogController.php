@@ -6,6 +6,7 @@ use App\Enums\ListingStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\State;
+use App\Support\Trades;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -95,5 +96,11 @@ class CatalogController extends Controller
             ->all());
 
         return response()->json(['data' => $data]);
+    }
+
+    /** GET /api/catalog/trades: artisan trade groups and their trades (barber, tailor, plumber…). */
+    public function trades(): JsonResponse
+    {
+        return response()->json(['data' => Trades::catalog(), 'modes' => Trades::MODES]);
     }
 }

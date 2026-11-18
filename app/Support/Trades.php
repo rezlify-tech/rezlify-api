@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * The artisan trades, grouped the way customers look for help.
+ *
+ * Each trade lists the ways it usually works (pre-ticked on the form; the artisan can change them):
+ *   home      "I come to you"         plumber, home makeup, cleaner
+ *   walk_in   "Customers come to me"  barber's shop, salon, tailor
+ *   drop_off  "Drop off and pick up"  phone repair, mechanic, shoemaker
+ *
+ * Slugs are stored on businesses and used for rankings: never rename one, only add.
+ * The website keeps the same list in src/lib/trades.ts. Change both together.
+ */
+class Trades
+{
+    public const MODES = ['home', 'walk_in', 'drop_off'];
+
+    /** Most trades an artisan can offer: the main one plus this many more. */
+    public const MAX_EXTRA = 2;
+
+    public const GROUPS = [
+        'home-building' => [
+            'name' => 'Home repairs and building',
+            'trades' => [
+                'electrician' => ['Electrician', ['home']],
+                'plumber' => ['Plumber', ['home']],
+                'carpenter' => ['Carpenter', ['home', 'walk_in']],
+                'mason' => ['Mason / bricklayer', ['home']],
+                'painter' => ['Painter', ['home']],
+                'tiler' => ['Tiler', ['home']],
+                'pop-installer' => ['POP ceiling installer', ['home']],
+                'welder' => ['Welder', ['home', 'walk_in']],
+                'aluminium-glass' => ['Aluminium and glass', ['home', 'walk_in']],
+                'solar-inverter' => ['Solar and inverter installer', ['home']],
+                'ac-fridge' => ['AC and fridge technician', ['home', 'drop_off']],
+            ],
+        ],
+        'vehicles' => [
+            'name' => 'Vehicles',
+            'trades' => [
+                'auto-mechanic' => ['Auto mechanic', ['drop_off', 'home']],
+                'auto-electrician' => ['Auto electrician', ['drop_off', 'home']],
+                'panel-beater' => ['Panel beater', ['drop_off']],
+                'vulcanizer' => ['Vulcanizer', ['walk_in', 'home']],
+                'motorcycle-mechanic' => ['Motorcycle mechanic', ['drop_off']],
+                'car-wash' => ['Car wash and detailing', ['walk_in', 'home']],
+            ],
+        ],
+        'phones-appliances' => [
+            'name' => 'Phones and appliances',
+            'trades' => [
+                'phone-repair' => ['Phone repair', ['drop_off', 'walk_in']],
+                'laptop-repair' => ['Laptop repair', ['drop_off', 'walk_in']],
+                'appliance-repair' => ['TV and appliance repair', ['drop_off', 'home']],
+                'generator-repair' => ['Generator repair', ['home', 'drop_off']],
+            ],
+        ],
+        'fashion' => [
+            'name' => 'Fashion',
+            'trades' => [
+                'tailor' => ['Tailor / fashion designer', ['walk_in', 'home']],
+                'shoemaker' => ['Shoemaker / cobbler', ['walk_in', 'drop_off']],
+                'gele-beads' => ['Gele and beads', ['home', 'walk_in']],
+            ],
+        ],
+        'beauty' => [
+            'name' => 'Beauty and grooming',
+            'trades' => [
+                'barber' => ['Barber', ['walk_in', 'home']],
+                'hairstylist' => ['Hairstylist and braider', ['walk_in', 'home']],
+                'makeup-artist' => ['Makeup artist', ['home', 'walk_in']],
+                'nail-technician' => ['Nail technician', ['walk_in', 'home']],
+                'lash-technician' => ['Lash technician', ['walk_in', 'home']],
+            ],
+        ],
+        'home-care' => [
+            'name' => 'Home care',
+            'trades' => [
+                'cleaner' => ['Cleaner', ['home']],
+                'fumigation' => ['Fumigation and pest control', ['home']],
+                'laundry' => ['Laundry and dry cleaning', ['drop_off', 'home']],
+                'gardener' => ['Gardener', ['home']],
+            ],
+        ],
+        'events-food' => [
+            'name' => 'Events and food',
+            'trades' => [
+                'event-planner' => ['Event planner', ['home', 'walk_in']],
+                'event-decorator' => ['Event decorator', ['home']],
+                'caterer' => ['Caterer', ['home']],
+                'private-chef' => ['Private chef', ['home']],
+                'baker' => ['Baker', ['walk_in', 'home']],
+            ],
+        ],
+    ];
+
+    /** @return list<string> every trade slug */
+    public static function slugs(): array
+    {
+        return array_merge(...array_map(fn ($g) => array_keys($g['trades']), array_values(self::GROUPS)));
+    }
+
+    /** @return array{slug:string, name:string, group:string, groupName:string, modes:list<string>}|null */
+    public static function find(?string $slug): ?array
+    {
+        foreach (self::GROUPS as $groupSlug => $group) {
+            if ($slug !== null && isset($group['trades'][$slug])) {
+                [$name, $modes] = $group['trades'][$slug];
+
+                return ['slug' => $slug, 'name' => $name, 'group' => $groupSlug, 'groupName' => $group['name'], 'modes' => $modes];
+            }
+        }
+
+        return null;
+    }
+
+    /** For the website: groups with their trades. */
+    public static function catalog(): array
+    {
+        return array_map(
+            fn ($slug, $g) => [
+                'slug' => $slug,
+                'name' => $g['name'],
+                'trades' => array_map(fn ($t, $info) => ['slug' => $t, 'name' => $info[0], 'modes' => $info[1]], array_keys($g['trades']), $g['trades']),
+            ],
+            array_keys(self::GROUPS),
+            self::GROUPS,
+        );
+    }
+}

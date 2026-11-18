@@ -80,6 +80,7 @@ Route::get('/listings/{id}/share.jpg', ShareImageController::class)->where('id',
 Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/categories', [CatalogController::class, 'categories']);
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
+    Route::get('/catalog/trades', [CatalogController::class, 'trades']);
     Route::get('/features', [CatalogController::class, 'features']);
     Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1');
 
