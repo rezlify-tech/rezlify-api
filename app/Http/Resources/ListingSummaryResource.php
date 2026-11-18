@@ -35,6 +35,8 @@ class ListingSummaryResource extends JsonResource
             'price' => (int) $listing->price,
             'isNegotiable' => (bool) $listing->is_negotiable,
             'condition' => $listing->condition->value,
+            // What this category calls it, e.g. "Thrift / okrika" for clothes.
+            'conditionLabel' => $listing->category->conditionOptions()[$listing->condition->value] ?? $listing->condition->label(),
             'brand' => $listing->specs['brand'] ?? null,
             'highlights' => ListingPresenter::highlights($listing),
             'category' => ['name' => $listing->category->name, 'slug' => $listing->category->slug],

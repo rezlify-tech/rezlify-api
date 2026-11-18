@@ -13,6 +13,7 @@ class CategoryAttribute extends Model
         'label',
         'type',
         'options',
+        'show_when',
         'is_required',
         'is_filterable',
         'sort_order',
@@ -22,10 +23,26 @@ class CategoryAttribute extends Model
     {
         return [
             'options' => 'array',
+            'show_when' => 'array',
             'is_required' => 'boolean',
             'is_filterable' => 'boolean',
             'sort_order' => 'integer',
         ];
+    }
+
+    /**
+     * Is this detail part of the form, given the other answers?
+     * show_when looks like {"type": ["Shoes"]}: shown only when Type is Shoes.
+     */
+    public function appliesTo(array $specs): bool
+    {
+        foreach ($this->show_when ?? [] as $key => $values) {
+            if (! in_array((string) ($specs[$key] ?? ''), (array) $values, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function category(): BelongsTo

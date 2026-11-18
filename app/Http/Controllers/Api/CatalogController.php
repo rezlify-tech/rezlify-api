@@ -19,7 +19,7 @@ class CatalogController extends Controller
     /** GET /api/catalog/categories: roots with their sub-categories, fields and live ad counts. */
     public function categories(): JsonResponse
     {
-        $data = Cache::remember('catalog:categories:v2', now()->addMinutes(10), function () {
+        $data = Cache::remember('catalog:categories:v3', now()->addMinutes(10), function () {
             $counts = DB::table('listings')
                 ->where('status', ListingStatus::Active->value)
                 ->whereNull('deleted_at')
@@ -38,12 +38,14 @@ class CatalogController extends Controller
                         'name' => $child->name,
                         'slug' => $child->slug,
                         'icon' => $child->icon,
+                        'conditions' => $child->conditionOptions(),
                         'listingCount' => (int) ($counts[$child->id] ?? 0),
                         'fields' => $child->fields->map(fn ($f) => [
                             'key' => $f->key,
                             'label' => $f->label,
                             'type' => $f->type,
                             'options' => $f->options,
+                            'showWhen' => $f->show_when,
                             'required' => $f->is_required,
                             'filterable' => $f->is_filterable,
                         ])->values(),

@@ -9,13 +9,29 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Category extends Model
 {
-    protected $fillable = ['parent_id', 'name', 'slug', 'icon', 'sort_order', 'is_active'];
+    protected $fillable = ['parent_id', 'name', 'slug', 'icon', 'conditions', 'sort_order', 'is_active'];
+
+    /** The standard conditions, used when a category doesn't set its own. */
+    public const DEFAULT_CONDITIONS = [
+        'brand_new' => 'Brand new',
+        'foreign_used' => 'Foreign used',
+        'nigerian_used' => 'Nigerian used',
+        'refurbished' => 'Refurbished',
+        'faulty' => 'Faulty / for parts',
+    ];
+
+    /** @return array<string, string> condition => label, for this category */
+    public function conditionOptions(): array
+    {
+        return $this->conditions ?: self::DEFAULT_CONDITIONS;
+    }
 
     protected function casts(): array
     {
         return [
             'sort_order' => 'integer',
             'is_active' => 'boolean',
+            'conditions' => 'array',
         ];
     }
 

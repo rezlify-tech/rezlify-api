@@ -19,6 +19,8 @@ trap 'echo "==> Deploy failed. Bringing the site back up on the previous setting
 
 echo "==> Database changes"
 php artisan migrate --force
+# Categories, their details and conditions (safe to run every time).
+php artisan db:seed --class=CategorySeeder --force
 
 echo "==> Caching config, routes and events"
 php artisan storage:link 2>/dev/null || true

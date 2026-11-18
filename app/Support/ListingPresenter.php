@@ -24,7 +24,7 @@ class ListingPresenter
             if ($value === null || $value === '' || $field->type === 'boolean' || in_array($field->key, self::PRIVATE_KEYS, true)) {
                 continue;
             }
-            if (in_array($field->key, ['brand', 'model', 'colour', 'description', 'isbn', 'author', 'edition', 'material', 'size'], true)) {
+            if (in_array($field->key, ['brand', 'model', 'colour', 'description', 'isbn', 'author', 'edition', 'material', 'compatible_with', 'game_title', 'mount', 'course_code', 'institution', 'year', 'type'], true)) {
                 continue; // too long or not useful on a small card
             }
             $out[] = self::format($field->key, (string) $value);
@@ -58,12 +58,24 @@ class ListingPresenter
 
     private static function format(string $key, string $value, bool $short = true): string
     {
+        // Units only for plain numbers (older ads may have a number where there's now a choice like "13-14\"").
+        if (! is_numeric($value)) {
+            return match ($key) {
+                'size' => $short ? "Size {$value}" : $value,
+                default => $value,
+            };
+        }
+
         return match ($key) {
             'battery_health' => $short ? "Battery {$value}%" : "{$value}%",
             'capacity_kva' => "{$value}kVA",
             'screen_size' => $short ? "{$value}\"" : "{$value} inches",
             'wattage' => "{$value}W",
-            'length_inches' => "{$value} inches",
+            'length_inches', 'thickness_inches' => "{$value} inches",
+            'capacity_litres' => "{$value} litres",
+            'capacity_kg' => "{$value}kg",
+            'battery_ah' => "{$value}Ah",
+            'controllers' => $short ? "{$value} controller".($value === '1' ? '' : 's') : $value,
             default => $value,
         };
     }

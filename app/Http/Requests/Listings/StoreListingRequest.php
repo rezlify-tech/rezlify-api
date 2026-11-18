@@ -109,8 +109,21 @@ class StoreListingRequest extends FormRequest
                     $validator->errors()->add('city', 'Choose a city in the selected state.');
                 }
 
+                // Each category has its own list of conditions (clothes: thrift / fairly used, no "refurbished").
+                $conditions = $category->conditionOptions();
+                if (! array_key_exists((string) $this->input('condition'), $conditions)) {
+                    $validator->errors()->add('condition', 'Choose one of: '.implode(', ', $conditions).'.');
+                }
+
                 $specs = (array) $this->input('specs', []);
                 foreach ($category->fields as $field) {
+                    // Details that depend on another answer (shoe size only for shoes) are skipped and dropped when they don't apply.
+                    if (! $field->appliesTo($specs)) {
+                        unset($specs[$field->key]);
+
+                        continue;
+                    }
+
                     $value = $specs[$field->key] ?? null;
                     $name = trim(preg_replace('/\s*\(.*\)$/', '', $field->label));
 
