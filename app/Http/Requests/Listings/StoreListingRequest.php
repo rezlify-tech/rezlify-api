@@ -136,7 +136,15 @@ class StoreListingRequest extends FormRequest
                         continue;
                     }
                     if ($field->type === 'select' && ! in_array($value, $field->options ?? [], true)) {
-                        $validator->errors()->add("specs.{$field->key}", "Choose a valid {$name}.");
+                        if ($field->is_required) {
+                            $validator->errors()->add("specs.{$field->key}", "Choose a valid {$name}.");
+                        } else {
+                            // An optional detail with an old or unknown answer (e.g. colour typed as "Sierra Blue"
+                            // before it became a list) is left out instead of blocking the save.
+                            unset($specs[$field->key]);
+                        }
+
+                        continue;
                     }
                     if ($field->type === 'number' && ! is_numeric($value)) {
                         $validator->errors()->add("specs.{$field->key}", "{$name} must be a number.");
