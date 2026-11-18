@@ -32,8 +32,8 @@ beforeEach(function () {
         'photos' => [UploadedFile::fake()->image('a.jpg', 800, 800)],
     ], ['Accept' => 'application/json'])->assertCreated();
 
-    $ad('mens-fashion', 'Nike sneakers size 43', ['type' => 'Shoes', 'shoe_style' => 'Sneakers', 'shoe_size' => 'EU 43', 'colour' => 'White']);
-    $ad('mens-fashion', 'Black Nike sneakers 41', ['type' => 'Shoes', 'shoe_style' => 'Sneakers', 'shoe_size' => 'EU 41', 'colour' => 'Black']);
+    $ad('mens-fashion', 'Nike sneakers size 43', ['type' => 'Shoes', 'shoe_style' => 'Sneakers', 'shoe_size' => '43', 'colour' => 'White']);
+    $ad('mens-fashion', 'Black Nike sneakers 41', ['type' => 'Shoes', 'shoe_style' => 'Sneakers', 'shoe_size' => '41', 'colour' => 'Black']);
     $ad('mens-fashion', 'Plain white polo shirt', ['type' => 'Clothing', 'item' => 'Polo', 'size' => 'L', 'colour' => 'White']);
     $ad('tvs', 'Samsung 55 inch smart TV', ['brand' => 'Samsung', 'screen_size' => '55', 'smart_tv' => 'yes']);
     $ad('tvs', 'LG 32 inch TV', ['brand' => 'LG', 'screen_size' => '32']);
@@ -48,7 +48,7 @@ function found(string $query): array
 
 it('filters by a category detail', function () {
     expect(found('category=mens-fashion&f[type]=Shoes'))->toBe(['Black Nike sneakers 41', 'Nike sneakers size 43'])
-        ->and(found('category=mens-fashion&f[type]=Shoes&f[shoe_size]=EU 43'))->toBe(['Nike sneakers size 43'])
+        ->and(found('category=mens-fashion&f[type]=Shoes&f[shoe_size]=43'))->toBe(['Nike sneakers size 43'])
         ->and(found('category=mens-fashion&f[colour]=White'))->toBe(['Nike sneakers size 43', 'Plain white polo shirt']);
 });
 

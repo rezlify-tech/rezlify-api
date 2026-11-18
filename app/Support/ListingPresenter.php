@@ -47,9 +47,11 @@ class ListingPresenter
             if ($value === null || $value === '' || in_array($field->key, self::PRIVATE_KEYS, true)) {
                 continue;
             }
+            // Sizes show every system: "43 (UK 9 · US 10)".
+            $chart = SizeChart::chartFor($listing->category->slug, $field->key);
             $rows[] = [
                 'label' => trim(preg_replace('/\s*\(.*\)$/', '', $field->label)),
-                'value' => $field->type === 'boolean' ? ($value === 'yes' || $value === true || $value === '1' ? 'Yes' : 'No') : self::format($field->key, (string) $value, false),
+                'value' => $chart ? SizeChart::describe($chart, (string) $value) : ($field->type === 'boolean' ? ($value === 'yes' || $value === true || $value === '1' ? 'Yes' : 'No') : self::format($field->key, (string) $value, false)),
             ];
         }
 
@@ -61,12 +63,14 @@ class ListingPresenter
         // Units only for plain numbers (older ads may have a number where there's now a choice like "13-14\"").
         if (! is_numeric($value)) {
             return match ($key) {
-                'size' => $short ? "Size {$value}" : $value,
+                'size', 'shoe_size' => $short ? "Size {$value}" : $value,
                 default => $value,
             };
         }
 
         return match ($key) {
+            'shoe_size' => $short ? "Size {$value}" : $value,
+            'size' => $short ? "Size {$value}" : $value,
             'battery_health' => $short ? "Battery {$value}%" : "{$value}%",
             'capacity_kva' => "{$value}kVA",
             'screen_size' => $short ? "{$value}\"" : "{$value} inches",

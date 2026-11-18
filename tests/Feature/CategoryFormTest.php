@@ -30,7 +30,7 @@ function fashionAd(array $overrides = []): array
         'state' => 'ondo',
         'city' => 'Akure',
         'delivery' => ['meetup'],
-        'specs' => ['type' => 'Shoes', 'shoe_style' => 'Sneakers', 'shoe_size' => 'EU 43', 'colour' => 'White', 'brand' => 'Nike'],
+        'specs' => ['type' => 'Shoes', 'shoe_style' => 'Sneakers', 'shoe_size' => '43', 'colour' => 'White', 'brand' => 'Nike'],
         'photos' => [UploadedFile::fake()->image('shoe.jpg', 1000, 1000)],
     ], $overrides);
 }
@@ -45,7 +45,13 @@ it('asks for shoe size on shoes, and calls used clothes "thrift"', function () {
         ->assertCreated()
         ->assertJsonPath('data.conditionLabel', 'Thrift / okrika');
 
-    expect(Listing::first()->specs)->toMatchArray(['type' => 'Shoes', 'shoe_size' => 'EU 43']);
+    $listing = Listing::first();
+    expect($listing->specs)->toMatchArray(['type' => 'Shoes', 'shoe_size' => '43']);
+
+    // The ad page shows the size in every system.
+    $listing->forceFill(['status' => \App\Enums\ListingStatus::Active, 'published_at' => now()])->save();
+    $rows = collect($this->getJson("/api/listings/{$listing->id}")->assertOk()->json('data.specs'));
+    expect($rows->firstWhere('label', 'Shoe size')['value'])->toBe('43 (UK 9 · US 10)');
 });
 
 it('needs the details that apply, and only those', function () {
@@ -54,7 +60,7 @@ it('needs the details that apply, and only those', function () {
         ->assertJsonValidationErrors(['specs.shoe_size']);
 
     // A shirt: clothing size is needed; a shoe size sent by mistake is dropped.
-    postFashionAd(fashionAd(['specs' => ['type' => 'Clothing', 'item' => 'Shirt', 'size' => 'L', 'shoe_size' => 'EU 43']]))
+    postFashionAd(fashionAd(['specs' => ['type' => 'Clothing', 'item' => 'Shirt', 'size' => 'L', 'shoe_size' => '43']]))
         ->assertCreated();
 
     expect(Listing::latest('id')->first()->specs)

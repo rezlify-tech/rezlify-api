@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Category;
+use App\Support\SizeChart;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -97,9 +98,8 @@ class CategorySeeder extends Seeder
     private const SCREEN = ['No scratches', 'Light scratches', 'Cracked'];
 
     private const MEN_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL and above'];
-    private const WOMEN_SIZES = ['UK 6 (XS)', 'UK 8 (S)', 'UK 10 (M)', 'UK 12 (L)', 'UK 14 (XL)', 'UK 16 (XXL)', 'UK 18', 'UK 20', 'UK 22 and above'];
-    private const MEN_SHOES = ['EU 38', 'EU 39', 'EU 40', 'EU 41', 'EU 42', 'EU 43', 'EU 44', 'EU 45', 'EU 46', 'EU 47+'];
-    private const WOMEN_SHOES = ['EU 35', 'EU 36', 'EU 37', 'EU 38', 'EU 39', 'EU 40', 'EU 41', 'EU 42', 'EU 43+'];
+    // Sizes are stored one way (shoes: the number used in Nigeria; dresses: UK size) and shown
+    // in Nigerian, UK or US sizing as each person prefers. See App\Support\SizeChart.
     private const FABRICS = ['Cotton', 'Linen', 'Denim', 'Wool', 'Polyester', 'Ankara / Wax print', 'Lace', 'Aso-oke', 'Silk / Satin', 'Chiffon', 'Leather', 'Other'];
     private const KID_AGES = ['0-6 months', '6-12 months', '1-2 years', '3-4 years', '5-6 years', '7-9 years', '10-12 years', '13+ years'];
 
@@ -348,7 +348,7 @@ class CategorySeeder extends Seeder
                             self::select('native_style', 'Style', ['Agbada', 'Senator', 'Kaftan', 'Dashiki', 'Buba & sokoto', 'Other'], required: true, when: ['type' => ['Native wear']]),
                             self::select('size', 'Size', self::MEN_SIZES, required: true, when: ['type' => ['Clothing', 'Native wear']]),
                             self::select('shoe_style', 'Shoe type', ['Sneakers', 'Corporate / formal', 'Loafers', 'Sandals / Slippers', 'Boots', 'Other'], required: true, when: ['type' => ['Shoes']]),
-                            self::select('shoe_size', 'Shoe size', self::MEN_SHOES, required: true, when: ['type' => ['Shoes']]),
+                            self::select('shoe_size', 'Shoe size', SizeChart::values('men_shoes'), required: true, when: ['type' => ['Shoes']]),
                             self::select('material', 'Fabric', self::FABRICS, when: ['type' => ['Clothing', 'Native wear']]),
                             self::select('colour', 'Colour', self::COLOURS),
                             self::text('brand', 'Brand'),
@@ -360,9 +360,9 @@ class CategorySeeder extends Seeder
                             self::select('type', 'Type', ['Clothing', 'Native wear', 'Shoes', 'Bags', 'Jewellery', 'Watches', 'Accessories'], required: true),
                             self::select('item', 'Item', ['Dress / Gown', 'Top / Blouse', 'Skirt', 'Trousers / Jeans', 'Two-piece set', 'Jumpsuit', 'Jacket', 'Nightwear / Lingerie', 'Other'], required: true, when: ['type' => ['Clothing']]),
                             self::select('native_style', 'Style', ['Ankara', 'Lace', 'Aso-oke / Aso-ebi', 'Iro & buba', 'Kaftan / Bubu', 'Other'], required: true, when: ['type' => ['Native wear']]),
-                            self::select('size', 'Size', self::WOMEN_SIZES, required: true, when: ['type' => ['Clothing', 'Native wear']]),
+                            self::select('size', 'Size', SizeChart::values('women_clothing'), required: true, when: ['type' => ['Clothing', 'Native wear']]),
                             self::select('shoe_style', 'Shoe type', ['Heels', 'Flats', 'Sandals / Slippers', 'Sneakers', 'Wedges', 'Boots', 'Other'], required: true, when: ['type' => ['Shoes']]),
-                            self::select('shoe_size', 'Shoe size', self::WOMEN_SHOES, required: true, when: ['type' => ['Shoes']]),
+                            self::select('shoe_size', 'Shoe size', SizeChart::values('women_shoes'), required: true, when: ['type' => ['Shoes']]),
                             self::select('bag_type', 'Bag type', ['Handbag', 'Tote', 'Clutch', 'Crossbody', 'Backpack', 'Travel bag'], when: ['type' => ['Bags']]),
                             self::select('jewellery_material', 'Made of', ['Gold', 'Silver', 'Gold-plated', 'Stainless steel', 'Beads', 'Fashion jewellery'], when: ['type' => ['Jewellery']]),
                             self::select('material', 'Fabric', self::FABRICS, when: ['type' => ['Clothing', 'Native wear']]),
@@ -457,7 +457,7 @@ class CategorySeeder extends Seeder
                             self::select('type', 'Type', ['Clothing', 'Shoes', 'Toys', 'School items'], required: true),
                             self::select('gender', 'For', ['Boy', 'Girl', 'Any'], when: ['type' => ['Clothing', 'Shoes']]),
                             self::select('age_range', 'Age', self::KID_AGES, required: true),
-                            self::text('shoe_size', 'Shoe size', when: ['type' => ['Shoes']]),
+                            self::select('shoe_size', 'Shoe size', SizeChart::values('kids_shoes'), when: ['type' => ['Shoes']]),
                             self::select('colour', 'Colour', self::COLOURS, when: ['type' => ['Clothing', 'Shoes']]),
                         ],
                     ],
