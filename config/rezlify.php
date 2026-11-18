@@ -29,6 +29,9 @@ return [
         ],
         // Per seller, to keep costs predictable.
         'suggestions_per_day' => (int) env('AI_SUGGESTIONS_PER_DAY', 20),
+        // Search with a photo: per person (signed in or not) and for the whole site.
+        'photo_searches_per_day' => (int) env('AI_PHOTO_SEARCHES_PER_DAY', 10),
+        'photo_searches_per_day_total' => (int) env('AI_PHOTO_SEARCHES_PER_DAY_TOTAL', 500),
     ],
 
     'emails' => [

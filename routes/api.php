@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\ListingSuggestionController;
+use App\Http\Controllers\Api\PhotoSearchController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PasswordResetController;
@@ -74,6 +75,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/categories', [CatalogController::class, 'categories']);
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
     Route::get('/features', [CatalogController::class, 'features']);
+    Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1');
 
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);

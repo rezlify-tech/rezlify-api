@@ -75,6 +75,7 @@ class CatalogController extends Controller
             // AI help on the sell form ("Fill in from a photo", "Improve my ad"): on once an AI key is set up.
             'photoFill' => \App\Services\Ai\ListingSuggester::enabled(),
             'aiWriting' => \App\Services\Ai\ListingSuggester::enabled(),
+            'photoSearch' => \App\Services\Ai\ListingSuggester::enabled(),
         ]);
     }
 
