@@ -79,11 +79,11 @@ class CatalogController extends Controller
         ]);
     }
 
-    /** GET /api/catalog/locations: states with their cities. */
+    /** GET /api/catalog/locations: states with their towns (approved ones only; towns people added wait for staff). */
     public function locations(): JsonResponse
     {
         $data = Cache::remember('catalog:locations:v3', now()->addDay(), fn () => State::query()
-            ->with(['cities' => fn ($q) => $q->orderBy('name')])
+            ->with(['cities' => fn ($q) => $q->approved()->orderBy('name')])
             ->orderBy('name')
             ->get()
             ->map(fn (State $state) => [

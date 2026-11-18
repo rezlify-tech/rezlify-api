@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Admin\ListingModerationController;
 use App\Http\Controllers\Api\Admin\OrderDisputeController;
 use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Api\Admin\SettingsController;
+use App\Http\Controllers\Api\Admin\TownController as AdminTownController;
 use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Api\SavedController;
 use App\Http\Controllers\Api\SellerProfileController;
 use App\Http\Controllers\Api\ShopController;
 use App\Http\Controllers\Api\ShareImageController;
+use App\Http\Controllers\Api\TownController;
 use App\Http\Controllers\Api\SitemapController;
 use App\Http\Controllers\Api\VerificationController;
 use App\Http\Middleware\EnsureEmailIsVerified;
@@ -120,6 +122,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/reports', [ReportController::class, 'store'])->middleware('throttle:reports');
 
     Route::patch('/me/profile', [AccountController::class, 'profile']);
+    // "My town isn't listed": add a town (pending until staff check it).
+    Route::post('/towns', [TownController::class, 'store'])->middleware('throttle:10,60');
     Route::post('/me/avatar', [AccountController::class, 'uploadAvatar'])->middleware('throttle:20,60');
     Route::delete('/me/avatar', [AccountController::class, 'removeAvatar']);
     Route::post('/me/password', [AccountController::class, 'password'])->middleware('throttle:10,60');
@@ -194,6 +198,11 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::post('/businesses/{id}/cac', [BusinessReviewController::class, 'cac'])->whereNumber('id');
     Route::post('/businesses/{id}/renew', [BusinessReviewController::class, 'renew'])->whereNumber('id');
     Route::post('/businesses/{id}/renewal/decline', [BusinessReviewController::class, 'declineRenewal'])->whereNumber('id');
+
+    Route::get('/towns', [AdminTownController::class, 'index']);
+    Route::post('/towns/{id}/approve', [AdminTownController::class, 'approve'])->whereNumber('id');
+    Route::post('/towns/{id}/merge', [AdminTownController::class, 'merge'])->whereNumber('id');
+    Route::delete('/towns/{id}', [AdminTownController::class, 'destroy'])->whereNumber('id');
 
     Route::get('/settings', [SettingsController::class, 'index']);
     Route::patch('/settings', [SettingsController::class, 'update']);

@@ -13,9 +13,9 @@ use Illuminate\Support\Str;
  * All 36 states + FCT with their towns and main city areas (about 1,100), from
  * database/data/towns.json: [state => [[town, latitude|null, longitude|null], …]].
  *
- * Safe to run any time (deploy runs it): it only adds towns that are missing and fills in
- * map points that are still empty. It never removes or renames a town, because ads,
- * profiles and businesses point at them.
+ * Safe to run any time (deploy runs it): it only adds towns that are missing, fills in
+ * map points that are still empty, and approves towns people added that are now on the list.
+ * It never removes or renames a town, because ads, profiles and businesses point at them.
  *
  * The website keeps the same list in src/lib/mock/locations.ts. Change both together.
  */
@@ -38,8 +38,17 @@ class StateCitySeeder extends Seeder
 
                     if (! $city) {
                         $new[$slug] = ['state_id' => $state->id, 'name' => $name, 'slug' => $slug, 'latitude' => $lat, 'longitude' => $lng];
-                    } elseif ($city->latitude === null && $lat !== null) {
-                        $city->update(['latitude' => $lat, 'longitude' => $lng]);
+                    } else {
+                        // A town someone added that's now on our own list counts as approved.
+                        if ($city->status === City::PENDING) {
+                            $city->status = City::APPROVED;
+                        }
+                        if ($city->latitude === null && $lat !== null) {
+                            $city->fill(['latitude' => $lat, 'longitude' => $lng]);
+                        }
+                        if ($city->isDirty()) {
+                            $city->save();
+                        }
                     }
                 }
 
