@@ -12,7 +12,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed([StateCitySeeder::class, CategorySeeder::class]);
-    config(['rezlify.ai.anthropic_key' => 'test-key', 'rezlify.ai.suggestions_per_day' => 2]);
+    config(['rezlify.ai.provider' => 'claude', 'rezlify.ai.anthropic_key' => 'test-key', 'rezlify.ai.suggestions_per_day' => 2]);
     Sanctum::actingAs(User::factory()->create());
 });
 
@@ -77,4 +77,46 @@ it("is switched off when there's no API key", function () {
     config(['rezlify.ai.anthropic_key' => null]);
 
     suggest()->assertStatus(503);
+});
+
+it('works with Gemini', function () {
+    config(['rezlify.ai.provider' => 'gemini', 'rezlify.ai.gemini_key' => 'g-key']);
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::response([
+        'candidates' => [['content' => ['parts' => [['functionCall' => ['name' => 'fill_ad', 'args' => [
+            'is_sellable_item' => true,
+            'category' => 'mens-fashion',
+            'title' => 'White Nike Air Force 1 sneakers',
+            'details' => [['key' => 'type', 'value' => 'Shoes'], ['key' => 'shoe_style', 'value' => 'Sneakers'], ['key' => 'colour', 'value' => 'White']],
+        ]]]]]]],
+    ])]);
+
+    $res = suggest()->assertOk();
+
+    expect($res->json('data.category'))->toBe('mens-fashion')
+        ->and($res->json('data.specs'))->toBe(['type' => 'Shoes', 'shoe_style' => 'Sneakers', 'colour' => 'White']);
+    Http::assertSent(fn ($req) => $req->hasHeader('x-goog-api-key', 'g-key') && str_contains($req->url(), 'gemini-3-flash-preview'));
+});
+
+it('works with OpenAI', function () {
+    config(['rezlify.ai.provider' => 'openai', 'rezlify.ai.openai_key' => 'o-key', 'rezlify.ai.model' => 'gpt-test']);
+    Http::fake(['api.openai.com/*' => Http::response([
+        'choices' => [['message' => ['tool_calls' => [['function' => ['name' => 'fill_ad', 'arguments' => json_encode([
+            'is_sellable_item' => true,
+            'category' => 'mobile-phones',
+            'title' => 'Samsung Galaxy S21, grey',
+            'details' => [['key' => 'brand', 'value' => 'Samsung']],
+        ])]]]]]],
+    ])]);
+
+    $res = suggest()->assertOk();
+
+    expect($res->json('data.specs'))->toBe(['brand' => 'Samsung']);
+    Http::assertSent(fn ($req) => $req->hasHeader('Authorization', 'Bearer o-key') && $req['model'] === 'gpt-test');
+});
+
+it("is off when the chosen provider has no key", function () {
+    config(['rezlify.ai.provider' => 'gemini', 'rezlify.ai.gemini_key' => null]);
+
+    suggest()->assertStatus(503);
+    $this->getJson('/api/features')->assertJsonPath('photoFill', false);
 });

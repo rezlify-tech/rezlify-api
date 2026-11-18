@@ -13,10 +13,20 @@ return [
     // The website's address, for links in emails. https://rezlify.com in production.
     'web_url' => rtrim(env('WEB_URL', 'http://localhost:3000'), '/'),
 
-    // "Fill in from a photo" on the sell form (Claude looks at the photo and suggests the ad's details).
+    // "Fill in from a photo" on the sell form: an AI looks at the photo and suggests the ad's details.
+    // Works with Claude (Anthropic), GPT (OpenAI) or Gemini (Google): set AI_PROVIDER and that provider's key.
+    // AI_MODEL is optional; each provider has a quality-first default below.
     'ai' => [
+        'provider' => env('AI_PROVIDER', 'claude'), // claude | openai | gemini
+        'model' => env('AI_MODEL'),
         'anthropic_key' => env('ANTHROPIC_API_KEY'),
-        'model' => env('AI_MODEL', 'claude-haiku-5-5'),
+        'openai_key' => env('OPENAI_API_KEY'),
+        'gemini_key' => env('GEMINI_API_KEY'),
+        'default_models' => [
+            'claude' => 'claude-sonnet-5-5',
+            'openai' => 'gpt-5',
+            'gemini' => 'gemini-3-flash-preview',
+        ],
         // Per seller, to keep costs predictable.
         'suggestions_per_day' => (int) env('AI_SUGGESTIONS_PER_DAY', 20),
     ],
