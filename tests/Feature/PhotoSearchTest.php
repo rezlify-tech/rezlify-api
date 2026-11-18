@@ -99,9 +99,11 @@ it('loosens the search until it finds the item', function () {
         'filters' => [['key' => 'type', 'value' => 'Watches'], ['key' => 'colour', 'value' => 'Black']],
     ]);
 
-    // "watch" isn't a word in the title ("wristwatch") and there's no colour: falls back to the brand word.
+    // The seller didn't pick a colour, so the details are dropped; the words still match
+    // ("watch" is found inside "wristwatch").
     $res = searchPhoto()->assertOk();
-    expect($res->json('data.q'))->toBe('BINBOND')
+    expect($res->json('data.q'))->toBe('BINBOND watch')
+        ->and($res->json('data.specs'))->toBe([])
         ->and($res->json('data.category'))->toBe('mens-fashion')
         ->and($res->json('data.label'))->toBe("BINBOND Men's Black Analog Watch");
 });
