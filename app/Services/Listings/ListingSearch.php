@@ -53,6 +53,10 @@ class ListingSearch
             $query->where('user_id', $filters['seller']);
         }
 
+        if (! empty($filters['shop']) && is_numeric($filters['shop'])) {
+            $query->where('shop_id', (int) $filters['shop']);
+        }
+
         if (! empty($filters['brand'])) {
             $query->where('specs->brand', (string) $filters['brand']);
         }

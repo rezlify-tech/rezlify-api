@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\SavedController;
 use App\Http\Controllers\Api\SellerProfileController;
+use App\Http\Controllers\Api\ShopController;
 use App\Http\Controllers\Api\ShareImageController;
 use App\Http\Controllers\Api\SitemapController;
 use App\Http\Controllers\Api\VerificationController;
@@ -68,6 +69,7 @@ Route::prefix('auth')->group(function () {
 Route::post('/webhooks/payments/{name}', [OrderController::class, 'webhook'])->middleware('throttle:120,1');
 Route::get('/users/{id}/reviews', [ReviewController::class, 'index'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
 Route::get('/users/{id}', [SellerProfileController::class, 'show'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
+Route::get('/shops/{slug}', [ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,120}')->middleware('throttle:api');
 Route::get('/sitemap', SitemapController::class)->middleware('throttle:30,1');
 Route::get('/listings/{id}/share.jpg', ShareImageController::class)->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,1');
 

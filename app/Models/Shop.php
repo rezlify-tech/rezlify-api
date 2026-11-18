@@ -51,7 +51,11 @@ class Shop extends Model
     {
         static::creating(function (Shop $shop) {
             if (! $shop->slug) {
-                $base = Str::slug($shop->name);
+                $base = Str::slug($shop->name) ?: 'shop';
+                // Paths the website already uses under /shops.
+                if (in_array($base, ['open', 'new', 'edit'], true)) {
+                    $base .= '-shop';
+                }
                 $slug = $base;
                 $i = 2;
                 while (static::withTrashed()->where('slug', $slug)->exists()) {

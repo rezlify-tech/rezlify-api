@@ -53,7 +53,7 @@ class SellerProfileController extends Controller
                 'activeListings' => (int) ($attrs['active_listings_count'] ?? 0),
                 'completedSales' => (int) ($attrs['completed_sales_count'] ?? 0),
                 'lastActive' => $this->lastActive($seller->last_seen_at),
-                'shopSlug' => $seller->shop?->slug,
+                'shopSlug' => $seller->shop?->isActive() ? $seller->shop->slug : null,
             ],
         ])->response();
     }

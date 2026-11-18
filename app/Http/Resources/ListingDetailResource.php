@@ -36,7 +36,7 @@ class ListingDetailResource extends ListingSummaryResource
                 'activeListings' => (int) ($sellerAttributes['active_listings_count'] ?? 0),
                 'city' => $seller->city?->name ?? $listing->city->name,
                 'state' => $seller->state?->name ?? $listing->state->name,
-                'shopSlug' => $seller->shop?->slug,
+                'shopSlug' => $base['shop']['slug'] ?? null,
             ]),
         ]);
     }

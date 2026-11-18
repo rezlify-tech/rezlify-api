@@ -20,12 +20,12 @@ class Listing extends Model
     use HasFactory, HasUlids, SoftDeletes;
 
     /** Relations needed to show a listing card (use with ->withCount('photos')). */
-    public const SUMMARY_RELATIONS = ['user.defaultPayoutAccount', 'category.fields', 'city', 'state', 'coverPhoto'];
+    public const SUMMARY_RELATIONS = ['user.defaultPayoutAccount', 'category.fields', 'city', 'state', 'coverPhoto', 'shop'];
 
     /** Relations needed for the item page. */
     public const DETAIL_RELATIONS = [
         'user.defaultPayoutAccount', 'user.city', 'user.state', 'user.shop',
-        'category.fields', 'city', 'state', 'coverPhoto', 'photos',
+        'category.fields', 'city', 'state', 'coverPhoto', 'photos', 'shop',
     ];
 
     protected $fillable = [

@@ -47,7 +47,8 @@ class ListingCreator
                     'city_id' => $city->id,
                 ]);
 
-                if ($seller->shop) {
+                // Ads from an approved business carry its name and badge.
+                if ($seller->shop?->isActive()) {
                     $listing->shop_id = $seller->shop->id;
                 }
 

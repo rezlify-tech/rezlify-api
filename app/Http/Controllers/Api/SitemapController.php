@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Enums\ListingStatus;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
+use App\Enums\ShopStatus;
 use App\Models\Listing;
+use App\Models\Shop;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -20,7 +22,7 @@ class SitemapController extends Controller
 
     public function __invoke(): JsonResponse
     {
-        $data = Cache::remember('sitemap:v1', now()->addHour(), function () {
+        $data = Cache::remember('sitemap:v2', now()->addHour(), function () {
             $listings = Listing::query()
                 ->where('status', ListingStatus::Active)
                 ->whereNotNull('published_at')
@@ -37,7 +39,14 @@ class SitemapController extends Controller
                 ->get(['id', 'updated_at'])
                 ->map(fn (User $u) => ['id' => $u->id, 'updatedAt' => $u->updated_at?->toIso8601String()]);
 
-            return ['listings' => $listings->values()->all(), 'sellers' => $sellers->values()->all()];
+            $shops = Shop::query()
+                ->where('status', ShopStatus::Active)
+                ->latest('updated_at')
+                ->limit(5_000)
+                ->get(['slug', 'updated_at'])
+                ->map(fn (Shop $s) => ['slug' => $s->slug, 'updatedAt' => $s->updated_at?->toIso8601String()]);
+
+            return ['listings' => $listings->values()->all(), 'sellers' => $sellers->values()->all(), 'shops' => $shops->values()->all()];
         });
 
         return response()->json($data);

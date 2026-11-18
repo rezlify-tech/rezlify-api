@@ -27,6 +27,8 @@ class ListingSummaryResource extends JsonResource
         $listing = $this->resource;
         $cover = $listing->coverPhoto;
         $seller = $listing->user;
+        // Only approved businesses show their name and badge on ads.
+        $shop = $listing->shop?->isActive() ? $listing->shop : null;
 
         return [
             'id' => $listing->id,
@@ -60,6 +62,11 @@ class ListingSummaryResource extends JsonResource
                 'ratingAvg' => (float) $seller->rating_avg,
                 'ratingCount' => (int) $seller->rating_count,
             ],
+            'shop' => $shop ? [
+                'name' => $shop->name,
+                'slug' => $shop->slug,
+                'isCacVerified' => $shop->cac_verified_at !== null,
+            ] : null,
         ];
     }
 }

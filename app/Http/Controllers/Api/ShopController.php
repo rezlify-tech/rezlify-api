@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\ListingStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Resources\ListingSummaryResource;
+use App\Models\Category;
+use App\Models\Shop;
+use App\Services\Listings\ListingSearch;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * A business's public page: its shop photos, where to find it, and its live ads.
+ * Only approved businesses have one. The CAC document and number stay private.
+ */
+class ShopController extends Controller
+{
+    /** GET /api/shops/{slug}?sort=&page= (public) */
+    public function show(Request $request, ListingSearch $search, string $slug): JsonResponse
+    {
+        $shop = Shop::query()
+            ->with(['photos', 'state', 'city', 'user'])
+            ->withCount(['listings as active_listings_count' => fn ($q) => $q->where('status', ListingStatus::Active)])
+            ->where('slug', $slug)
+            ->first();
+
+        if (! $shop || ! $shop->isActive() || ! $shop->user?->isActive()) {
+            abort(404, 'Shop not found.');
+        }
+
+        $sort = in_array($request->query('sort'), ['newest', 'price_asc', 'price_desc', 'popular'], true) ? $request->query('sort') : 'newest';
+        $listings = $search->paginate(['shop' => $shop->id, 'sort' => $sort], $request->user('sanctum'));
+
+        $categoryNames = Category::query()
+            ->whereIn('slug', $shop->categories ?? [])
+            ->pluck('name', 'slug');
+        $owner = $shop->user;
+        $attrs = $shop->getAttributes();
+
+        return ListingSummaryResource::collection($listings)->additional([
+            'shop' => [
+                'slug' => $shop->slug,
+                'name' => $shop->name,
+                'description' => $shop->description,
+                'categories' => collect($shop->categories ?? [])
+                    ->map(fn ($slug) => ['slug' => $slug, 'name' => $categoryNames[$slug] ?? null])
+                    ->filter(fn ($c) => $c['name'] !== null)
+                    ->values(),
+                'photos' => $shop->photos->map(fn ($p) => [
+                    'url' => $p->url(),
+                    'width' => $p->width,
+                    'height' => $p->height,
+                    'isCover' => $p->is_cover,
+                    'isStorefront' => $p->is_storefront,
+                ])->values(),
+                'address' => $shop->address,
+                'landmark' => $shop->landmark,
+                'city' => $shop->city?->name,
+                'state' => $shop->state?->name,
+                'latitude' => $shop->latitude,
+                'longitude' => $shop->longitude,
+                'openingHours' => $shop->opening_hours,
+                'isCacVerified' => $shop->cac_verified_at !== null,
+                'businessSince' => ($shop->approved_at ?? $shop->created_at)?->toIso8601String(),
+                'activeListings' => (int) ($attrs['active_listings_count'] ?? 0),
+                'owner' => [
+                    'id' => $owner->id,
+                    'name' => $owner->name,
+                    'avatarUrl' => $owner->avatar_url,
+                    'isVerified' => $owner->isVerified(),
+                    'ratingAvg' => (float) $owner->rating_avg,
+                    'ratingCount' => (int) $owner->rating_count,
+                ],
+            ],
+        ])->response();
+    }
+}
