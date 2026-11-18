@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Category;
+use App\Services\Ai\AdImprover;
 use App\Services\Ai\ListingSuggester;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -10,11 +12,61 @@ use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
 
 /**
- * POST /api/listings/suggest  multipart { photos[] (1–3) }
- * "Fill in from a photo": a draft ad for the seller to check. Nothing is saved.
+ * AI help on the sell form. Nothing is saved; the seller always checks and decides.
+ *   POST /api/listings/suggest  multipart { photos[] (1–3) }: "Fill in from a photo"
+ *   POST /api/listings/improve  { category, title, description, condition, specs }: "Improve my ad"
  */
 class ListingSuggestionController extends Controller
 {
+    public function improve(Request $request, AdImprover $improver): JsonResponse
+    {
+        if (! ListingSuggester::enabled()) {
+            abort(503, "Improving ads isn't available right now.");
+        }
+
+        $me = $request->user();
+        if (! $me->isActive()) {
+            abort(403, 'Your account cannot post ads right now. Please contact support.');
+        }
+
+        $data = $request->validate([
+            'category' => ['nullable', 'string', 'max:80'],
+            'title' => ['required', 'string', 'max:200'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'condition' => ['nullable', 'string', 'max:40'],
+            'specs' => ['nullable', 'array', 'max:20'],
+            'specs.*' => ['nullable', 'string', 'max:120'],
+        ], ['title.required' => 'Write a title first, then we can improve it.']);
+
+        if (mb_strlen(trim($data['title'].' '.($data['description'] ?? ''))) < 10) {
+            abort(422, 'Write a little about your item first, then we can improve it.');
+        }
+
+        $key = 'ai-improve:'.$me->id;
+        $perDay = (int) config('rezlify.ai.suggestions_per_day', 20);
+        if (RateLimiter::tooManyAttempts($key, $perDay)) {
+            abort(429, "You've used Improve a lot today. Please try again tomorrow.");
+        }
+        RateLimiter::hit($key, 86_400);
+
+        $category = filled($data['category'] ?? null) ? Category::where('slug', $data['category'])->first() : null;
+        $condition = (string) ($data['condition'] ?? '');
+        $conditionLabel = $category ? ($category->conditionOptions()[$condition] ?? $condition) : $condition;
+
+        try {
+            $better = $improver->improve($category, $data['title'], (string) ($data['description'] ?? ''), $conditionLabel, array_map('strval', array_filter($data['specs'] ?? [], 'is_string')));
+        } catch (Throwable $e) {
+            report($e);
+            abort(503, "We couldn't improve your ad right now. Please try again in a moment.");
+        }
+
+        if (! $better) {
+            return response()->json(['message' => "We couldn't improve this one. Your ad is fine as it is."], 422);
+        }
+
+        return response()->json(['data' => $better]);
+    }
+
     public function __invoke(Request $request, ListingSuggester $suggester): JsonResponse
     {
         if (! ListingSuggester::enabled()) {

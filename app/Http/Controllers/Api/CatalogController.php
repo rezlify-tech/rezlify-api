@@ -72,8 +72,9 @@ class CatalogController extends Controller
     {
         return response()->json([
             'verification' => \App\Support\AppSettings::verificationOpen(),
-            // "Fill in from a photo" on the sell form: on once an AI key (with credit) is set up.
+            // AI help on the sell form ("Fill in from a photo", "Improve my ad"): on once an AI key is set up.
             'photoFill' => \App\Services\Ai\ListingSuggester::enabled(),
+            'aiWriting' => \App\Services\Ai\ListingSuggester::enabled(),
         ]);
     }
 

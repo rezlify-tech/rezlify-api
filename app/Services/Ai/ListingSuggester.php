@@ -6,9 +6,7 @@ use App\Enums\ListingCondition;
 use App\Models\Category;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 /**
  * "Fill in from a photo": shows the seller's photos to an AI (Claude, GPT or Gemini, set by
@@ -23,31 +21,12 @@ class ListingSuggester
     /** Details a photo can't tell us (or that must come from the seller), never guessed. */
     private const NEVER_GUESS = ['imei', 'serial', 'battery', 'mileage', 'vin', 'plate', 'warranty'];
 
-    /** On when the chosen provider has a key. */
+    public function __construct(private AiClient $ai) {}
+
+    /** On when the chosen AI provider has a key. */
     public static function enabled(): bool
     {
-        return filled(self::key());
-    }
-
-    private static function provider(): string
-    {
-        $p = (string) config('rezlify.ai.provider', 'claude');
-
-        return in_array($p, ['claude', 'openai', 'gemini'], true) ? $p : 'claude';
-    }
-
-    private static function key(): ?string
-    {
-        return match (self::provider()) {
-            'openai' => config('rezlify.ai.openai_key'),
-            'gemini' => config('rezlify.ai.gemini_key'),
-            default => config('rezlify.ai.anthropic_key'),
-        };
-    }
-
-    private static function model(): string
-    {
-        return (string) (config('rezlify.ai.model') ?: config('rezlify.ai.default_models.'.self::provider()));
+        return AiClient::enabled();
     }
 
     /**
@@ -62,95 +41,13 @@ class ListingSuggester
         $images = array_map(fn (UploadedFile $p) => $this->prepare($p), array_slice($photos, 0, 3));
         $prompt = $this->instructions($catalog);
 
-        $input = match (self::provider()) {
-            'openai' => $this->askOpenAi($images, $prompt),
-            'gemini' => $this->askGemini($images, $prompt),
-            default => $this->askClaude($images, $prompt),
-        };
+        $input = $this->ai->ask($prompt, 'fill_ad', 'Fill in the draft ad for the item in the photo.', $this->schema(), $images);
 
         if (! is_array($input) || ! ($input['is_sellable_item'] ?? false)) {
             return null;
         }
 
         return $this->clean($input, $catalog);
-    }
-
-    /* ------------------------------ providers ------------------------------ */
-
-    /** @param  list<string>  $images  base64 JPEGs */
-    private function askClaude(array $images, string $prompt): ?array
-    {
-        $content = array_map(fn ($b64) => ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => 'image/jpeg', 'data' => $b64]], $images);
-        $content[] = ['type' => 'text', 'text' => $prompt];
-
-        $res = Http::withHeaders(['x-api-key' => (string) self::key(), 'anthropic-version' => '2023-06-01'])
-            ->timeout(45)
-            ->post('https://api.anthropic.com/v1/messages', [
-                'model' => self::model(),
-                'max_tokens' => 1200,
-                'tools' => [['name' => 'fill_ad', 'description' => 'Fill in the draft ad for the item in the photo.', 'input_schema' => $this->schema()]],
-                'tool_choice' => ['type' => 'tool', 'name' => 'fill_ad'],
-                'messages' => [['role' => 'user', 'content' => $content]],
-            ]);
-        $this->ensureOk($res, 'Claude');
-
-        return collect($res->json('content', []))->firstWhere('type', 'tool_use')['input'] ?? null;
-    }
-
-    private function askOpenAi(array $images, string $prompt): ?array
-    {
-        $content = [['type' => 'text', 'text' => $prompt]];
-        foreach ($images as $b64) {
-            $content[] = ['type' => 'image_url', 'image_url' => ['url' => "data:image/jpeg;base64,{$b64}"]];
-        }
-
-        $res = Http::withToken((string) self::key())
-            ->timeout(45)
-            ->post('https://api.openai.com/v1/chat/completions', [
-                'model' => self::model(),
-                'messages' => [['role' => 'user', 'content' => $content]],
-                'tools' => [['type' => 'function', 'function' => [
-                    'name' => 'fill_ad',
-                    'description' => 'Fill in the draft ad for the item in the photo.',
-                    'parameters' => $this->schema(),
-                ]]],
-                'tool_choice' => ['type' => 'function', 'function' => ['name' => 'fill_ad']],
-            ]);
-        $this->ensureOk($res, 'OpenAI');
-
-        $args = $res->json('choices.0.message.tool_calls.0.function.arguments');
-
-        return is_string($args) ? json_decode($args, true) : null;
-    }
-
-    private function askGemini(array $images, string $prompt): ?array
-    {
-        $parts = array_map(fn ($b64) => ['inline_data' => ['mime_type' => 'image/jpeg', 'data' => $b64]], $images);
-        $parts[] = ['text' => $prompt];
-
-        $res = Http::withHeaders(['x-goog-api-key' => (string) self::key()])
-            ->timeout(45)
-            ->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode(self::model()).':generateContent', [
-                'contents' => [['role' => 'user', 'parts' => $parts]],
-                'tools' => [['functionDeclarations' => [[
-                    'name' => 'fill_ad',
-                    'description' => 'Fill in the draft ad for the item in the photo.',
-                    'parameters' => $this->schema(),
-                ]]]],
-                'toolConfig' => ['functionCallingConfig' => ['mode' => 'ANY', 'allowedFunctionNames' => ['fill_ad']]],
-            ]);
-        $this->ensureOk($res, 'Gemini');
-
-        $call = collect($res->json('candidates.0.content.parts', []))->first(fn ($p) => isset($p['functionCall']));
-
-        return $call['functionCall']['args'] ?? null;
-    }
-
-    private function ensureOk(\Illuminate\Http\Client\Response $res, string $name): void
-    {
-        if (! $res->successful()) {
-            throw new RuntimeException("{$name} API error ".$res->status().': '.Str::limit($res->body(), 300));
-        }
     }
 
     /** Smaller JPEG copy for the AI: enough detail to recognise the item, much cheaper to send. */
