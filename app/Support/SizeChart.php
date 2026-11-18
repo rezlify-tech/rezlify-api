@@ -50,7 +50,9 @@ class SizeChart
     /** @return list<string> the stored values, for the category's option list */
     public static function values(string $chart): array
     {
-        return array_keys(self::table($chart));
+        // PHP turns keys like '43' into the number 43, so turn them back into text
+        // (stored answers are text, and the check compares them exactly).
+        return array_map('strval', array_keys(self::table($chart)));
     }
 
     /** "43 (UK 9 · US 10)", "12 (US 8 · EU 40)" for the item page; the value itself if unknown. */
