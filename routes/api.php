@@ -97,6 +97,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Business accounts: apply with shop photos; an admin approves.
     Route::get('/me/business', [BusinessController::class, 'show']);
     Route::post('/me/business', [BusinessController::class, 'apply'])->middleware(['throttle:5,10', EnsureEmailIsVerified::class]);
+    Route::post('/me/business/renewal', [BusinessController::class, 'requestRenewal'])->middleware('throttle:5,60');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
@@ -191,6 +192,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::post('/businesses/{id}/suspend', [BusinessReviewController::class, 'suspend'])->whereNumber('id');
     Route::post('/businesses/{id}/reinstate', [BusinessReviewController::class, 'reinstate'])->whereNumber('id');
     Route::post('/businesses/{id}/cac', [BusinessReviewController::class, 'cac'])->whereNumber('id');
+    Route::post('/businesses/{id}/renew', [BusinessReviewController::class, 'renew'])->whereNumber('id');
+    Route::post('/businesses/{id}/renewal/decline', [BusinessReviewController::class, 'declineRenewal'])->whereNumber('id');
 
     Route::get('/settings', [SettingsController::class, 'index']);
     Route::patch('/settings', [SettingsController::class, 'update']);

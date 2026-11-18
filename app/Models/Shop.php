@@ -4,6 +4,9 @@ namespace App\Models;
 
 use App\Enums\ShopStatus;
 use App\Enums\SubscriptionStatus;
+use App\Support\AppSettings;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -45,6 +48,68 @@ class Shop extends Model
             'approved_at' => 'datetime',
             'subscription_ends_at' => 'datetime',
         ];
+    }
+
+    /* ----------------------------- subscription ----------------------------- */
+
+    /** Days a business keeps showing after its time ends, to give it a chance to renew. */
+    public static function graceDays(): int
+    {
+        return (int) AppSettings::get('business_grace_days');
+    }
+
+    /** Approved businesses whose time ended and whose grace days are over: their ads are hidden. */
+    public function scopeLapsed(Builder $query): Builder
+    {
+        return $query->where('status', ShopStatus::Active)
+            ->whereNotNull('subscription_ends_at')
+            ->where('subscription_ends_at', '<', now()->subDays(static::graceDays()));
+    }
+
+    public function graceEndsAt(): ?Carbon
+    {
+        return $this->subscription_ends_at?->copy()->addDays(static::graceDays());
+    }
+
+    /** Approved, but its ads are hidden until it renews. */
+    public function isLapsed(): bool
+    {
+        return $this->isActive() && $this->subscription_ends_at !== null && $this->graceEndsAt()->isPast();
+    }
+
+    /** Approved and showing: gets its page and the business badge on its ads. */
+    public function isLive(): bool
+    {
+        return $this->isActive() && ! $this->isLapsed();
+    }
+
+    /**
+     * Where the business is with its time:
+     * active (more than 14 days left), ending (14 days or less), grace (ended, ads still up), lapsed (ads hidden).
+     */
+    public function subscriptionState(): ?string
+    {
+        if (! $this->isActive() || ! $this->subscription_ends_at) {
+            return null;
+        }
+
+        return match (true) {
+            $this->isLapsed() => 'lapsed',
+            $this->subscription_ends_at->isPast() => 'grace',
+            $this->subscription_ends_at->lte(now()->addDays(14)) => 'ending',
+            default => 'active',
+        };
+    }
+
+    /** What the business writes on its bank transfer, so we can match the payment. */
+    public function paymentReference(): string
+    {
+        return 'RZB-'.str_pad((string) $this->id, 6, '0', STR_PAD_LEFT);
+    }
+
+    public function renewals(): HasMany
+    {
+        return $this->hasMany(ShopRenewal::class)->latest();
     }
 
     protected static function booted(): void

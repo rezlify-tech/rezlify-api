@@ -100,6 +100,10 @@ class ListingController extends Controller
         if (! $listing->isActive() && ! $isOwner && ! $isStaff && $listing->status !== ListingStatus::Sold) {
             abort(404);
         }
+        // A business that didn't renew: its ads are hidden from everyone but the owner and staff.
+        if ($listing->shop?->isLapsed() && ! $isOwner && ! $isStaff) {
+            abort(404);
+        }
 
         $listing->user->loadCount(['listings as active_listings_count' => fn ($q) => $q->where('status', ListingStatus::Active)]);
 
@@ -116,6 +120,7 @@ class ListingController extends Controller
             ->whereNotNull('published_at')
             ->where('category_id', $listing->category_id)
             ->whereKeyNot($listing->id)
+            ->visibleToPublic()
             ->with(Listing::SUMMARY_RELATIONS)
             ->withCount('photos')
             ->orderByRaw('CASE WHEN state_id = ? THEN 0 ELSE 1 END', [$listing->state_id])

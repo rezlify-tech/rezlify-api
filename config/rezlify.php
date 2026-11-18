@@ -15,6 +15,13 @@ return [
 
     // Who gets admin emails (new business account requests, …). Comma-separated in .env to add more:
     // ADMIN_EMAILS=myrezlify@gmail.com,someone@rezlify.com
+    // Where businesses send renewal payments by bank transfer (until online payments are live).
+    'business_bank' => [
+        'name' => env('BUSINESS_BANK_NAME'),
+        'account_number' => env('BUSINESS_BANK_ACCOUNT_NUMBER'),
+        'account_name' => env('BUSINESS_BANK_ACCOUNT_NAME'),
+    ],
+
     'admin_emails' => array_values(array_filter(array_map('trim', explode(',', (string) env('ADMIN_EMAILS', 'myrezlify@gmail.com'))))),
 
     // "Fill in from a photo" on the sell form: an AI looks at the photo and suggests the ad's details.

@@ -22,10 +22,11 @@ class SitemapController extends Controller
 
     public function __invoke(): JsonResponse
     {
-        $data = Cache::remember('sitemap:v2', now()->addHour(), function () {
+        $data = Cache::remember('sitemap:v3', now()->addHour(), function () {
             $listings = Listing::query()
                 ->where('status', ListingStatus::Active)
                 ->whereNotNull('published_at')
+                ->visibleToPublic()
                 ->latest('updated_at')
                 ->limit(self::LIMIT)
                 ->get(['id', 'slug', 'updated_at'])
@@ -41,6 +42,7 @@ class SitemapController extends Controller
 
             $shops = Shop::query()
                 ->where('status', ShopStatus::Active)
+                ->where(fn ($q) => $q->whereNull('subscription_ends_at')->orWhere('subscription_ends_at', '>=', now()->subDays(Shop::graceDays())))
                 ->latest('updated_at')
                 ->limit(5_000)
                 ->get(['slug', 'updated_at'])

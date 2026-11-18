@@ -28,6 +28,7 @@ class ListingSearch
         $query = Listing::query()
             ->where('status', ListingStatus::Active)
             ->whereNotNull('published_at')
+            ->visibleToPublic()
             ->with(Listing::SUMMARY_RELATIONS)
             ->withCount('photos');
 

@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\ListingStatus;
 use App\Enums\ShopStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Listing;
 use App\Models\Shop;
+use App\Models\ShopRenewal;
 use App\Support\AppSettings;
+use App\Support\BusinessSubscription;
 use App\Support\Emails;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,22 +27,26 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   POST /api/admin/businesses/{id}/suspend        { reason }
  *   POST /api/admin/businesses/{id}/reinstate
  *   POST /api/admin/businesses/{id}/cac            { verified }   give or remove the CAC badge
+ *   POST /api/admin/businesses/{id}/renew          { months?, amount_naira? }  admins only: payment received
+ *   POST /api/admin/businesses/{id}/renewal/decline { reason }     admins only: payment not found
+ * status=renewals lists businesses that say they've paid and are waiting for us to confirm.
  */
 class BusinessReviewController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
         $status = (string) $request->query('status', 'pending');
-        if (! in_array($status, array_column(ShopStatus::cases(), 'value'), true)) {
+        if (! in_array($status, [...array_column(ShopStatus::cases(), 'value'), 'renewals'], true)) {
             $status = 'pending';
         }
+        $renewals = $status === 'renewals';
         $term = trim((string) $request->query('q'));
 
         $shops = Shop::query()
-            ->with(['photos', 'state', 'city', 'user' => fn ($q) => $q->withCount([
+            ->with(['photos', 'state', 'city', 'renewals', 'user' => fn ($q) => $q->withCount([
                 'listings as live_ads_count' => fn ($l) => $l->where('status', ListingStatus::Active),
             ])])
-            ->where('status', $status)
+            ->when($renewals, fn ($q) => $q->whereHas('renewals', fn ($r) => $r->where('status', ShopRenewal::REQUESTED)), fn ($q) => $q->where('status', $status))
             ->when($term !== '', fn ($q) => $q->where(function ($w) use ($term) {
                 $like = '%'.mb_strtolower($term).'%';
                 $w->whereRaw('lower(name) like ?', [$like])
@@ -47,7 +54,7 @@ class BusinessReviewController extends Controller
                     ->orWhereHas('user', fn ($u) => $u->whereRaw('lower(name) like ? or lower(email) like ?', [$like, $like]));
             }))
             // Oldest request first, so nobody waits too long; others newest first.
-            ->when($status === 'pending', fn ($q) => $q->orderBy('submitted_at'), fn ($q) => $q->latest('updated_at'))
+            ->when(in_array($status, ['pending', 'renewals'], true), fn ($q) => $q->orderBy('submitted_at'), fn ($q) => $q->latest('updated_at'))
             ->paginate(20);
 
         $counts = Shop::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
@@ -58,7 +65,8 @@ class BusinessReviewController extends Controller
                 'current_page' => $shops->currentPage(),
                 'last_page' => $shops->lastPage(),
                 'total' => $shops->total(),
-                'counts' => collect(ShopStatus::cases())->mapWithKeys(fn ($c) => [$c->value => (int) ($counts[$c->value] ?? 0)]),
+                'counts' => collect(ShopStatus::cases())->mapWithKeys(fn ($c) => [$c->value => (int) ($counts[$c->value] ?? 0)])
+                    ->put('renewals', ShopRenewal::where('status', ShopRenewal::REQUESTED)->distinct('shop_id')->count('shop_id')),
             ],
         ]);
     }
@@ -161,6 +169,51 @@ class BusinessReviewController extends Controller
         return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user']))]);
     }
 
+    /** Payment received: add a renewal period (or the months the admin chose). */
+    public function renew(Request $request, int $id): JsonResponse
+    {
+        abort_unless($request->user()->role === UserRole::Admin, 403, 'Only admins can confirm payments.');
+        $data = $request->validate([
+            'months' => ['sometimes', 'integer', 'min:1', 'max:24'],
+            'amount_naira' => ['sometimes', 'integer', 'min:0', 'max:10000000'],
+        ]);
+        $shop = Shop::findOrFail($id);
+        abort_unless($shop->status === ShopStatus::Active, 409, 'Only approved business accounts can be renewed.');
+
+        $shop = BusinessSubscription::renew($shop, $request->user(), $data['months'] ?? null, $data['amount_naira'] ?? null);
+
+        return response()->json([
+            'data' => $this->present($shop->load(['photos', 'state', 'city', 'renewals'])),
+            'message' => "Renewed until {$shop->subscription_ends_at->format('j M Y')}. They've been emailed.",
+        ]);
+    }
+
+    /** We couldn't find their transfer: tell them why. */
+    public function declineRenewal(Request $request, int $id): JsonResponse
+    {
+        abort_unless($request->user()->role === UserRole::Admin, 403, 'Only admins can decline payments.');
+        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:300']], [
+            'reason.min' => 'Give a little more detail, so they know what to do.',
+        ]);
+        $shop = Shop::with('user')->findOrFail($id);
+        $renewal = $shop->renewals()->where('status', ShopRenewal::REQUESTED)->first();
+        abort_unless($renewal, 409, 'There is no payment waiting to be confirmed.');
+
+        $renewal->forceFill([
+            'status' => ShopRenewal::DECLINED,
+            'note' => trim($data['reason']),
+            'decided_by' => $request->user()->id,
+            'decided_at' => now(),
+        ])->save();
+
+        Emails::businessRenewalDeclined($shop, trim($data['reason']));
+
+        return response()->json([
+            'data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user', 'renewals'])),
+            'message' => "Declined. They've been told why.",
+        ]);
+    }
+
     private function present(Shop $s): array
     {
         $owner = $s->user;
@@ -199,6 +252,7 @@ class BusinessReviewController extends Controller
             'submittedAt' => $s->submitted_at?->toIso8601String(),
             'approvedAt' => $s->approved_at?->toIso8601String(),
             'subscriptionEndsAt' => $s->subscription_ends_at?->toIso8601String(),
+            'subscription' => BusinessSubscription::present($s),
         ];
     }
 }

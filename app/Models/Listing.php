@@ -82,6 +82,12 @@ class Listing extends Model
         return $this->belongsTo(User::class)->withTrashed(); // closed accounts still show as "Deleted user"
     }
 
+    /** Hides ads from businesses whose time ran out (past the grace days) until they renew. */
+    public function scopeVisibleToPublic(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->whereDoesntHave('shop', fn ($s) => $s->lapsed());
+    }
+
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);

@@ -83,6 +83,13 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 1_000_000,
                 'default' => 10000,
             ],
+            'business_grace_days' => [
+                'group' => 'Business accounts',
+                'label' => 'Days to renew after it ends',
+                'hint' => 'After a business account ends, its ads stay up this many days. Then they are hidden until it renews.',
+                'type' => 'integer', 'min' => 0, 'max' => 30,
+                'default' => 7,
+            ],
             'seller_verification' => [
                 'group' => 'Seller verification',
                 'label' => 'ID check and bank accounts',

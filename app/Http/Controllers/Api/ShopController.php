@@ -26,7 +26,7 @@ class ShopController extends Controller
             ->where('slug', $slug)
             ->first();
 
-        if (! $shop || ! $shop->isActive() || ! $shop->user?->isActive()) {
+        if (! $shop || ! $shop->isLive() || ! $shop->user?->isActive()) {
             abort(404, 'Shop not found.');
         }
 

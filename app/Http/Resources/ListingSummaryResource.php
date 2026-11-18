@@ -27,8 +27,8 @@ class ListingSummaryResource extends JsonResource
         $listing = $this->resource;
         $cover = $listing->coverPhoto;
         $seller = $listing->user;
-        // Only approved businesses show their name and badge on ads.
-        $shop = $listing->shop?->isActive() ? $listing->shop : null;
+        // Only approved businesses that are up to date show their name and badge on ads.
+        $shop = $listing->shop?->isLive() ? $listing->shop : null;
 
         return [
             'id' => $listing->id,

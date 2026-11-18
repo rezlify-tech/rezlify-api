@@ -359,6 +359,97 @@ class Emails
         ));
     }
 
+    /* ------------------------- business renewals ------------------------- */
+
+    /** A business says it has paid by transfer: ask the admins to check the bank and confirm. */
+    public static function businessRenewalRequested(Shop $shop, \App\Models\ShopRenewal $renewal): void
+    {
+        self::toAdmins(new RezlifyEmail(
+            'business_renewal_requested_admin',
+            "Payment to confirm: {$shop->name}",
+            'A business says it has paid',
+            array_values(array_filter([
+                "{$shop->name} says it has paid ₦".number_format($renewal->amount_naira)." to renew for {$renewal->months} months.",
+                'Look for a transfer with the reference '.$shop->paymentReference().($renewal->payer_name ? " or from {$renewal->payer_name}" : '').'.',
+                $renewal->note ? 'Their note: '.$renewal->note : null,
+                'When you find it, press Renew on their business. If you can\'t find it, decline it with a reason.',
+            ])),
+            'Confirm the payment',
+            '/admin/businesses?status=renewals',
+        ));
+    }
+
+    public static function businessRenewed(Shop $shop): void
+    {
+        self::send($shop->user, new RezlifyEmail(
+            'business_renewed',
+            "{$shop->name} is renewed",
+            'Thank you, you\'re renewed',
+            [
+                "We've received your payment. {$shop->name}'s business account is now active until ".$shop->subscription_ends_at->format('j F Y').'.',
+                'Your business page and the business badge on your ads are showing as normal.',
+            ],
+            'See your business account',
+            '/account/business',
+        ));
+    }
+
+    public static function businessRenewalDeclined(Shop $shop, string $reason): void
+    {
+        self::send($shop->user, new RezlifyEmail(
+            'business_renewal_declined',
+            "We couldn't confirm your payment for {$shop->name}",
+            'We couldn\'t find your payment',
+            [
+                "We checked, but we couldn't confirm your renewal payment for {$shop->name}.",
+                'Reason: '.$reason,
+                'If you have paid, reply to this email with your transfer receipt and we\'ll sort it out.',
+            ],
+            'See your business account',
+            '/account/business',
+        ));
+    }
+
+    /**
+     * Reminders as the end date gets close, and once it has passed.
+     * $stage: 14 or 3 (days left), ended (today or just now), hidden (grace over, ads hidden).
+     */
+    public static function businessRenewalReminder(Shop $shop, string $stage): void
+    {
+        $end = $shop->subscription_ends_at;
+        $grace = $shop->graceEndsAt();
+        $fee = '₦'.number_format((int) AppSettings::get('business_fee_naira'));
+        $months = (int) AppSettings::get('business_period_months');
+        $renewLine = "Renew for {$fee} to keep it going for another {$months} months.";
+
+        [$subject, $title, $lines] = match ($stage) {
+            '14', '3' => [
+                "{$shop->name}'s business account ends in {$stage} days",
+                "{$stage} days left",
+                ["{$shop->name}'s business account ends on ".$end->format('j F Y').'.', $renewLine],
+            ],
+            'ended' => [
+                "{$shop->name}'s business account has ended",
+                'Your business account has ended',
+                [
+                    "{$shop->name}'s business account ended on ".$end->format('j F Y').'.',
+                    'Your ads will stay up until '.$grace->format('j F Y').'. After that they will be hidden from buyers until you renew.',
+                    $renewLine,
+                ],
+            ],
+            default => [
+                "{$shop->name}'s ads are now hidden",
+                'Your ads are hidden',
+                [
+                    "Because {$shop->name}'s business account wasn't renewed, your ads and business page are now hidden from buyers.",
+                    "Nothing is deleted. Renew for {$fee} and everything shows again straight away after we confirm your payment.",
+                ],
+            ],
+        };
+
+        self::send($shop->user, new RezlifyEmail('business_reminder_'.$stage, $subject, $title, $lines, 'Renew now', '/account/business'));
+    }
+
     /** Admin emails go to everyone in config rezlify.admin_emails. */
     private static function toAdmins(RezlifyEmail $email): void
     {

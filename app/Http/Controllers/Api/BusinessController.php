@@ -7,8 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\City;
 use App\Models\Shop;
+use App\Models\ShopRenewal;
 use App\Models\State;
 use App\Support\AppSettings;
+use App\Support\BusinessSubscription;
 use App\Support\Emails;
 use App\Support\ImageStore;
 use Illuminate\Http\JsonResponse;
@@ -22,6 +24,7 @@ use Illuminate\Validation\Rule;
  * The signed-in person's business account (shop):
  *   GET  /api/me/business  their request or shop, plus the price
  *   POST /api/me/business  apply (multipart), or apply again after a rejection
+ *   POST /api/me/business/renewal  "I've paid by transfer": asks an admin to confirm and renew
  * An admin approves each one by hand.
  */
 class BusinessController extends Controller
@@ -213,6 +216,39 @@ class BusinessController extends Controller
             'submittedAt' => $shop->submitted_at?->toIso8601String(),
             'approvedAt' => $shop->approved_at?->toIso8601String(),
             'subscriptionEndsAt' => $shop->subscription_ends_at?->toIso8601String(),
+            'subscription' => BusinessSubscription::present($shop),
         ];
+    }
+
+    /** The owner says they've paid to renew by bank transfer. An admin checks the bank and confirms. */
+    public function requestRenewal(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'payer_name' => ['nullable', 'string', 'max:120'],
+            'note' => ['nullable', 'string', 'max:300'],
+        ]);
+
+        $shop = $request->user()->shop()->with(['photos', 'state', 'city'])->first();
+        if (! $shop || $shop->status !== ShopStatus::Active) {
+            abort(409, 'Only approved business accounts can be renewed.');
+        }
+        if ($shop->renewals()->where('status', ShopRenewal::REQUESTED)->exists()) {
+            abort(409, "We're already checking your payment. We'll email you as soon as it's confirmed.");
+        }
+
+        $renewal = $shop->renewals()->create([
+            'status' => ShopRenewal::REQUESTED,
+            'amount_naira' => (int) AppSettings::get('business_fee_naira'),
+            'months' => (int) AppSettings::get('business_period_months'),
+            'payer_name' => isset($data['payer_name']) ? trim($data['payer_name']) : null,
+            'note' => isset($data['note']) ? trim($data['note']) : null,
+        ]);
+
+        Emails::businessRenewalRequested($shop, $renewal);
+
+        return response()->json([
+            'data' => $this->present($shop->fresh(['photos', 'state', 'city'])),
+            'message' => "Thanks! We'll confirm your payment and renew your business account, usually within a working day.",
+        ], 201);
     }
 }
