@@ -13,6 +13,14 @@ return [
     // The website's address, for links in emails. https://rezlify.com in production.
     'web_url' => rtrim(env('WEB_URL', 'http://localhost:3000'), '/'),
 
+    // "Fill in from a photo" on the sell form (Claude looks at the photo and suggests the ad's details).
+    'ai' => [
+        'anthropic_key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('AI_MODEL', 'claude-haiku-5-5'),
+        // Per seller, to keep costs predictable.
+        'suggestions_per_day' => (int) env('AI_SUGGESTIONS_PER_DAY', 20),
+    ],
+
     'emails' => [
         // Email about a new chat message only if the person hasn't been on the site for this long…
         'chat_if_away_minutes' => 5,

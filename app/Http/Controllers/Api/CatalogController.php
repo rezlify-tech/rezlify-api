@@ -68,7 +68,11 @@ class CatalogController extends Controller
     /** GET /api/features: which parts of the app are switched on (set by admins in Settings). */
     public function features(): JsonResponse
     {
-        return response()->json(['verification' => \App\Support\AppSettings::verificationOpen()]);
+        return response()->json([
+            'verification' => \App\Support\AppSettings::verificationOpen(),
+            // "Fill in from a photo" on the sell form: on once an AI key (with credit) is set up.
+            'photoFill' => \App\Services\Ai\ListingSuggester::enabled(),
+        ]);
     }
 
     /** GET /api/catalog/locations: states with their cities. */

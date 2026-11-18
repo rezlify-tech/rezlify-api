@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
+use App\Http\Controllers\Api\ListingSuggestionController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PasswordResetController;
@@ -84,6 +85,7 @@ Route::middleware('throttle:api')->group(function () {
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/listings', [ListingController::class, 'store'])->middleware(['throttle:post-ad', EnsureEmailIsVerified::class]);
+    Route::post('/listings/suggest', ListingSuggestionController::class)->middleware('throttle:10,1');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
