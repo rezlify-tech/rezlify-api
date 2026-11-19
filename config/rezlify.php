@@ -10,6 +10,12 @@ return [
     // Order references look like RZ-7KQ2M9. Must match the website's site.ts.
     'order_prefix' => env('ORDER_PREFIX', 'RZ'),
 
+    // The feed: posts by approved businesses and artisans.
+    'posts' => [
+        'max_photos' => (int) env('POSTS_MAX_PHOTOS', 6),
+        'per_day' => (int) env('POSTS_PER_DAY', 5),
+    ],
+
     // The website's address, for links in emails. https://rezlify.com in production.
     'web_url' => rtrim(env('WEB_URL', 'http://localhost:3000'), '/'),
 

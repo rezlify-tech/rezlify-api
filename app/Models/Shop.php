@@ -263,6 +263,12 @@ class Shop extends Model
         return $this->hasMany(ShopPhoto::class)->orderBy('sort_order');
     }
 
+    /** Its feed posts. */
+    public function posts(): HasMany
+    {
+        return $this->hasMany(Post::class);
+    }
+
     public function coverPhoto(): HasOne
     {
         return $this->hasOne(ShopPhoto::class)->where('is_cover', true);

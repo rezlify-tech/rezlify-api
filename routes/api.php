@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\ListingSuggestionController;
 use App\Http\Controllers\Api\PhotoSearchController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PostController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\RankingController;
 use App\Http\Controllers\Api\ReceiptVerifyController;
@@ -103,6 +104,10 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/artisans', [ArtisanController::class, 'index']);
     Route::post('/artisans/match', ArtisanMatchController::class)->middleware('throttle:12,1');
     Route::get('/rankings', [RankingController::class, 'index']);
+    Route::get('/feed', [PostController::class, 'feed']);
+    Route::get('/shops/{slug}/posts', [PostController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
+    Route::get('/users/{id}/posts', [PostController::class, 'forUser'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/posts/{id}', [PostController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/receipts/{code}', ReceiptVerifyController::class)->where('code', '[0-9A-Za-z-]{8,40}')->middleware('throttle:30,1');
     Route::get('/shops/{slug}/reviews', [BookingReviewController::class, 'shop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/rankings/leaders', [RankingController::class, 'leaders']);
@@ -191,6 +196,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/orders', [OrderController::class, 'store'])->middleware(['throttle:orders', EnsureEmailIsVerified::class]);
     Route::get('/me/orders', [OrderController::class, 'index']);
     Route::get('/orders/{id}', [OrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/posts', [PostController::class, 'store'])->middleware(['throttle:10,60', EnsureEmailIsVerified::class]);
+    Route::delete('/posts/{id}', [PostController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/orders/{id}/receipt', [OrderController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/simulate-payment', [OrderController::class, 'simulatePayment'])->where('id', '[0-9A-Za-z]{26}');
