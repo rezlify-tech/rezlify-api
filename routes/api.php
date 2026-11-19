@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\PhotoSearchController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PostController;
+use App\Http\Controllers\Api\PostReactionController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\RankingController;
 use App\Http\Controllers\Api\ReceiptVerifyController;
@@ -108,6 +109,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/shops/{slug}/posts', [PostController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/users/{id}/posts', [PostController::class, 'forUser'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/posts/{id}', [PostController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/posts/{id}/comments', [PostReactionController::class, 'comments'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/receipts/{code}', ReceiptVerifyController::class)->where('code', '[0-9A-Za-z-]{8,40}')->middleware('throttle:30,1');
     Route::get('/shops/{slug}/reviews', [BookingReviewController::class, 'shop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/rankings/leaders', [RankingController::class, 'leaders']);
@@ -198,6 +200,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/orders/{id}', [OrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/posts', [PostController::class, 'store'])->middleware(['throttle:10,60', EnsureEmailIsVerified::class]);
     Route::delete('/posts/{id}', [PostController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/posts/{id}/like', [PostReactionController::class, 'like'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
+    Route::delete('/posts/{id}/like', [PostReactionController::class, 'unlike'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
+    Route::post('/posts/{id}/comments', [PostReactionController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:20,1', EnsureEmailIsVerified::class]);
+    Route::delete('/comments/{id}', [PostReactionController::class, 'destroy'])->whereNumber('id');
     Route::get('/orders/{id}/receipt', [OrderController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/simulate-payment', [OrderController::class, 'simulatePayment'])->where('id', '[0-9A-Za-z]{26}');

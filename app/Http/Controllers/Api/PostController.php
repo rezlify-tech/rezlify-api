@@ -28,7 +28,7 @@ use Illuminate\Validation\ValidationException;
  *   GET    /api/shops/{slug}/posts?cursor=                              a business's posts
  *   GET    /api/users/{id}/posts?cursor=                                a person's own posts
  *   GET    /api/posts/{id}                                              anyone (the author also sees a hidden one)
- *   POST   /api/posts   multipart { body?, photos[]?, as?: me|business, trade?, city? }
+ *   POST   /api/posts   multipart { body?, photos[]?, as?: me|business, trade?, state?, city? }
  *   DELETE /api/posts/{id}                                              its author
  */
 class PostController extends Controller
@@ -88,6 +88,7 @@ class PostController extends Controller
             'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'as' => ['nullable', 'in:me,business'],
             'trade' => ['nullable', 'string', Rule::in(Trades::slugs())],
+            'state' => ['nullable', 'string', 'max:80', 'required_with:city'],
             'city' => ['nullable', 'string', 'max:80'],
         ], [
             'body.required_without' => 'Write something or add a photo.',
@@ -95,6 +96,7 @@ class PostController extends Controller
             'photos.*.image' => 'Each file must be a photo.',
             'photos.*.max' => 'Each photo must be 10MB or smaller.',
             'trade.in' => 'Choose a trade from the list.',
+            'state.required_with' => 'Choose the state too.',
         ]);
 
         // As the business: only its owner, only while the page is live.
@@ -123,7 +125,8 @@ class PostController extends Controller
         if ($shop) {
             [$stateId, $cityId] = [$shop->state_id, $shop->city_id];
         } elseif ($data['city'] ?? null) {
-            $city = City::query()->where('slug', $data['city'])->first();
+            // Town names repeat across states, so look it up within the state.
+            $city = City::query()->where('slug', $data['city'])->whereHas('state', fn ($s) => $s->where('slug', $data['state']))->first();
             if (! $city) {
                 throw ValidationException::withMessages(['city' => 'Choose a town from the list.']);
             }
@@ -168,12 +171,22 @@ class PostController extends Controller
 
     private function page(Request $request, Builder $query): JsonResponse
     {
-        $page = $query->with(self::WITH)->orderByDesc('created_at')->orderByDesc('id')->cursorPaginate(12)->withQueryString();
+        $page = $this->withMyLike($query, $request)->with(self::WITH)->orderByDesc('created_at')->orderByDesc('id')->cursorPaginate(12)->withQueryString();
 
         return response()->json([
             'data' => collect($page->items())->map(fn (Post $p) => $this->present($p, $request))->values(),
             'nextCursor' => $page->nextCursor()?->encode(),
         ]);
+    }
+
+    /** Adds liked_by_me for whoever is signed in (false for guests). */
+    private function withMyLike(Builder $query, Request $request): Builder
+    {
+        $me = $request->user('sanctum');
+
+        return $me
+            ? $query->withExists(['likers as liked_by_me' => fn ($q) => $q->where('users.id', $me->id)])
+            : $query;
     }
 
     private function present(Post $post, Request $request): array
@@ -188,6 +201,10 @@ class PostController extends Controller
             'trade' => $trade ? ['slug' => $trade['slug'], 'name' => $trade['name'], 'group' => $trade['group']] : null,
             'place' => trim(($post->city?->name ?? '').', '.($post->state?->name ?? ''), ', '),
             'createdAt' => $post->created_at->toIso8601String(),
+            'likesCount' => (int) $post->likes_count,
+            'commentsCount' => (int) $post->comments_count,
+            'likedByMe' => (bool) ($post->getAttributes()['liked_by_me']
+                ?? ($request->user('sanctum') && $post->likers()->where('users.id', $request->user('sanctum')->id)->exists())),
             'hidden' => $post->hidden_at !== null,
             'mine' => $post->user_id === $request->user('sanctum')?->id,
             // Who posted: the business page, or the person.

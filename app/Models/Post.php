@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -19,11 +20,11 @@ class Post extends Model
 
     protected $fillable = ['body', 'trade'];
 
-    protected $attributes = ['shop_id' => null, 'trade' => null, 'photos_count' => 0, 'hidden_at' => null, 'hidden_reason' => null];
+    protected $attributes = ['shop_id' => null, 'trade' => null, 'photos_count' => 0, 'likes_count' => 0, 'comments_count' => 0, 'hidden_at' => null, 'hidden_reason' => null];
 
     protected function casts(): array
     {
-        return ['photos_count' => 'integer', 'hidden_at' => 'datetime'];
+        return ['photos_count' => 'integer', 'likes_count' => 'integer', 'comments_count' => 'integer', 'hidden_at' => 'datetime'];
     }
 
     public function user(): BelongsTo
@@ -44,6 +45,23 @@ class Post extends Model
     public function city(): BelongsTo
     {
         return $this->belongsTo(City::class);
+    }
+
+    /** People who liked it. */
+    public function likers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'post_likes')->withPivot('created_at');
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(PostComment::class);
+    }
+
+    /** Recount comments that are showing (after one is added, deleted or taken down). */
+    public function refreshCommentsCount(): void
+    {
+        $this->forceFill(['comments_count' => $this->comments()->visible()->count()])->saveQuietly();
     }
 
     public function photos(): HasMany

@@ -97,7 +97,8 @@ it('needs text or a photo, and blocks payment scams', function () {
     $this->postJson('/api/posts', ['body' => '   '])->assertJsonValidationErrors('body');
     $this->postJson('/api/posts', ['body' => "Pay into my brother's account and I'll deliver tomorrow"])->assertJsonValidationErrors('body');
     $this->postJson('/api/posts', ['body' => 'Hello', 'trade' => 'astronaut'])->assertJsonValidationErrors('trade');
-    $this->postJson('/api/posts', ['body' => 'Hello there', 'city' => 'atlantis'])->assertJsonValidationErrors('city');
+    $this->postJson('/api/posts', ['body' => 'Hello there', 'state' => 'ondo', 'city' => 'atlantis'])->assertJsonValidationErrors('city');
+    $this->postJson('/api/posts', ['body' => 'Hello there', 'city' => 'akure'])->assertJsonValidationErrors('state');
 
     $this->post('/api/posts', ['photos' => [feedPhoto()]], ['Accept' => 'application/json'])->assertCreated(); // a photo alone is fine
 });
@@ -122,7 +123,7 @@ it('shows the feed newest first, with filters for town, trade and who posted', f
 
     $this->travel(1)->minutes();
     $lagos = City::whereHas('state', fn ($q) => $q->where('slug', 'lagos'))->first();
-    $this->postJson('/api/posts', ['body' => 'Anyone selling a used generator in Lagos?', 'city' => $lagos->slug])->assertCreated();
+    $this->postJson('/api/posts', ['body' => 'Anyone selling a used generator in Lagos?', 'state' => 'lagos', 'city' => $lagos->slug])->assertCreated();
 
     app('auth')->forgetGuards();
     $this->getJson('/api/feed')->assertOk()->assertJsonCount(3, 'data')

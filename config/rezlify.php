@@ -14,6 +14,7 @@ return [
     'posts' => [
         'max_photos' => (int) env('POSTS_MAX_PHOTOS', 6),
         'per_day' => (int) env('POSTS_PER_DAY', 5),
+        'comments_per_day' => (int) env('POST_COMMENTS_PER_DAY', 60),
     ],
 
     // The website's address, for links in emails. https://rezlify.com in production.
