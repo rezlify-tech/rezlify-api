@@ -33,6 +33,10 @@ class LawyerPresenter
             'city' => $shop->city?->name,
             'state' => $shop->state?->name,
             'verified' => $p->status === LawyerProfile::APPROVED,
+            // Lawyers don't take bookings: clients reach them directly.
+            'phone' => $p->contact_phone,
+            'whatsapp' => $p->contact_phone ? '234'.ltrim($p->contact_phone, '0') : null,
+            'email' => $p->contact_email,
         ];
     }
 
@@ -52,6 +56,8 @@ class LawyerPresenter
                 'practiceAreas' => array_values($p->practice_areas ?? []),
                 'languages' => array_values($p->languages ?? []),
                 'consults' => array_values($p->consults ?? []),
+                'contactPhone' => $p->contact_phone,
+                'contactEmail' => $p->contact_email,
                 'listedUntil' => $p->listed_until?->toDateString(),
                 'listed' => $p->isListed(),
                 'reference' => $p->paymentReference(),

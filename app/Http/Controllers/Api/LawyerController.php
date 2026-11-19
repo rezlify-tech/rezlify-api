@@ -97,6 +97,10 @@ class LawyerController extends Controller
         }
 
         $year = (int) now('Africa/Lagos')->year;
+        // People type numbers with spaces and dashes: "+234 803 123 4567".
+        if (is_string($request->input('contact_phone'))) {
+            $request->merge(['contact_phone' => preg_replace('/[\s\-().]/', '', $request->input('contact_phone'))]);
+        }
         $data = $request->validate([
             'enrolment_number' => ['required', 'string', 'min:3', 'max:30', 'regex:/^[A-Za-z0-9\/\-. ]+$/'],
             'call_year' => ['required', 'integer', 'between:1960,'.$year],
@@ -108,6 +112,8 @@ class LawyerController extends Controller
             'languages.*' => ['string', 'distinct', Rule::in(LawyerProfile::LANGUAGES)],
             'consults' => ['required', 'array', 'min:1'],
             'consults.*' => ['string', 'distinct', Rule::in(LawyerProfile::CONSULTS)],
+            'contact_phone' => ['required', 'string', 'regex:/^(\+?234|0)[789][01]\d{8}$/'],
+            'contact_email' => ['nullable', 'email', 'max:120'],
             'certificate' => [$existing ? 'nullable' : 'required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ], [
             'enrolment_number.required' => 'Enter your Supreme Court enrolment number (SCN).',
@@ -117,6 +123,8 @@ class LawyerController extends Controller
             'practice_areas.required' => 'Choose at least one area of practice.',
             'practice_areas.max' => 'Choose up to 6 areas of practice.',
             'consults.required' => 'Choose how you meet clients.',
+            'contact_phone.required' => 'Enter the phone number clients should call.',
+            'contact_phone.regex' => 'Enter a Nigerian mobile number, e.g. 08031234567.',
             'certificate.required' => 'Upload your call-to-bar certificate.',
             'certificate.mimes' => 'Upload a PDF or a photo of the certificate.',
         ]);
@@ -138,6 +146,8 @@ class LawyerController extends Controller
             'practice_areas' => array_values($data['practice_areas']),
             'languages' => array_values($data['languages'] ?? []) ?: null,
             'consults' => array_values(array_intersect(LawyerProfile::CONSULTS, $data['consults'])),
+            'contact_phone' => self::phone($data['contact_phone']),
+            'contact_email' => isset($data['contact_email']) ? strtolower(trim($data['contact_email'])) : null,
         ]);
         $profile->shop_id = $shop->id;
         if ($request->hasFile('certificate')) {
@@ -195,6 +205,14 @@ class LawyerController extends Controller
         abort_if($mustBeApproved && $shop->status !== ShopStatus::Active, 409, 'Your business page needs to be approved first.');
 
         return $shop;
+    }
+
+    /** 08031234567, +2348031234567 and 2348031234567 all become 08031234567. */
+    private static function phone(string $raw): string
+    {
+        $digits = preg_replace('/\D/', '', $raw);
+
+        return str_starts_with($digits, '234') ? '0'.substr($digits, 3) : $digits;
     }
 
     private function inPlace(LawyerProfile $p, ?State $state, ?City $city): bool

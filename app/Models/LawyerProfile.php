@@ -46,9 +46,9 @@ class LawyerProfile extends Model
 
     public const CONSULTS = ['in_person', 'online'];
 
-    protected $fillable = ['enrolment_number', 'call_year', 'nba_branch', 'firm', 'practice_areas', 'languages', 'consults'];
+    protected $fillable = ['enrolment_number', 'call_year', 'nba_branch', 'firm', 'practice_areas', 'languages', 'consults', 'contact_phone', 'contact_email'];
 
-    protected $attributes = ['firm' => null, 'languages' => null, 'status' => self::PENDING, 'reason' => null, 'listed_until' => null, 'reminded_at' => null];
+    protected $attributes = ['firm' => null, 'languages' => null, 'contact_phone' => null, 'contact_email' => null, 'status' => self::PENDING, 'reason' => null, 'listed_until' => null, 'reminded_at' => null];
 
     protected function casts(): array
     {

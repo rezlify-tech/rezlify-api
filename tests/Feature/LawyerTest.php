@@ -65,6 +65,8 @@ function lawyerDetails(array $over = []): array
         'practice_areas' => ['Property and land', 'Corporate and commercial'],
         'languages' => ['English', 'Yoruba'],
         'consults' => ['in_person', 'online'],
+        'contact_phone' => '+234 803 123 4567',
+        'contact_email' => 'Chambers@Adeyemi.ng',
         'certificate' => UploadedFile::fake()->create('call-to-bar.pdf', 300, 'application/pdf'),
     ], $over);
 }
@@ -114,6 +116,7 @@ it('checks the details', function () {
     $this->post('/api/me/lawyer', lawyerDetails(['call_year' => now()->year + 1]), ['Accept' => 'application/json'])->assertJsonValidationErrors('call_year');
     $this->post('/api/me/lawyer', lawyerDetails(['practice_areas' => ['Space law']]), ['Accept' => 'application/json'])->assertJsonValidationErrors('practice_areas.0');
     $this->post('/api/me/lawyer', lawyerDetails(['consults' => []]), ['Accept' => 'application/json'])->assertJsonValidationErrors('consults');
+    $this->post('/api/me/lawyer', lawyerDetails(['contact_phone' => '12345']), ['Accept' => 'application/json'])->assertJsonValidationErrors('contact_phone');
     $this->post('/api/me/lawyer', lawyerDetails(['certificate' => null]), ['Accept' => 'application/json'])->assertJsonValidationErrors('certificate');
 
     // A business still waiting for approval can't send them yet.
@@ -196,6 +199,9 @@ it('lists a lawyer only once their payment is confirmed, for the set period', fu
         ->assertJsonPath('data.0.name', 'Adeyemi & Co Chambers')
         ->assertJsonPath('data.0.callYear', 2014)
         ->assertJsonPath('data.0.verified', true)
+        ->assertJsonPath('data.0.phone', '08031234567')
+        ->assertJsonPath('data.0.whatsapp', '2348031234567')
+        ->assertJsonPath('data.0.email', 'chambers@adeyemi.ng')
         ->assertJsonMissingPath('data.0.enrolmentNumber');
     $this->getJson("/api/shops/{$this->lawyerShop->slug}")->assertJsonPath('shop.lawyer.firm', 'Adeyemi & Co Chambers');
 

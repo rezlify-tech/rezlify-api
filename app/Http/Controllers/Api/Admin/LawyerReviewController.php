@@ -153,6 +153,8 @@ class LawyerReviewController extends Controller
             'practiceAreas' => array_values($p->practice_areas ?? []),
             'languages' => array_values($p->languages ?? []),
             'consults' => array_values($p->consults ?? []),
+            'contactPhone' => $p->contact_phone,
+            'contactEmail' => $p->contact_email,
             'hasCertificate' => (bool) $p->certificate_path,
             'listedUntil' => $p->listed_until?->toDateString(),
             'listed' => $p->isListed(),
