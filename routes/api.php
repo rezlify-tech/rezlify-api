@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Admin\ListingModerationController;
 use App\Http\Controllers\Api\Admin\OrderDisputeController;
 use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Api\Admin\SettingsController;
+use App\Http\Controllers\Api\Admin\StaffController;
 use App\Http\Controllers\Api\Admin\TownController as AdminTownController;
 use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\AccountController;
@@ -39,6 +40,7 @@ use App\Http\Controllers\Api\TownController;
 use App\Http\Controllers\Api\SitemapController;
 use App\Http\Controllers\Api\VerificationController;
 use App\Http\Middleware\EnsureEmailIsVerified;
+use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureStaff;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -211,53 +213,91 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 /* --------------------------- moderators and admins --------------------------- */
 
 Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttle:api'])->group(function () {
-    Route::get('/listings', [ListingModerationController::class, 'index']);
-    Route::get('/listings/{id}/history', [ListingModerationController::class, 'history']);
-    Route::post('/listings/{id}/approve', [ListingModerationController::class, 'approve']);
-    Route::post('/listings/{id}/reject', [ListingModerationController::class, 'reject']);
-    Route::post('/listings/{id}/remove', [ListingModerationController::class, 'remove']);
+    // Each area needs a permission from the staff member's role (App\Support\StaffPermissions).
+    $can = fn (string ...$permissions) => EnsurePermission::class.':'.implode(',', $permissions);
 
-    Route::get('/orders', [OrderDisputeController::class, 'index']);
-    Route::get('/orders/{id}', [OrderDisputeController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/orders/{id}/resolve', [OrderDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
+    Route::middleware($can('ads.review'))->group(function () {
+        Route::get('/listings', [ListingModerationController::class, 'index']);
+        Route::get('/listings/{id}/history', [ListingModerationController::class, 'history']);
+        Route::post('/listings/{id}/approve', [ListingModerationController::class, 'approve']);
+        Route::post('/listings/{id}/reject', [ListingModerationController::class, 'reject']);
+        Route::post('/listings/{id}/remove', [ListingModerationController::class, 'remove']);
+    });
 
-    Route::get('/users', [AdminUserController::class, 'index']);
-    Route::get('/users/{id}', [AdminUserController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/users/{id}/suspend', [AdminUserController::class, 'suspend'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/users/{id}/reinstate', [AdminUserController::class, 'reinstate'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/users/{id}/role', [AdminUserController::class, 'role'])->where('id', '[0-9A-Za-z]{26}');
+    Route::middleware($can('orders.disputes'))->group(function () {
+        Route::get('/orders', [OrderDisputeController::class, 'index']);
+        Route::get('/orders/{id}', [OrderDisputeController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/orders/{id}/resolve', [OrderDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
+    });
 
-    Route::get('/reports', [AdminReportController::class, 'index']);
-    Route::post('/reports/resolve', [AdminReportController::class, 'resolve']);
+    Route::middleware($can('users.view'))->group(function () {
+        Route::get('/users', [AdminUserController::class, 'index']);
+        Route::get('/users/{id}', [AdminUserController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    });
+    Route::middleware($can('users.suspend'))->group(function () {
+        Route::post('/users/{id}/suspend', [AdminUserController::class, 'suspend'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/users/{id}/reinstate', [AdminUserController::class, 'reinstate'])->where('id', '[0-9A-Za-z]{26}');
+    });
 
-    Route::get('/businesses', [BusinessReviewController::class, 'index']);
-    Route::get('/businesses/{id}/cac-document', [BusinessReviewController::class, 'cacDocument'])->whereNumber('id');
-    Route::post('/businesses/{id}/approve', [BusinessReviewController::class, 'approve'])->whereNumber('id');
-    Route::post('/businesses/{id}/reject', [BusinessReviewController::class, 'reject'])->whereNumber('id');
-    Route::post('/businesses/{id}/suspend', [BusinessReviewController::class, 'suspend'])->whereNumber('id');
-    Route::post('/businesses/{id}/reinstate', [BusinessReviewController::class, 'reinstate'])->whereNumber('id');
-    Route::post('/businesses/{id}/cac', [BusinessReviewController::class, 'cac'])->whereNumber('id');
-    Route::post('/businesses/{id}/renew', [BusinessReviewController::class, 'renew'])->whereNumber('id');
-    Route::post('/businesses/{id}/renewal/decline', [BusinessReviewController::class, 'declineRenewal'])->whereNumber('id');
-    Route::post('/businesses/{id}/services/approve', [BusinessReviewController::class, 'approveServices'])->whereNumber('id');
-    Route::post('/businesses/{id}/services/reject', [BusinessReviewController::class, 'rejectServices'])->whereNumber('id');
-    Route::post('/businesses/{id}/changes/approve', [BusinessReviewController::class, 'approveChanges'])->whereNumber('id');
-    Route::post('/businesses/{id}/changes/reject', [BusinessReviewController::class, 'rejectChanges'])->whereNumber('id');
+    Route::middleware($can('reports.handle'))->group(function () {
+        Route::get('/reports', [AdminReportController::class, 'index']);
+        Route::post('/reports/resolve', [AdminReportController::class, 'resolve']);
+    });
 
-    Route::get('/verifications', [VerificationReviewController::class, 'index']);
-    Route::get('/verifications/{id}/selfie', [VerificationReviewController::class, 'selfie'])->whereNumber('id');
-    Route::post('/verifications/{id}/approve', [VerificationReviewController::class, 'approve'])->whereNumber('id');
-    Route::post('/verifications/{id}/reject', [VerificationReviewController::class, 'reject'])->whereNumber('id');
-    Route::get('/awards', [AwardController::class, 'index']);
-    Route::post('/awards/{id}/gift', [AwardController::class, 'gift'])->whereNumber('id');
-    Route::get('/bookings', [BookingDisputeController::class, 'index']);
-    Route::post('/bookings/{id}/resolve', [BookingDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
+    Route::middleware($can('businesses.review', 'money.confirm'))->get('/businesses', [BusinessReviewController::class, 'index']);
+    Route::middleware($can('businesses.review'))->group(function () {
+        Route::get('/businesses/{id}/cac-document', [BusinessReviewController::class, 'cacDocument'])->whereNumber('id');
+        Route::post('/businesses/{id}/approve', [BusinessReviewController::class, 'approve'])->whereNumber('id');
+        Route::post('/businesses/{id}/reject', [BusinessReviewController::class, 'reject'])->whereNumber('id');
+        Route::post('/businesses/{id}/suspend', [BusinessReviewController::class, 'suspend'])->whereNumber('id');
+        Route::post('/businesses/{id}/reinstate', [BusinessReviewController::class, 'reinstate'])->whereNumber('id');
+        Route::post('/businesses/{id}/cac', [BusinessReviewController::class, 'cac'])->whereNumber('id');
+        Route::post('/businesses/{id}/services/approve', [BusinessReviewController::class, 'approveServices'])->whereNumber('id');
+        Route::post('/businesses/{id}/services/reject', [BusinessReviewController::class, 'rejectServices'])->whereNumber('id');
+        Route::post('/businesses/{id}/changes/approve', [BusinessReviewController::class, 'approveChanges'])->whereNumber('id');
+        Route::post('/businesses/{id}/changes/reject', [BusinessReviewController::class, 'rejectChanges'])->whereNumber('id');
+    });
+    Route::middleware($can('money.confirm'))->group(function () {
+        Route::post('/businesses/{id}/renew', [BusinessReviewController::class, 'renew'])->whereNumber('id');
+        Route::post('/businesses/{id}/renewal/decline', [BusinessReviewController::class, 'declineRenewal'])->whereNumber('id');
+    });
 
-    Route::get('/towns', [AdminTownController::class, 'index']);
-    Route::post('/towns/{id}/approve', [AdminTownController::class, 'approve'])->whereNumber('id');
-    Route::post('/towns/{id}/merge', [AdminTownController::class, 'merge'])->whereNumber('id');
-    Route::delete('/towns/{id}', [AdminTownController::class, 'destroy'])->whereNumber('id');
+    Route::middleware($can('verifications.review'))->group(function () {
+        Route::get('/verifications', [VerificationReviewController::class, 'index']);
+        Route::get('/verifications/{id}/selfie', [VerificationReviewController::class, 'selfie'])->whereNumber('id');
+        Route::post('/verifications/{id}/approve', [VerificationReviewController::class, 'approve'])->whereNumber('id');
+        Route::post('/verifications/{id}/reject', [VerificationReviewController::class, 'reject'])->whereNumber('id');
+    });
 
+    Route::middleware($can('awards.gifts'))->group(function () {
+        Route::get('/awards', [AwardController::class, 'index']);
+        Route::post('/awards/{id}/gift', [AwardController::class, 'gift'])->whereNumber('id');
+    });
+
+    Route::middleware($can('bookings.disputes'))->group(function () {
+        Route::get('/bookings', [BookingDisputeController::class, 'index']);
+        Route::post('/bookings/{id}/resolve', [BookingDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
+    });
+
+    Route::middleware($can('towns.manage'))->group(function () {
+        Route::get('/towns', [AdminTownController::class, 'index']);
+        Route::post('/towns/{id}/approve', [AdminTownController::class, 'approve'])->whereNumber('id');
+        Route::post('/towns/{id}/merge', [AdminTownController::class, 'merge'])->whereNumber('id');
+        Route::delete('/towns/{id}', [AdminTownController::class, 'destroy'])->whereNumber('id');
+    });
+
+    // Settings stay hidden ("not found") from staff without the permission; checked in the controller.
     Route::get('/settings', [SettingsController::class, 'index']);
     Route::patch('/settings', [SettingsController::class, 'update']);
+
+    Route::middleware($can('staff.manage'))->group(function () {
+        Route::post('/users/{id}/role', [AdminUserController::class, 'role'])->where('id', '[0-9A-Za-z]{26}');
+        Route::get('/staff', [StaffController::class, 'index']);
+        Route::post('/staff', [StaffController::class, 'add']);
+        Route::patch('/staff/{id}', [StaffController::class, 'update'])->where('id', '[0-9A-Za-z]{26}');
+        Route::delete('/staff/{id}', [StaffController::class, 'remove'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/roles', [StaffController::class, 'createRole']);
+        Route::patch('/roles/{id}', [StaffController::class, 'updateRole'])->whereNumber('id');
+        Route::delete('/roles/{id}', [StaffController::class, 'deleteRole'])->whereNumber('id');
+    });
 });

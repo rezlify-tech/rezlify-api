@@ -48,6 +48,7 @@ class User extends Authenticatable
     {
         return [
             'role' => UserRole::class,
+            'staff_role_id' => 'integer',
             'status' => UserStatus::class,
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
@@ -179,9 +180,49 @@ class User extends Authenticatable
         return $this->status === UserStatus::Active;
     }
 
+    /** Staff = has a staff role (Super admin, Moderator, Finance…). What they can do comes from the role. */
     public function isStaff(): bool
     {
-        return in_array($this->role, [UserRole::Moderator, UserRole::Admin], true);
+        return $this->staff_role_id !== null;
+    }
+
+    public function staffRole(): BelongsTo
+    {
+        return $this->belongsTo(StaffRole::class);
+    }
+
+    /** Can this person do that? See App\Support\StaffPermissions. Suspended staff can't do anything. */
+    public function hasPermission(string $permission): bool
+    {
+        return $this->isStaff() && $this->isActive() && (bool) $this->staffRole?->allows($permission);
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->isStaff() && (bool) $this->staffRole?->isSuperAdmin();
+    }
+
+    /**
+     * Keeps the old role column (user / moderator / admin) and the staff role in step, whichever
+     * is changed: older code and the `rezlify:staff` command set the role; the staff screens set
+     * the staff role.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (User $user) {
+            if ($user->isDirty('staff_role_id')) {
+                $role = $user->staff_role_id ? StaffRole::find($user->staff_role_id) : null;
+                $user->role = ! $role ? UserRole::User : ($role->isSuperAdmin() ? UserRole::Admin : UserRole::Moderator);
+            } elseif ($user->isDirty('role') || (! $user->exists && $user->role !== UserRole::User)) {
+                $user->staff_role_id = match ($user->role) {
+                    UserRole::Admin => StaffRole::idFor(StaffRole::SUPER_ADMIN),
+                    UserRole::Moderator => $user->getOriginal('role') === UserRole::Admin || ! $user->staff_role_id
+                        ? StaffRole::idFor(StaffRole::MODERATOR)
+                        : $user->staff_role_id,
+                    default => null,
+                };
+            }
+        });
     }
 
     /** Only verified, active sellers with a verified bank account get the Buy now button. */

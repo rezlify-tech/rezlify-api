@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\ListingStatus;
 use App\Enums\ShopStatus;
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Listing;
 use App\Models\Shop;
@@ -210,7 +209,7 @@ class BusinessReviewController extends Controller
     /** Payment received: add a renewal period (or the months the admin chose). */
     public function renew(Request $request, int $id): JsonResponse
     {
-        abort_unless($request->user()->role === UserRole::Admin, 403, 'Only admins can confirm payments.');
+        abort_unless($request->user()->hasPermission('money.confirm'), 403, 'Your role can\'t confirm payments.');
         $data = $request->validate([
             'months' => ['sometimes', 'integer', 'min:1', 'max:24'],
             'amount_naira' => ['sometimes', 'integer', 'min:0', 'max:10000000'],
@@ -229,7 +228,7 @@ class BusinessReviewController extends Controller
     /** We couldn't find their transfer: tell them why. */
     public function declineRenewal(Request $request, int $id): JsonResponse
     {
-        abort_unless($request->user()->role === UserRole::Admin, 403, 'Only admins can decline payments.');
+        abort_unless($request->user()->hasPermission('money.confirm'), 403, 'Your role can\'t decline payments.');
         $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:300']], [
             'reason.min' => 'Give a little more detail, so they know what to do.',
         ]);

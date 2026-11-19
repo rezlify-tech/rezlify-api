@@ -33,6 +33,7 @@ class UserController extends Controller
         $filter = (string) $request->query('filter', 'all');
 
         $users = User::query()
+            ->with('staffRole')
             ->withCount([
                 'listings as live_ads_count' => fn ($q) => $q->where('status', ListingStatus::Active),
                 'purchases as purchases_count',
@@ -73,7 +74,7 @@ class UserController extends Controller
     public function show(string $id): JsonResponse
     {
         $user = User::withTrashed()
-            ->with(['state', 'city', 'identityVerification', 'defaultPayoutAccount'])
+            ->with(['state', 'city', 'identityVerification', 'defaultPayoutAccount', 'staffRole'])
             ->withCount([
                 'listings as live_ads_count' => fn ($q) => $q->where('status', ListingStatus::Active),
                 'purchases as purchases_count',
@@ -201,6 +202,7 @@ class UserController extends Controller
             'phone' => $u->phone,
             'avatarUrl' => $u->avatar_url,
             'role' => $u->role->value,
+            'staffRole' => $u->relationLoaded('staffRole') && $u->staffRole ? ['id' => $u->staffRole->id, 'name' => $u->staffRole->name] : null,
             'status' => $u->status->value,
             'isVerified' => $u->verified_at !== null,
             'emailVerified' => $u->email_verified_at !== null,

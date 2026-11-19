@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Listing;
 use App\Models\ModerationLog;
+use App\Models\StaffRole;
 use App\Models\User;
 use App\Support\Emails;
 use Illuminate\Support\Facades\DB;
@@ -73,22 +74,45 @@ class UserModeration
         return $restored;
     }
 
-    /** Admins only. Nobody changes their own role, and there's always at least one admin. */
-    public function setRole(User $user, User $by, UserRole $role): void
+    /**
+     * Give someone a staff role, or take it away (null). Needs staff.manage. Nobody changes their
+     * own role; only a Super admin makes or unmakes Super admins; there's always one Super admin.
+     */
+    public function setStaffRole(User $user, User $by, ?StaffRole $role): void
     {
-        if ($by->role !== UserRole::Admin) {
-            throw new HttpException(403, 'Only admins can change roles.');
+        if (! $by->hasPermission('staff.manage')) {
+            throw new HttpException(403, 'Your role can\'t change staff.');
         }
         if ($user->id === $by->id) {
             throw new HttpException(422, "You can't change your own role.");
         }
-        if ($user->role === UserRole::Admin && $role !== UserRole::Admin && User::where('role', UserRole::Admin)->count() <= 1) {
-            throw new HttpException(422, 'There must always be at least one admin.');
+        if (! $user->isActive()) {
+            throw new HttpException(422, 'Reinstate this account before making them staff.');
+        }
+        $from = $user->staffRole;
+        $touchesSuper = ($from?->isSuperAdmin() ?? false) || ($role?->isSuperAdmin() ?? false);
+        if ($touchesSuper && ! $by->isSuperAdmin()) {
+            throw new HttpException(403, 'Only a Super admin can make or change a Super admin.');
+        }
+        if ($from?->isSuperAdmin() && ! $role?->isSuperAdmin()
+            && User::where('staff_role_id', $from->id)->where('status', 'active')->count() <= 1) {
+            throw new HttpException(422, 'There must always be at least one Super admin.');
         }
 
-        $from = $user->role->value;
-        $user->forceFill(['role' => $role])->save();
-        ModerationLog::record($by, 'user', $user->id, 'role_changed', "{$from} → {$role->value}");
+        $user->forceFill(['staff_role_id' => $role?->id])->save();
+        ModerationLog::record($by, 'user', $user->id, 'role_changed', ($from?->name ?? 'User').' → '.($role?->name ?? 'User'));
+    }
+
+    /** The old roles (user / moderator / admin), for older screens: same rules as above. */
+    public function setRole(User $user, User $by, UserRole $role): void
+    {
+        $this->setStaffRole($user, $by, match ($role) {
+            UserRole::Admin => StaffRole::where('slug', StaffRole::SUPER_ADMIN)->first(),
+            UserRole::Moderator => $user->staffRole && ! $user->staffRole->isSuperAdmin()
+                ? $user->staffRole
+                : StaffRole::where('slug', StaffRole::MODERATOR)->first(),
+            UserRole::User => null,
+        });
     }
 
     /** Moderators can't act on staff; admins can act on moderators but not other admins. */
@@ -97,7 +121,8 @@ class UserModeration
         if ($user->id === $by->id) {
             throw new HttpException(422, "You can't suspend yourself.");
         }
-        if ($user->role === UserRole::Admin || ($user->isStaff() && $by->role !== UserRole::Admin)) {
+        // Staff: only those who manage staff can suspend them, and a Super admin can't be suspended here.
+        if ($user->isSuperAdmin() || ($user->isStaff() && ! $by->hasPermission('staff.manage'))) {
             throw new HttpException(422, "Staff accounts can't be suspended here.");
         }
     }

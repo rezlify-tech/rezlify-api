@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\ShopStatus;
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\SettingChange;
@@ -14,7 +13,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Business settings (fee, time limits, how ads go live). Admins only: moderators get "not found".
+ * Business settings (fee, time limits, how ads go live). Only staff whose role includes
+ * settings.manage; others get "not found".
  */
 class SettingsController extends Controller
 {
@@ -102,9 +102,10 @@ class SettingsController extends Controller
         return ['data' => $settings, 'changes' => $changes];
     }
 
+    /** Staff whose role doesn't include settings don't even learn the page exists. */
     private function adminOnly(Request $request): void
     {
-        if ($request->user()?->role !== UserRole::Admin) {
+        if (! $request->user()?->hasPermission('settings.manage')) {
             abort(404);
         }
     }

@@ -27,6 +27,11 @@ class UserResource extends JsonResource
             'isVerified' => $this->isVerified(),
             'role' => $this->role->value,
             'isStaff' => $this->isStaff(),
+            // Staff: their role and what it lets them do (the admin app shows only those areas).
+            'staff' => $this->isStaff() && $this->staffRole ? [
+                'role' => ['id' => $this->staffRole->id, 'name' => $this->staffRole->name, 'isSuperAdmin' => $this->staffRole->isSuperAdmin()],
+                'permissions' => $this->staffRole->granted(),
+            ] : null,
             'emailVerified' => $this->email_verified_at !== null,
             'hasPassword' => $this->password !== null,
             'googleLinked' => $this->google_id !== null,
