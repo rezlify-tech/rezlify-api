@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\Admin\AwardController;
+use App\Http\Controllers\Api\Admin\VerificationReviewController;
 use App\Http\Controllers\Api\Admin\BookingDisputeController;
 use App\Http\Controllers\Api\Admin\BusinessReviewController;
 use App\Http\Controllers\Api\BookingController;
@@ -243,6 +244,10 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::post('/businesses/{id}/changes/approve', [BusinessReviewController::class, 'approveChanges'])->whereNumber('id');
     Route::post('/businesses/{id}/changes/reject', [BusinessReviewController::class, 'rejectChanges'])->whereNumber('id');
 
+    Route::get('/verifications', [VerificationReviewController::class, 'index']);
+    Route::get('/verifications/{id}/selfie', [VerificationReviewController::class, 'selfie'])->whereNumber('id');
+    Route::post('/verifications/{id}/approve', [VerificationReviewController::class, 'approve'])->whereNumber('id');
+    Route::post('/verifications/{id}/reject', [VerificationReviewController::class, 'reject'])->whereNumber('id');
     Route::get('/awards', [AwardController::class, 'index']);
     Route::post('/awards/{id}/gift', [AwardController::class, 'gift'])->whereNumber('id');
     Route::get('/bookings', [BookingDisputeController::class, 'index']);

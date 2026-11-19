@@ -646,6 +646,58 @@ class Emails
         ));
     }
 
+    /** Staff: a getting-paid check passed the automatic steps and needs a person to look. */
+    public static function verificationSubmitted(\App\Models\IdentityVerification $check): void
+    {
+        self::toAdmins(new RezlifyEmail(
+            'verification_submitted',
+            "Check needed: {$check->user?->name} wants to get paid",
+            'A verification is waiting for you',
+            [
+                "{$check->user?->name} passed the automatic BVN and live selfie checks (face match ".round((float) $check->selfie_score).'%).',
+                'Look at the selfie and approve, or turn it down with a reason.',
+            ],
+            'Review it',
+            '/admin/verifications',
+        ));
+    }
+
+    public static function verificationApproved(\App\Models\IdentityVerification $check): void
+    {
+        $user = $check->user;
+        $ready = $user?->fresh()?->isVerified();
+        self::send($user, new RezlifyEmail(
+            'verification_approved',
+            "You're verified on Rezlify",
+            "You're verified, {$check->first_name}",
+            array_values(array_filter([
+                'Our team has confirmed your details.',
+                $ready
+                    ? 'You can now take payments: Buy now on your ads, and invoices for jobs. We pay into your bank account.'
+                    : 'One more step: add your bank account, so we know where to pay you.',
+                $user?->shop ? 'Your selfie is now the profile picture on your business page.' : null,
+            ])),
+            $ready ? 'See your account' : 'Add your bank account',
+            $ready ? '/account' : '/verify',
+        ));
+    }
+
+    public static function verificationRejected(\App\Models\IdentityVerification $check): void
+    {
+        self::send($check->user, new RezlifyEmail(
+            'verification_rejected',
+            'We couldn\'t confirm your details',
+            'Please try again',
+            [
+                'Our team couldn\'t approve your verification.',
+                "Why: {$check->rejection_reason}",
+                'Your selfie has been deleted. You can try again any time.',
+            ],
+            'Try again',
+            '/verify',
+        ));
+    }
+
     /** An artisan finished No. 1 somewhere (town, state, Nigeria) for a month or year. */
     public static function artisanWon(\App\Models\Shop $shop, \Illuminate\Support\Collection $awards): void
     {

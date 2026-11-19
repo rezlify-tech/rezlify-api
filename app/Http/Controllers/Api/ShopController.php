@@ -73,6 +73,8 @@ class ShopController extends Controller
                         Review::where('shop_id', $shop->id)->with(['reviewer:id,name,avatar_url,avatar_path', 'photos', 'booking:id,trade'])->latest()->limit(3)->get()
                     )->resolve($request),
                 ] : null,
+                // The owner's verified selfie, once our team approves it (null until then).
+                'profilePhotoUrl' => $shop->logo_path ? \App\Support\ImageStore::url($shop->logo_path) : null,
                 'description' => $shop->description,
                 'categories' => collect($shop->categories ?? [])
                     ->map(fn ($slug) => ['slug' => $slug, 'name' => $categoryNames[$slug] ?? null])

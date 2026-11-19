@@ -7,8 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * We never store the raw NIN/BVN: only the last 4 digits, a one-way fingerprint (to stop
- * reuse across accounts), the names on record and the provider's reference.
+ * Getting paid: a BVN check with a live selfie. The automatic checks run first (live person,
+ * face matches the BVN photo, name on record); if they pass it waits (pending) for our team to
+ * look at the selfie and approve.
+ *
+ * We never store the raw BVN: only the last 4 digits, a one-way fingerprint (to stop reuse across
+ * accounts), the names on record and the provider's reference. The selfie is kept on the private
+ * disk while it's reviewed, and deleted if it's turned down.
  */
 class IdentityVerification extends Model
 {
@@ -30,11 +35,15 @@ class IdentityVerification extends Model
         'verified_at',
     ];
 
+    /** Never in JSON: where the private selfie is kept. */
+    protected $hidden = ['selfie_path', 'id_hash'];
+
     protected function casts(): array
     {
         return [
             'status' => VerificationStatus::class,
             'verified_at' => 'datetime',
+            'reviewed_at' => 'datetime',
             'selfie_score' => 'float',
             'liveness_score' => 'float',
         ];
@@ -44,6 +53,11 @@ class IdentityVerification extends Model
     public static function fingerprint(string $type, string $number): string
     {
         return hash_hmac('sha256', $type.':'.$number, (string) config('app.key'));
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 
     public function user(): BelongsTo

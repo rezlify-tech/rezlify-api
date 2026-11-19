@@ -9,8 +9,11 @@ use Database\Seeders\CategorySeeder;
 use Database\Seeders\DemoListingSeeder;
 use Database\Seeders\StateCitySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Enums\UserRole;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
@@ -23,9 +26,24 @@ beforeEach(function () {
         'rezlify.verification.fake_last_name' => 'Okafor',
         'rezlify.verification.fake_liveness_score' => 95,
     ]);
+    Notification::fake();
+    Storage::fake('local');
+    Storage::fake('public');
+    config(['rezlify.listings.disk' => 'public']);
     $this->user = User::factory()->create();
     Sanctum::actingAs($this->user);
 });
+
+/** Our team approves the latest check waiting for review, then signs back in as $as. */
+function approveCheck(User $as): void
+{
+    $staff = User::factory()->create();
+    $staff->forceFill(['role' => UserRole::Moderator])->save();
+    Sanctum::actingAs($staff->fresh());
+    $id = IdentityVerification::where('status', 'pending')->latest('id')->value('id');
+    test()->postJson("/api/admin/verifications/{$id}/approve")->assertOk();
+    Sanctum::actingAs($as->fresh());
+}
 
 function identity(array $overrides = []): \Illuminate\Testing\TestResponse
 {
@@ -41,10 +59,10 @@ it('verifies a seller in two steps and turns on the badge', function () {
     $this->getJson('/api/verification')->assertOk()->assertJsonPath('data.isVerified', false);
 
     identity()->assertOk()
-        ->assertJsonPath('data.identity.status', 'approved')
+        ->assertJsonPath('data.identity.status', 'pending') // passed the automatic checks; our team looks next
         ->assertJsonPath('data.identity.last4', '5678')
         ->assertJsonPath('data.identity.name', 'Ada Okafor')
-        ->assertJsonPath('data.isVerified', false); // needs a bank account too
+        ->assertJsonPath('data.isVerified', false);
 
     // We keep only the last 4 digits and a fingerprint, never the number.
     $check = IdentityVerification::first();
@@ -56,11 +74,17 @@ it('verifies a seller in two steps and turns on the badge', function () {
         ->assertJsonPath('accountName', 'OKAFOR ADA')
         ->assertJsonPath('matches', true);
 
+    // The bank account can be added while our team checks.
     $this->postJson('/api/verification/account', ['bank_code' => '058', 'account_number' => '0123456789'])
         ->assertOk()
-        ->assertJsonPath('data.isVerified', true)
+        ->assertJsonPath('data.isVerified', false)
         ->assertJsonPath('data.payoutAccount.bankName', 'Guaranty Trust Bank')
         ->assertJsonPath('data.payoutAccount.last4', '6789');
+
+    approveCheck($this->user);
+    $this->getJson('/api/verification')
+        ->assertJsonPath('data.identity.status', 'approved')
+        ->assertJsonPath('data.isVerified', true);
 
     $this->user->refresh();
     expect($this->user->isVerified())->toBeTrue()
@@ -78,6 +102,7 @@ it('turns on Buy now for a verified seller\'s ads', function () {
     Sanctum::actingAs($femi);
     identity(['number' => '22298765432'])->assertOk();
     $this->postJson('/api/verification/account', ['bank_code' => '058', 'account_number' => '0123456789'])->assertOk();
+    approveCheck($femi);
 
     app('auth')->forgetGuards();
     $this->getJson("/api/listings/{$ps5->id}")->assertJsonPath('data.canBuyNow', true);
@@ -129,8 +154,9 @@ it('stops one BVN being used on two accounts', function () {
     identity()->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'already linked to another'));
 });
 
-it('asks for consent and an 11-digit number', function () {
+it('asks for consent and an 11-digit BVN, and takes BVN only', function () {
     identity(['consent' => null, 'number' => '123'])->assertUnprocessable()->assertJsonValidationErrors(['consent', 'number']);
+    identity(['type' => 'nin'])->assertUnprocessable()->assertJsonValidationErrors(['type']);
 });
 
 it('matches names the way banks write them', function () {

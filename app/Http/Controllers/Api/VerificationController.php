@@ -10,18 +10,22 @@ use App\Models\User;
 use App\Services\Identity\IdentityProvider;
 use App\Services\Identity\ProviderUnavailable;
 use App\Support\AppSettings;
+use App\Support\Emails;
 use App\Support\NameMatcher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
- * Seller verification, in two steps:
- *   1. Identity: BVN or NIN + a selfie that must pass a liveness check (a real person, not a photo)
- *      and match the photo on the BVN/NIN record.
- *   2. Payout account: a bank account that must be in the same name.
- * Both done → the Verified badge, and Buy now on their ads.
+ * Getting paid (for anyone who takes money through Rezlify: Buy now sellers and artisans):
+ *   1. Identity: BVN + a selfie taken on the spot. Automatic checks first: a live person (not a
+ *      photo of a photo or a screen), the face matches the BVN photo, the name is readable.
+ *      If they pass, it waits for our team to look at the selfie (pending).
+ *   2. Payout account: a bank account in the same name (can be added while our team checks).
+ * Our team approves → the Verified badge, Buy now on their ads, and invoices for jobs. A business
+ * gets the selfie as its business page's profile picture (they're told before taking it).
  */
 class VerificationController extends Controller
 {
@@ -46,39 +50,46 @@ class VerificationController extends Controller
         return response()->json(['data' => $banks]);
     }
 
-    /** POST /api/verification/identity  multipart { type: bvn|nin, number, selfie (image) } */
+    /** POST /api/verification/identity  multipart { number (BVN), selfie (image), consent } */
     public function identity(Request $request): JsonResponse
     {
         $this->ensureOpen();
         $me = $request->user();
 
         $data = $request->validate([
-            'type' => ['required', 'in:bvn,nin'],
+            // BVN only: it ties the person to the bank account they're paid into.
+            'type' => ['nullable', 'in:bvn'],
             'number' => ['required', 'string', 'regex:/^\d{11}$/'],
             'selfie' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'consent' => ['accepted'],
         ], [
-            'number.regex' => 'Enter the 11-digit number.',
+            'number.required' => 'Enter your BVN.',
+            'number.regex' => 'Enter your 11-digit BVN.',
+            'type.in' => 'Use your BVN.',
             'selfie.required' => 'Take a selfie so we can match your face.',
             'selfie.max' => 'The selfie must be 5MB or smaller.',
             'consent.accepted' => 'Please agree to the check to continue.',
         ]);
 
+        $data['type'] = 'bvn';
         if ($me->identityVerification()->exists()) {
             abort(409, 'Your identity is already verified.');
+        }
+        if ($me->pendingIdentityVerification()->exists()) {
+            abort(409, 'Our team is already checking your details. We\'ll email you soon.');
         }
 
         $hash = IdentityVerification::fingerprint($data['type'], $data['number']);
         $usedElsewhere = IdentityVerification::query()
             ->where('id_hash', $hash)
-            ->where('status', VerificationStatus::Approved)
+            ->whereIn('status', [VerificationStatus::Approved, VerificationStatus::Pending])
             ->where('user_id', '!=', $me->id)
             ->exists();
         if ($usedElsewhere) {
             abort(422, 'This '.strtoupper($data['type']).' is already linked to another Rezlify account. Contact support if this is a mistake.');
         }
 
-        // The selfie is only read here and sent to the provider; we never save it.
+        // Sent to the provider for the checks. Kept privately only if they pass, for our team to see.
         $selfie = base64_encode((string) file_get_contents($request->file('selfie')->getRealPath()));
         $label = strtoupper($data['type']);
 
@@ -117,7 +128,7 @@ class VerificationController extends Controller
         $reason = match (true) {
             ! $result->found => "We couldn't find that {$label}. Check the number and try again.",
             ! $result->selfieMatched || $result->selfieScore < $minScore => "Your selfie didn't match the photo on your {$label}. Try again in good light, facing the camera, without glasses or a cap.",
-            ! $result->firstName || ! $result->lastName => "We couldn't read the name on your {$label}. Please try the other option (BVN or NIN).",
+            ! $result->firstName || ! $result->lastName => "We couldn't read the name on your {$label}. Please contact support.",
             default => null,
         };
 
@@ -134,20 +145,22 @@ class VerificationController extends Controller
             'last_name' => $result->lastName,
             'selfie_score' => $result->selfieScore,
             'liveness_score' => $live->score,
-            'status' => $reason ? VerificationStatus::Rejected : VerificationStatus::Approved,
+            // Passed the automatic checks: now our team looks at the selfie.
+            'status' => $reason ? VerificationStatus::Rejected : VerificationStatus::Pending,
             'rejection_reason' => $reason,
-            'verified_at' => $reason ? null : now(),
         ]);
 
         if ($reason) {
             abort(422, $reason);
         }
 
-        // A bank account added earlier may now complete verification.
-        $this->refreshVerified($me);
+        // Private disk: only staff can see it, through the admin review.
+        $path = $request->file('selfie')->storeAs("selfies/{$me->id}", $check->id.'-'.Str::random(10).'.jpg', 'local');
+        $check->forceFill(['selfie_path' => $path])->save();
+        Emails::verificationSubmitted($check->load('user'));
 
         return response()->json([
-            'message' => "Identity confirmed. Welcome, {$check->first_name}.",
+            'message' => "Thanks, {$check->first_name}. Our team will confirm your details, usually within a working day. Add your bank account meanwhile.",
             'data' => $this->present($me->fresh()),
         ]);
     }
@@ -162,7 +175,7 @@ class VerificationController extends Controller
         $me = $request->user();
         $data = $this->validateAccount($request);
         $name = $this->resolveName($data['bank_code'], $data['account_number']);
-        $identity = $me->identityVerification()->first();
+        $identity = $this->currentIdentity($me);
 
         return response()->json([
             'accountName' => $name,
@@ -177,9 +190,9 @@ class VerificationController extends Controller
         $me = $request->user();
         $data = $this->validateAccount($request);
 
-        $identity = $me->identityVerification()->first();
+        $identity = $this->currentIdentity($me);
         if (! $identity) {
-            abort(422, 'Confirm your identity (BVN or NIN) first, then add your bank account.');
+            abort(422, 'Confirm your identity (BVN and selfie) first, then add your bank account.');
         }
 
         $name = $this->resolveName($data['bank_code'], $data['account_number']);
@@ -203,7 +216,7 @@ class VerificationController extends Controller
             $account->forceFill(['verified_at' => now()])->save();
         });
 
-        $this->refreshVerified($me);
+        $me->refreshVerified();
 
         return response()->json([
             'message' => 'Bank account added.',
@@ -262,15 +275,10 @@ class VerificationController extends Controller
         return $name;
     }
 
-    /** Verified = identity confirmed + a verified payout account. Turns the badge on (or keeps it). */
-    private function refreshVerified(User $me): void
+    /** Approved, or passed the automatic checks and waiting for our team: its name is what the bank account must match. */
+    private function currentIdentity(User $me): ?IdentityVerification
     {
-        $complete = $me->identityVerification()->exists()
-            && $me->payoutAccounts()->where('is_default', true)->whereNotNull('verified_at')->exists();
-
-        if ($complete) {
-            User::query()->whereKey($me->id)->whereNull('verified_at')->update(['verified_at' => now()]);
-        }
+        return $me->identityVerification()->first() ?? $me->pendingIdentityVerification()->first();
     }
 
     private function present(User $me): array
@@ -293,8 +301,12 @@ class VerificationController extends Controller
                 'status' => $lastAttempt->status->value,
                 'type' => $lastAttempt->type,
                 'last4' => $lastAttempt->id_last4,
+                'name' => $lastAttempt->status === VerificationStatus::Pending ? trim($lastAttempt->first_name.' '.$lastAttempt->last_name) : null,
+                'submittedAt' => $lastAttempt->created_at?->toIso8601String(),
                 'reason' => $lastAttempt->rejection_reason,
             ] : null),
+            // Approved, the selfie becomes their business page's profile picture.
+            'hasBusiness' => $me->shop()->where('status', 'active')->exists(),
             'payoutAccount' => $account ? [
                 'bankName' => $account->bank_name,
                 'last4' => $account->account_last4,

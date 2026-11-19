@@ -98,6 +98,26 @@ class User extends Authenticatable
         return $this->hasMany(IdentityVerification::class);
     }
 
+    /** A check that passed the automatic steps and is waiting for our team. */
+    public function pendingIdentityVerification(): HasOne
+    {
+        return $this->hasOne(IdentityVerification::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'pending'));
+    }
+
+    /**
+     * Verified = identity approved by our team + a verified payout account. Turns the badge on
+     * (Buy now, invoices for jobs). Safe to call any time.
+     */
+    public function refreshVerified(): void
+    {
+        $complete = $this->identityVerification()->exists()
+            && $this->payoutAccounts()->where('is_default', true)->whereNotNull('verified_at')->exists();
+
+        if ($complete) {
+            static::query()->whereKey($this->id)->whereNull('verified_at')->update(['verified_at' => now()]);
+        }
+    }
+
     public function identityVerification(): HasOne
     {
         // The latest approved identity check.
