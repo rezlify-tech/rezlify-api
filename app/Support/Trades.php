@@ -37,17 +37,6 @@ class Trades
                 'ac-fridge' => ['AC and fridge technician', ['home', 'drop_off']],
             ],
         ],
-        'vehicles' => [
-            'name' => 'Vehicles',
-            'trades' => [
-                'auto-mechanic' => ['Auto mechanic', ['drop_off', 'home']],
-                'auto-electrician' => ['Auto electrician', ['drop_off', 'home']],
-                'panel-beater' => ['Panel beater', ['drop_off']],
-                'vulcanizer' => ['Vulcanizer', ['walk_in', 'home']],
-                'motorcycle-mechanic' => ['Motorcycle mechanic', ['drop_off']],
-                'car-wash' => ['Car wash and detailing', ['walk_in', 'home']],
-            ],
-        ],
         'phones-appliances' => [
             'name' => 'Phones and appliances',
             'trades' => [
@@ -92,6 +81,17 @@ class Trades
                 'caterer' => ['Caterer', ['home']],
                 'private-chef' => ['Private chef', ['home']],
                 'baker' => ['Baker', ['walk_in', 'home']],
+            ],
+        ],
+        'vehicles' => [
+            'name' => 'Vehicles',
+            'trades' => [
+                'auto-mechanic' => ['Auto mechanic', ['drop_off', 'home']],
+                'auto-electrician' => ['Auto electrician', ['drop_off', 'home']],
+                'panel-beater' => ['Panel beater', ['drop_off']],
+                'vulcanizer' => ['Vulcanizer', ['walk_in', 'home']],
+                'motorcycle-mechanic' => ['Motorcycle mechanic', ['drop_off']],
+                'car-wash' => ['Car wash and detailing', ['walk_in', 'home']],
             ],
         ],
     ];
