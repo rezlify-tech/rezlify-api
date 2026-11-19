@@ -5,6 +5,7 @@ namespace App\Services\Artisans;
 use App\Models\ArtisanStar;
 use App\Models\Booking;
 use App\Models\Shop;
+use App\Support\Trades;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -124,6 +125,48 @@ class Rankings
         });
 
         return collect($rows);
+    }
+
+    /**
+     * The leaders of every trade for one place and period: up to $perTrade artisans each, in the
+     * trade directory's order. Trades nobody has a star in are left out.
+     *
+     * @return array<string, list<array{shop_id: int, stars: int}>> trade slug => leaders
+     */
+    public function leaders(string $level, ?int $placeId, array $period, int $perTrade = 3): array
+    {
+        $version = (int) Cache::get('rankings:version', 0);
+        $key = "rankings:leaders:v1:{$version}:{$level}:".($placeId ?? 'ng').":{$period[0]}:{$period[1]}";
+
+        $rows = Cache::remember($key, now()->addMinutes(self::CACHE_MINUTES), function () use ($level, $placeId, $period) {
+            return DB::table('artisan_stars')
+                ->join('shops', 'shops.id', '=', 'artisan_stars.shop_id')
+                ->where("artisan_stars.{$period[0]}", $period[0] === 'year' ? (int) $period[1] : $period[1])
+                ->whereIn('artisan_stars.shop_id', Shop::query()->live()->offersServices()->select('id'))
+                ->when($level === 'town', fn ($q) => $q->where('shops.city_id', $placeId))
+                ->when($level === 'state', fn ($q) => $q->where('shops.state_id', $placeId))
+                ->groupBy('artisan_stars.trade', 'artisan_stars.shop_id')
+                ->selectRaw('artisan_stars.trade AS trade, artisan_stars.shop_id AS shop_id, COUNT(*) AS stars, MAX(artisan_stars.created_at) AS reached_at')
+                ->get()
+                ->map(fn ($r) => ['trade' => $r->trade, 'shop_id' => (int) $r->shop_id, 'stars' => (int) $r->stars, 'reached_at' => (string) $r->reached_at])
+                ->all();
+        });
+
+        $byTrade = collect($rows)->groupBy('trade');
+        $out = [];
+        foreach (Trades::slugs() as $trade) {
+            if (! $byTrade->has($trade)) {
+                continue;
+            }
+            $out[$trade] = $byTrade->get($trade)
+                ->sort(fn ($a, $b) => [$b['stars'], $a['reached_at'], $a['shop_id']] <=> [$a['stars'], $b['reached_at'], $b['shop_id']])
+                ->take($perTrade)
+                ->map(fn ($r) => ['shop_id' => $r['shop_id'], 'stars' => $r['stars']])
+                ->values()
+                ->all();
+        }
+
+        return $out;
     }
 
     /**

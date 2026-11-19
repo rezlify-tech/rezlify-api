@@ -181,3 +181,35 @@ it('shows stars and the standing on the business page and in lists', function ()
 
     expect(ArtisanStar::count())->toBe(3);
 });
+
+it('lists the leaders of every trade for the Top artisans page', function () {
+    $a = rankedArtisan('Akure Cuts');
+    $b = rankedArtisan('Oba Barbers');
+    $t = rankedArtisan('Sisi Styles', trade: 'tailor');
+    $l = rankedArtisan('Ikeja Kings', 'lagos', 'ikeja');
+    finishedJob($b);
+    finishedJob($b);
+    finishedJob($a);
+    finishedJob($t);
+    finishedJob($l);
+    finishedJob($l);
+    finishedJob($l);
+
+    $res = $this->getJson('/api/rankings/leaders?level=town&state=ondo&city=akure')
+        ->assertOk()
+        ->assertJsonPath('meta.place', 'Akure')
+        ->assertJsonCount(2, 'data');
+    $byTrade = collect($res->json('data'))->keyBy('trade.slug');
+    expect($byTrade['barber']['top'][0]['artisan']['name'])->toBe('Oba Barbers')
+        ->and($byTrade['barber']['top'][1]['artisan']['name'])->toBe('Akure Cuts')
+        ->and($byTrade['tailor']['top'])->toHaveCount(1);
+
+    $this->getJson('/api/rankings/leaders')
+        ->assertJsonPath('meta.place', 'Nigeria');
+    $nigeria = collect($this->getJson('/api/rankings/leaders')->json('data'))->keyBy('trade.slug');
+    expect($nigeria['barber']['top'][0]['artisan']['name'])->toBe('Ikeja Kings')
+        ->and($nigeria['barber']['top'])->toHaveCount(3);
+
+    $this->getJson('/api/rankings/leaders?level=town&state=lagos&city=ikeja')
+        ->assertJsonCount(1, 'data');
+});

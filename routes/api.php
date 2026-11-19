@@ -89,6 +89,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/trades', [CatalogController::class, 'trades']);
     Route::get('/artisans', [ArtisanController::class, 'index']);
     Route::get('/rankings', [RankingController::class, 'index']);
+    Route::get('/rankings/leaders', [RankingController::class, 'leaders']);
     Route::get('/shops/{slug}/booking-form', [BookingController::class, 'form'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/features', [CatalogController::class, 'features']);
     Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1');
