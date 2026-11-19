@@ -333,6 +333,56 @@ class Emails
         ));
     }
 
+    /* ------------------------- business edits (checked) ------------------------- */
+
+    /** A business changed its name, address, trades, storefront or CAC: staff check before it shows. */
+    public static function businessChangesRequested(Shop $shop, \App\Models\ShopChange $change): void
+    {
+        $what = collect($change->describe($shop))->pluck('label')->implode(', ');
+
+        self::toAdmins(new RezlifyEmail(
+            'business_changes_admin',
+            "{$shop->name} changed their business details",
+            'Changes to check',
+            [
+                "{$shop->name} wants to change: {$what}.",
+                'Compare the old and new details, then approve or reject.',
+            ],
+            'Check the changes',
+            '/admin/businesses?status=changes',
+        ));
+    }
+
+    /** @param  list<string>  $labels */
+    public static function businessChangesApproved(Shop $shop, array $labels): void
+    {
+        self::send($shop->user, new RezlifyEmail(
+            'business_changes_approved',
+            'Your business changes are live',
+            'Changes approved',
+            ['We checked and approved the changes to '.implode(', ', array_map('mb_strtolower', $labels))." for {$shop->name}. They now show on your page."],
+            'See your business page',
+            "/shops/{$shop->slug}",
+        ));
+    }
+
+    /** @param  list<string>  $labels */
+    public static function businessChangesRejected(Shop $shop, array $labels, ?string $reason): void
+    {
+        self::send($shop->user, new RezlifyEmail(
+            'business_changes_rejected',
+            "Your business changes weren't approved",
+            'Please check your changes',
+            [
+                'We couldn\'t approve the changes to '.implode(', ', array_map('mb_strtolower', $labels))." for {$shop->name}.",
+                "Reason: {$reason}",
+                'Your page still shows your previous details. You can fix it and send the changes again.',
+            ],
+            'Edit your business',
+            '/account/business/edit',
+        ));
+    }
+
     /* -------------------------------- bookings -------------------------------- */
 
     /** A customer asked an artisan to do a job: tell the artisan, and confirm to the customer. */

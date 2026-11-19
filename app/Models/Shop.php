@@ -237,6 +237,17 @@ class Shop extends Model
         return $this->hasMany(Listing::class);
     }
 
+    public function changes(): HasMany
+    {
+        return $this->hasMany(ShopChange::class);
+    }
+
+    /** Changes waiting for staff (at most one set at a time). */
+    public function pendingChange(): HasOne
+    {
+        return $this->hasOne(ShopChange::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', ShopChange::PENDING));
+    }
+
     public function photos(): HasMany
     {
         return $this->hasMany(ShopPhoto::class)->orderBy('sort_order');

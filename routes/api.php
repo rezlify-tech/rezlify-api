@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\Admin\BusinessReviewController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\BusinessController;
+use App\Http\Controllers\Api\BusinessEditController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\ListingController;
@@ -106,6 +107,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/business', [BusinessController::class, 'apply'])->middleware(['throttle:5,10', EnsureEmailIsVerified::class]);
     Route::post('/me/business/renewal', [BusinessController::class, 'requestRenewal'])->middleware('throttle:5,60');
     Route::post('/me/business/services', [BusinessController::class, 'addServices'])->middleware('throttle:5,60');
+    // Editing an approved business: small things straight away, bigger ones checked by staff.
+    Route::patch('/me/business', [BusinessEditController::class, 'update']);
+    Route::post('/me/business/photos', [BusinessEditController::class, 'addPhotos'])->middleware('throttle:20,60');
+    Route::delete('/me/business/photos/{photo}', [BusinessEditController::class, 'removePhoto'])->whereNumber('photo');
+    Route::post('/me/business/photos/{photo}/cover', [BusinessEditController::class, 'setCover'])->whereNumber('photo');
+    Route::post('/me/business/changes', [BusinessEditController::class, 'requestChanges'])->middleware('throttle:10,60');
+    Route::delete('/me/business/changes', [BusinessEditController::class, 'withdrawChanges']);
 
     // Booking an artisan.
     Route::post('/shops/{slug}/bookings', [BookingController::class, 'store'])->where('slug', '[a-z0-9-]{1,120}')->middleware(['throttle:10,60', EnsureEmailIsVerified::class]);
@@ -215,6 +223,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::post('/businesses/{id}/renewal/decline', [BusinessReviewController::class, 'declineRenewal'])->whereNumber('id');
     Route::post('/businesses/{id}/services/approve', [BusinessReviewController::class, 'approveServices'])->whereNumber('id');
     Route::post('/businesses/{id}/services/reject', [BusinessReviewController::class, 'rejectServices'])->whereNumber('id');
+    Route::post('/businesses/{id}/changes/approve', [BusinessReviewController::class, 'approveChanges'])->whereNumber('id');
+    Route::post('/businesses/{id}/changes/reject', [BusinessReviewController::class, 'rejectChanges'])->whereNumber('id');
 
     Route::get('/towns', [AdminTownController::class, 'index']);
     Route::post('/towns/{id}/approve', [AdminTownController::class, 'approve'])->whereNumber('id');

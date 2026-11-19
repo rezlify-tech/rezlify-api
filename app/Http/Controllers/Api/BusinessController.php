@@ -224,9 +224,32 @@ class BusinessController extends Controller
         ], 201);
     }
 
+    /** The business as its owner sees it, for other controllers (editing) to answer with. */
+    public function presentForOwner(Shop $shop): array
+    {
+        return $this->present($shop);
+    }
+
     private function present(Shop $shop): array
     {
+        // Edits waiting for staff, and the last one they turned down (in the past month).
+        $pending = $shop->status === ShopStatus::Active ? $shop->pendingChange : null;
+        $turnedDown = $pending ? null : $shop->changes()
+            ->where('status', \App\Models\ShopChange::REJECTED)
+            ->where('reviewed_at', '>', now()->subDays(30))
+            ->latest('reviewed_at')
+            ->first();
+
         return [
+            'pendingChanges' => $pending ? [
+                'submittedAt' => $pending->submitted_at?->toIso8601String(),
+                'items' => $pending->describe($shop),
+            ] : null,
+            'changesRejected' => $turnedDown ? [
+                'reason' => $turnedDown->reason,
+                'items' => collect($turnedDown->describe($shop))->pluck('label')->values(),
+                'at' => $turnedDown->reviewed_at?->toIso8601String(),
+            ] : null,
             'id' => $shop->id,
             'slug' => $shop->slug,
             'name' => $shop->name,

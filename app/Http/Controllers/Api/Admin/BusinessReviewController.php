@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Listing;
 use App\Models\Shop;
+use App\Models\ShopChange;
 use App\Models\ShopRenewal;
 use App\Support\AppSettings;
 use App\Support\BusinessSubscription;
@@ -32,30 +33,37 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   POST /api/admin/businesses/{id}/services/approve           an approved business's added services look right
  *   POST /api/admin/businesses/{id}/services/reject { reason }
  * status=renewals lists businesses that say they've paid and are waiting for us to confirm;
- * status=services lists approved businesses that asked to add services (become artisans too).
+ * status=services lists approved businesses that asked to add services (become artisans too);
+ * status=changes lists approved businesses with edits waiting (name, address, trades, storefront, CAC):
+ *   POST /api/admin/businesses/{id}/changes/approve
+ *   POST /api/admin/businesses/{id}/changes/reject  { reason }
  */
 class BusinessReviewController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
         $status = (string) $request->query('status', 'pending');
-        if (! in_array($status, [...array_column(ShopStatus::cases(), 'value'), 'renewals', 'services'], true)) {
+        if (! in_array($status, [...array_column(ShopStatus::cases(), 'value'), 'renewals', 'services', 'changes'], true)) {
             $status = 'pending';
         }
         $renewals = $status === 'renewals';
         // Approved businesses that asked to add services (become artisans too).
         $services = $status === 'services';
+        // Approved businesses that edited things staff check first (name, address, trades…).
+        $changes = $status === 'changes';
         $term = trim((string) $request->query('q'));
 
         $shops = Shop::query()
-            ->with(['photos', 'state', 'city', 'renewals', 'user' => fn ($q) => $q->withCount([
+            ->with(['photos', 'state', 'city', 'renewals', 'pendingChange', 'user' => fn ($q) => $q->withCount([
                 'listings as live_ads_count' => fn ($l) => $l->where('status', ListingStatus::Active),
             ])])
             ->when(
-                $renewals || $services,
-                fn ($q) => $renewals
-                    ? $q->whereHas('renewals', fn ($r) => $r->where('status', ShopRenewal::REQUESTED))
-                    : $q->where('status', ShopStatus::Active)->where('services_status', Shop::SERVICES_PENDING),
+                $renewals || $services || $changes,
+                fn ($q) => match (true) {
+                    $renewals => $q->whereHas('renewals', fn ($r) => $r->where('status', ShopRenewal::REQUESTED)),
+                    $services => $q->where('status', ShopStatus::Active)->where('services_status', Shop::SERVICES_PENDING),
+                    default => $q->where('status', ShopStatus::Active)->whereHas('changes', fn ($c) => $c->where('status', ShopChange::PENDING)),
+                },
                 fn ($q) => $q->where('status', $status),
             )
             ->when($term !== '', fn ($q) => $q->where(function ($w) use ($term) {
@@ -66,7 +74,7 @@ class BusinessReviewController extends Controller
             }))
             // Oldest request first, so nobody waits too long; others newest first.
             ->when(
-                in_array($status, ['pending', 'renewals', 'services'], true),
+                in_array($status, ['pending', 'renewals', 'services', 'changes'], true),
                 fn ($q) => $q->orderBy($services ? 'services_submitted_at' : 'submitted_at'),
                 fn ($q) => $q->latest('updated_at'),
             )
@@ -82,17 +90,22 @@ class BusinessReviewController extends Controller
                 'total' => $shops->total(),
                 'counts' => collect(ShopStatus::cases())->mapWithKeys(fn ($c) => [$c->value => (int) ($counts[$c->value] ?? 0)])
                     ->put('renewals', ShopRenewal::where('status', ShopRenewal::REQUESTED)->distinct('shop_id')->count('shop_id'))
-                    ->put('services', Shop::where('status', ShopStatus::Active)->where('services_status', Shop::SERVICES_PENDING)->count()),
+                    ->put('services', Shop::where('status', ShopStatus::Active)->where('services_status', Shop::SERVICES_PENDING)->count())
+                    ->put('changes', Shop::where('status', ShopStatus::Active)->whereHas('changes', fn ($c) => $c->where('status', ShopChange::PENDING))->count()),
             ],
         ]);
     }
 
-    public function cacDocument(int $id): StreamedResponse
+    /** The CAC certificate on file, or with ?pending=1 the new one waiting in a change. */
+    public function cacDocument(Request $request, int $id): StreamedResponse
     {
         $shop = Shop::findOrFail($id);
-        abort_unless($shop->cac_document_path && Storage::disk('local')->exists($shop->cac_document_path), 404);
+        $path = $request->boolean('pending')
+            ? ($shop->pendingChange?->changes['cac']['document_path'] ?? null)
+            : $shop->cac_document_path;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
 
-        return Storage::disk('local')->response($shop->cac_document_path, 'cac-'.$shop->slug.'.'.pathinfo($shop->cac_document_path, PATHINFO_EXTENSION), [
+        return Storage::disk('local')->response($path, 'cac-'.$shop->slug.'.'.pathinfo($path, PATHINFO_EXTENSION), [
             'Cache-Control' => 'private, no-store',
         ]);
     }
@@ -271,6 +284,50 @@ class BusinessReviewController extends Controller
         return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user'])), 'message' => "Services not approved. They've been told why."]);
     }
 
+    /** Edits to an approved business look right: put them live. */
+    public function approveChanges(Request $request, int $id): JsonResponse
+    {
+        $shop = Shop::with(['user', 'photos', 'city', 'state', 'pendingChange'])->findOrFail($id);
+        $change = $shop->pendingChange;
+        abort_unless($change, 409, 'There are no changes waiting for review here.');
+
+        $labels = collect($change->describe($shop))->pluck('label')->all();
+        try {
+            DB::transaction(function () use ($shop, $change, $request) {
+                $change->apply($shop);
+                $change->forceFill(['status' => ShopChange::APPROVED, 'reviewed_by' => $request->user()->id, 'reviewed_at' => now()])->save();
+            });
+        } catch (\RuntimeException $e) {
+            abort(422, $e->getMessage());
+        }
+        Emails::businessChangesApproved($shop->fresh(['user']), $labels);
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user', 'pendingChange'])), 'message' => "{$shop->name}'s changes are live."]);
+    }
+
+    public function rejectChanges(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']], [
+            'reason.required' => 'Tell them why, so they can fix it and try again.',
+            'reason.min' => 'Give a little more detail, so they know what to fix.',
+        ]);
+        $shop = Shop::with(['user', 'photos', 'city', 'state', 'pendingChange'])->findOrFail($id);
+        $change = $shop->pendingChange;
+        abort_unless($change, 409, 'There are no changes waiting for review here.');
+
+        $labels = collect($change->describe($shop))->pluck('label')->all();
+        $change->discardFiles();
+        $change->forceFill([
+            'status' => ShopChange::REJECTED,
+            'reason' => trim($data['reason']),
+            'reviewed_by' => $request->user()->id,
+            'reviewed_at' => now(),
+        ])->save();
+        Emails::businessChangesRejected($shop, $labels, $change->reason);
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user', 'pendingChange'])), 'message' => "Changes not approved. They've been told why."]);
+    }
+
     private function present(Shop $s): array
     {
         $owner = $s->user;
@@ -286,6 +343,11 @@ class BusinessReviewController extends Controller
             'servicesStatus' => $s->services_status,
             'servicesReason' => $s->services_reason,
             'servicesSubmittedAt' => $s->services_submitted_at?->toIso8601String(),
+            // Edits waiting for staff: old and new side by side.
+            'pendingChanges' => $s->relationLoaded('pendingChange') && $s->pendingChange ? [
+                'submittedAt' => $s->pendingChange->submitted_at?->toIso8601String(),
+                'items' => $s->pendingChange->describe($s),
+            ] : null,
             'description' => $s->description,
             'categories' => $s->categories ?? [],
             'location' => trim(($s->city?->name ?? '').', '.($s->state?->name ?? ''), ', '),
