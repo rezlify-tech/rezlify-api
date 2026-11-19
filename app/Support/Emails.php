@@ -744,7 +744,7 @@ class Emails
             "{$count} new winner".($count === 1 ? '' : 's')." for {$periodLabel}",
             ['The No. 1 artisans for each trade in each town, state and Nigeria are in. Decide who gets a gift and mark them as sent.'],
             'See the winners',
-            '/admin/awards',
+            self::adminUrl('/winners'),
         ));
     }
 
