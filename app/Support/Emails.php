@@ -286,7 +286,7 @@ class Emails
                 'Check the trade makes sense for this business, then approve or reject.',
             ],
             'Check the services',
-            '/admin/businesses?status=services',
+            self::adminUrl('/businesses?status=services'),
         ));
 
         self::send($owner, new RezlifyEmail(
@@ -349,7 +349,7 @@ class Emails
                 'Compare the old and new details, then approve or reject.',
             ],
             'Check the changes',
-            '/admin/businesses?status=changes',
+            self::adminUrl('/businesses?status=changes'),
         ));
     }
 
@@ -673,7 +673,7 @@ class Emails
                 'Look at the selfie and approve, or turn it down with a reason.',
             ],
             'Review it',
-            rtrim((string) config('rezlify.admin.app_url'), '/').'/verifications',
+            self::adminUrl('/verifications'),
         ));
     }
 
@@ -780,7 +780,7 @@ class Emails
                 'Check the shop photos (including the storefront) and the address, then approve or reject.',
             ],
             'Review the request',
-            '/admin/businesses',
+            self::adminUrl('/businesses'),
         ));
 
         self::send($owner, new RezlifyEmail(
@@ -867,7 +867,7 @@ class Emails
                 'When you find it, press Renew on their business. If you can\'t find it, decline it with a reason.',
             ])),
             'Confirm the payment',
-            '/admin/businesses?status=renewals',
+            self::adminUrl('/payments'),
         ));
     }
 
@@ -974,6 +974,12 @@ class Emails
         $title = Listing::withTrashed()->whereKey($order->listing_id)->value('title') ?? 'your item';
 
         return [$users[$order->buyer_id] ?? null, $users[$order->seller_id] ?? null, $title];
+    }
+
+    /** A page in the admin app (radiustechdash.rezlify.com), for emails to staff. */
+    private static function adminUrl(string $path): string
+    {
+        return rtrim((string) config('rezlify.admin.app_url'), '/').$path;
     }
 
     private static function naira(int $kobo): string
