@@ -146,6 +146,17 @@ class StoreListingRequest extends FormRequest
 
                         continue;
                     }
+                    if ($field->type === 'date') {
+                        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $value);
+                        if (! $date || $date->format('Y-m-d') !== (string) $value) {
+                            $validator->errors()->add("specs.{$field->key}", "Choose a valid {$name} date.");
+                        } elseif ($field->key === 'best_before' && (string) $value < now('Africa/Lagos')->toDateString()) {
+                            // Food past its date can't be listed.
+                            $validator->errors()->add("specs.{$field->key}", 'This date has already passed. Food past its best-before date can\'t be sold on Rezlify.');
+                        }
+
+                        continue;
+                    }
                     if ($field->type === 'number' && ! is_numeric($value)) {
                         $validator->errors()->add("specs.{$field->key}", "{$name} must be a number.");
                     }

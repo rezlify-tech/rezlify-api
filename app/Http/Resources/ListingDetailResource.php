@@ -31,6 +31,9 @@ class ListingDetailResource extends ListingSummaryResource
             'viewsCount' => (int) $listing->views_count,
             'deliveryOptions' => $listing->delivery_options ?: ['meetup'],
             'status' => $listing->status->value,
+            // Food: hidden from lists once past this date, and can't be bought.
+            'bestBefore' => $listing->best_before?->toDateString(),
+            'isPastBestBefore' => $listing->isPastBestBefore(),
             'seller' => array_merge($base['seller'], [
                 'memberSince' => $seller->created_at?->toIso8601String(),
                 'activeListings' => (int) ($sellerAttributes['active_listings_count'] ?? 0),

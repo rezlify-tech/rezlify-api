@@ -52,6 +52,7 @@ class Listing extends Model
             'price' => 'integer',
             'is_negotiable' => 'boolean',
             'condition' => ListingCondition::class,
+            'best_before' => 'date',
             'quantity' => 'integer',
             'delivery_options' => 'array',
             'risk_flags' => 'array',
@@ -85,7 +86,21 @@ class Listing extends Model
     /** Hides ads from businesses whose time ran out (past the grace days) until they renew. */
     public function scopeVisibleToPublic(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
     {
-        return $query->whereDoesntHave('shop', fn ($s) => $s->lapsed());
+        return $query->whereDoesntHave('shop', fn ($s) => $s->lapsed())
+            // Food past its best-before date stops showing by itself.
+            ->where(fn ($q) => $q->whereNull($q->qualifyColumn('best_before'))
+                ->orWhere($q->qualifyColumn('best_before'), '>=', now('Africa/Lagos')->toDateString()));
+    }
+
+    /** Food past its best-before date: hidden from buyers and can't be bought. */
+    public function isPastBestBefore(): bool
+    {
+        // Some lists load only a few columns; no date loaded means nothing to check.
+        if (! array_key_exists('best_before', $this->getAttributes())) {
+            return false;
+        }
+
+        return $this->best_before !== null && $this->best_before->toDateString() < now('Africa/Lagos')->toDateString();
     }
 
     public function shop(): BelongsTo
@@ -206,6 +221,7 @@ class Listing extends Model
     public function canBuyNow(): bool
     {
         return $this->isActive()
+            && ! $this->isPastBestBefore()
             && $this->quantity > 0
             && $this->user !== null
             && $this->user->canReceivePayments();

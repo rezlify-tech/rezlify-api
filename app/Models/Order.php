@@ -112,6 +112,24 @@ class Order extends Model
 
     /* --------------------------------- helpers -------------------------------- */
 
+    /** Fresh and frozen food: buyers check it when they collect it, so the window to report a problem is short. */
+    public const PERISHABLE_RELEASE_HOURS = 12;
+
+    /**
+     * Hours after handover before the money goes to the seller (unless the buyer reports a problem).
+     * Perishable food gets at most PERISHABLE_RELEASE_HOURS.
+     */
+    public function autoReleaseHours(): int
+    {
+        $hours = (int) AppSettings::get('auto_release_hours');
+        $perishable = (bool) Listing::withTrashed()
+            ->whereKey($this->listing_id)
+            ->join('categories', 'categories.id', '=', 'listings.category_id')
+            ->value('categories.is_perishable');
+
+        return $perishable ? min($hours, self::PERISHABLE_RELEASE_HOURS) : $hours;
+    }
+
     /** Readable, unambiguous reference, e.g. RZ-7KQ2M9 (no 0/O/1/I). Prefix comes from config/rezlify.php. */
     public static function generateReference(): string
     {
@@ -187,8 +205,7 @@ class Order extends Model
             }
 
             if ($next === OrderStatus::HandedOver) {
-                $hours = (int) AppSettings::get('auto_release_hours');
-                $order->auto_release_at = now()->addHours($hours);
+                $order->auto_release_at = now()->addHours($order->autoReleaseHours());
             }
 
             if ($next === OrderStatus::Disputed) {

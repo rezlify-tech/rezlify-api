@@ -51,7 +51,13 @@ class ListingPresenter
             $chart = SizeChart::chartFor($listing->category->slug, $field->key);
             $rows[] = [
                 'label' => trim(preg_replace('/\s*\(.*\)$/', '', $field->label)),
-                'value' => $chart ? SizeChart::describe($chart, (string) $value) : ($field->type === 'boolean' ? ($value === 'yes' || $value === true || $value === '1' ? 'Yes' : 'No') : self::format($field->key, (string) $value, false)),
+                'value' => match (true) {
+                    $chart !== null => SizeChart::describe($chart, (string) $value),
+                    $field->type === 'boolean' => $value === 'yes' || $value === true || $value === '1' ? 'Yes' : 'No',
+                    // "2027-03-01" → "1 Mar 2027"
+                    $field->type === 'date' => (\DateTimeImmutable::createFromFormat('!Y-m-d', (string) $value) ?: null)?->format('j M Y') ?? (string) $value,
+                    default => self::format($field->key, (string) $value, false),
+                },
             ];
         }
 

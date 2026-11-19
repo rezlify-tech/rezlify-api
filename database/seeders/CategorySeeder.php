@@ -35,6 +35,7 @@ class CategorySeeder extends Seeder
                         'name' => $child['name'], 'icon' => $child['icon'] ?? $root['icon'], 'parent_id' => $parent->id,
                         'conditions' => $child['conditions'] ?? $root['conditions'] ?? null,
                         'sort_order' => $childIndex, 'is_active' => true,
+                        'is_perishable' => $child['perishable'] ?? false,
                     ],
                 );
 
@@ -76,6 +77,11 @@ class CategorySeeder extends Seeder
         return compact('key', 'label', 'required', 'filterable', 'when') + ['type' => 'number', 'options' => null];
     }
 
+    private static function date(string $key, string $label, bool $required = false, ?array $when = null): array
+    {
+        return compact('key', 'label', 'required', 'when') + ['type' => 'date', 'options' => null, 'filterable' => false];
+    }
+
     private static function boolean(string $key, string $label, bool $filterable = true, ?array $when = null): array
     {
         return compact('key', 'label', 'filterable', 'when') + ['type' => 'boolean', 'options' => null, 'required' => false];
@@ -111,6 +117,32 @@ class CategorySeeder extends Seeder
     private const GOODS = ['brand_new' => 'Brand new', 'foreign_used' => 'Foreign used', 'nigerian_used' => 'Used', 'faulty' => 'Needs repair'];
     private const BOOKS = ['brand_new' => 'New', 'nigerian_used' => 'Used'];
     private const BEAUTY = ['brand_new' => 'New / sealed', 'nigerian_used' => 'Opened / used'];
+    // Food is only ever new.
+    private const FOOD = ['brand_new' => 'New / sealed'];
+    private const FRESH = ['brand_new' => 'Fresh'];
+
+    /* ------------------------------ food helpers ------------------------------ */
+
+    // How food is sold, including the market measures people use.
+    private const FOOD_UNITS = [
+        'Bag', 'Half bag', 'Carton', 'Pack', 'Crate', 'Bottle', 'Keg / gallon', 'Tin', 'Sachet', 'Roll', 'Piece',
+        'Kg', 'Litre', 'Mudu', 'Derica', 'Paint bucket', 'Basket', 'Tuber', 'Bunch', 'Dozen', 'Other',
+    ];
+
+    /** The questions every grocery has: what it is, how it's sold, retail or wholesale. */
+    private static function grocery(array $types, bool $packaged = true): array
+    {
+        return array_values(array_filter([
+            self::select('type', 'Type', $types, required: true),
+            $packaged ? self::text('brand', 'Brand') : null,
+            self::text('pack_size', 'Size (e.g. 50kg, 25 litres, carton of 40)', required: $packaged),
+            self::select('unit', 'Sold per', self::FOOD_UNITS, required: true),
+            self::select('sale_type', 'Retail or wholesale', ['Retail', 'Wholesale'], required: true),
+            self::number('min_order', 'Minimum order (wholesale)', when: ['sale_type' => ['Wholesale']]),
+            $packaged ? self::date('best_before', 'Best before') : null,
+            $packaged ? self::text('nafdac', 'NAFDAC number') : null,
+        ]));
+    }
 
     /* ---------------------------------- tree ---------------------------------- */
 
@@ -332,6 +364,52 @@ class CategorySeeder extends Seeder
                             self::text('type', 'What is it?', required: true),
                             self::select('colour', 'Colour', self::COLOURS),
                         ],
+                    ],
+                ],
+            ],
+            [
+                'name' => 'Food & Groceries',
+                'icon' => 'basket',
+                'conditions' => self::FOOD,
+                'children' => [
+                    [
+                        'name' => 'Rice, Grains & Flour',
+                        'fields' => self::grocery(['Rice', 'Beans', 'Garri', 'Semovita', 'Flour', 'Yam flour (elubo)', 'Poundo yam', 'Oats', 'Corn / maize', 'Millet', 'Other']),
+                    ],
+                    [
+                        'name' => 'Oils, Spices & Seasoning',
+                        'fields' => self::grocery(['Vegetable oil', 'Palm oil', 'Groundnut oil', 'Seasoning cubes', 'Spices', 'Tomato paste', 'Salt', 'Other']),
+                    ],
+                    [
+                        'name' => 'Provisions',
+                        'fields' => self::grocery(['Noodles', 'Pasta / spaghetti', 'Cereal', 'Milk', 'Sugar', 'Tea / coffee', 'Beverage drinks (Milo, Bournvita…)', 'Biscuits & snacks', 'Canned food', 'Other']),
+                    ],
+                    [
+                        'name' => 'Drinks & Water',
+                        'fields' => self::grocery(['Soft drinks', 'Malt', 'Juice', 'Energy drinks', 'Bottled water', 'Sachet water', 'Yoghurt', 'Other']),
+                    ],
+                    [
+                        'name' => 'Fresh Food',
+                        'conditions' => self::FRESH,
+                        'perishable' => true,
+                        'fields' => self::grocery(['Yam', 'Other tubers', 'Pepper & tomatoes', 'Onions', 'Vegetables', 'Fruits', 'Plantain', 'Eggs', 'Other'], packaged: false),
+                    ],
+                    [
+                        'name' => 'Meat, Fish & Frozen',
+                        'conditions' => self::FRESH,
+                        'perishable' => true,
+                        'fields' => [
+                            ...self::grocery(['Frozen chicken', 'Turkey', 'Frozen fish', 'Dried / smoked fish', 'Beef / goat meat', 'Snails', 'Other'], packaged: false),
+                            self::select('kept', 'Kept', ['Frozen', 'Fresh', 'Dried / smoked'], required: true),
+                        ],
+                    ],
+                    [
+                        'name' => 'Baby Food',
+                        'fields' => self::grocery(['Infant formula', 'Baby cereal', 'Other']),
+                    ],
+                    [
+                        'name' => 'Household Supplies',
+                        'fields' => self::grocery(['Detergent', 'Soap', 'Tissue', 'Cleaning products', 'Air freshener', 'Other']),
                     ],
                 ],
             ],

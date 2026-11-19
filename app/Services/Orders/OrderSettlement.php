@@ -44,7 +44,7 @@ class OrderSettlement
 
         $order->transitionTo(OrderStatus::HandedOver, $seller, 'Seller handed over the item');
 
-        $hours = (int) AppSettings::get('auto_release_hours');
+        $hours = $order->autoReleaseHours();
         $this->note($order, "Seller marked order {$order->reference} as handed over. If there's a problem, report it within {$hours} hours. Otherwise the money is released to the seller.");
         Emails::orderHandedOver($order, $hours);
 

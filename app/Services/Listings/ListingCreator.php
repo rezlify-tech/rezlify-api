@@ -46,6 +46,8 @@ class ListingCreator
                     'state_id' => $state->id,
                     'city_id' => $city->id,
                 ]);
+                // Food: its best-before date is kept on the ad itself, so expired ones hide automatically.
+                $listing->forceFill(['best_before' => ($data['specs']['best_before'] ?? null) ?: null]);
 
                 // Ads from an approved business carry its name and badge.
                 if ($seller->shop?->isActive()) {
@@ -138,6 +140,8 @@ class ListingCreator
                     'state_id' => $state->id,
                     'city_id' => $city->id,
                 ]);
+                // Food: its best-before date is kept on the ad itself, so expired ones hide automatically.
+                $listing->forceFill(['best_before' => ($data['specs']['best_before'] ?? null) ?: null]);
 
                 // Photos: keep, add and reorder.
                 $keep = [];

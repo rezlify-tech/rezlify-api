@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Category extends Model
 {
-    protected $fillable = ['parent_id', 'name', 'slug', 'icon', 'conditions', 'sort_order', 'is_active'];
+    protected $fillable = ['parent_id', 'name', 'slug', 'icon', 'conditions', 'sort_order', 'is_active', 'is_perishable'];
 
     /** The standard conditions, used when a category doesn't set its own. */
     public const DEFAULT_CONDITIONS = [
@@ -31,6 +31,8 @@ class Category extends Model
         return [
             'sort_order' => 'integer',
             'is_active' => 'boolean',
+            // Fresh and frozen food: a shorter Buy now window to report a problem.
+            'is_perishable' => 'boolean',
             'conditions' => 'array',
         ];
     }
