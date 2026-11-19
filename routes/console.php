@@ -22,3 +22,4 @@ Schedule::command('businesses:remind')->dailyAt('09:00')->timezone('Africa/Lagos
 
 // Bookings: close requests artisans didn't answer in time.
 Schedule::command('bookings:expire')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('bookings:release-due')->everyFiveMinutes()->withoutOverlapping();

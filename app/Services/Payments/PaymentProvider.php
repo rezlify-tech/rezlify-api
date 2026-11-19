@@ -34,4 +34,13 @@ interface PaymentProvider
 
     /** Send money back to the buyer (to the account it came from). */
     public function refund(Payment $payment, int $amount, string $reference): TransferResult;
+
+    /**
+     * A one-time account for anything else people pay us for (e.g. a booking), identified by our
+     * own reference. $accountLabel is what the payer sees as the account name.
+     */
+    public function createCollection(string $ourReference, string $accountLabel, int $amount, CarbonInterface $expiresAt): PaymentAccount;
+
+    /** Send money back to whoever paid into the collection with this provider reference. */
+    public function refundCollection(string $collectionReference, int $amount, string $reference): TransferResult;
 }

@@ -489,6 +489,141 @@ class Emails
         ));
     }
 
+    /** The artisan sent an invoice: the customer can pay (Rezlify holds the money). */
+    public static function bookingInvoiced(\App\Models\Booking $booking): void
+    {
+        $shop = $booking->shop;
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_invoiced',
+            "Invoice from {$shop?->name}: ".self::naira($booking->customerTotal()),
+            'Your invoice is ready',
+            array_values(array_filter([
+                "{$shop?->name} sent an invoice of ".self::naira((int) $booking->invoice_total)." for your {$booking->tradeName()} booking ({$booking->reference}).",
+                $booking->charge_amount ? 'Plus a payment charge of '.self::naira((int) $booking->charge_amount).'.' : null,
+                'Pay on Rezlify: we hold the money until the job is done, and you can report a problem before they\'re paid.',
+            ])),
+            'See the invoice and pay',
+            '/account/bookings',
+            self::SAFETY,
+        ));
+    }
+
+    public static function bookingPaid(\App\Models\Booking $booking): void
+    {
+        $shop = $booking->shop;
+        self::send($shop?->user, new RezlifyEmail(
+            'booking_paid_artisan',
+            "{$booking->customer?->name} paid: ".self::naira((int) $booking->invoice_total),
+            'You can start the job',
+            [
+                "{$booking->customer?->name} paid ".self::naira((int) $booking->invoice_total)." for booking {$booking->reference} (".self::bookingWhen($booking).').',
+                'Rezlify holds the money. When the job is done, tap "Job done" in the booking. You\'re paid when the customer confirms, or automatically if they report no problem in time.',
+            ],
+            'Open the booking',
+            '/account/bookings?tab=requests',
+            self::SAFETY,
+        ));
+
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_paid',
+            "Payment received for {$shop?->name}",
+            'Your money is safe',
+            [
+                'We received '.self::naira($booking->customerTotal())." for booking {$booking->reference}.",
+                "Rezlify holds it until the job is done. If something goes wrong, report a problem in the booking before {$shop?->name} is paid.",
+            ],
+            'View your booking and receipt',
+            '/account/bookings',
+        ));
+    }
+
+    public static function bookingDone(\App\Models\Booking $booking, int $hours): void
+    {
+        $shop = $booking->shop;
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_done',
+            "{$shop?->name} says the job is done",
+            'Is everything fine?',
+            [
+                "{$shop?->name} marked your {$booking->tradeName()} job as done (booking {$booking->reference}).",
+                "If you're happy, confirm in the booking so they're paid. If something's wrong, report it within {$hours} hours. After that, they're paid automatically.",
+            ],
+            'Confirm or report a problem',
+            '/account/bookings',
+        ));
+    }
+
+    public static function bookingCompleted(\App\Models\Booking $booking): void
+    {
+        $shop = $booking->shop;
+        self::send($shop?->user, new RezlifyEmail(
+            'booking_completed_artisan',
+            'You\'ve been paid '.self::naira((int) $booking->artisan_amount),
+            'Job complete',
+            [
+                self::naira((int) $booking->artisan_amount)." is on its way to your bank account for booking {$booking->reference}.",
+                'That\'s '.self::naira((int) $booking->invoice_total - (int) ($booking->refunded_amount ?? 0)).' less the Rezlify fee of '.self::naira((int) $booking->fee_amount).'. This job counts towards your ranking.',
+            ],
+            'See your receipt',
+            "/bookings/{$booking->id}/receipt",
+        ));
+
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_completed',
+            "Booking {$booking->reference} is complete",
+            'Thanks for booking on Rezlify',
+            ["Your {$booking->tradeName()} booking with {$shop?->name} is complete. Your receipt is ready."],
+            'See your receipt',
+            "/bookings/{$booking->id}/receipt",
+        ));
+    }
+
+    public static function bookingDisputed(\App\Models\Booking $booking): void
+    {
+        $dispute = $booking->dispute;
+        self::toAdmins(new RezlifyEmail(
+            'booking_disputed_admin',
+            "Booking problem reported: {$booking->reference}",
+            'A customer reported a problem',
+            [
+                "{$booking->customer?->name} reported a problem with {$booking->shop?->name} ({$booking->tradeName()}): ".($dispute?->reasonLabel() ?? '').'.',
+                '"'.\Illuminate\Support\Str::limit((string) $dispute?->description, 300).'"',
+                self::naira($booking->customerTotal()).' is held until you decide.',
+            ],
+            'Review the booking',
+            '/admin/bookings',
+        ));
+
+        self::send($booking->shop?->user, new RezlifyEmail(
+            'booking_disputed',
+            "A problem was reported on booking {$booking->reference}",
+            'The customer reported a problem',
+            [
+                "{$booking->customer?->name} reported: ".($dispute?->reasonLabel() ?? '').'.',
+                'The money stays held while our team looks into it. Reply in the chat or to this email with anything that helps, like photos of the finished work.',
+            ],
+            'Open the booking',
+            '/account/bookings?tab=requests',
+        ));
+    }
+
+    public static function bookingRefunded(\App\Models\Booking $booking, string $why): void
+    {
+        $amount = (int) ($booking->refunded_amount ?? $booking->invoice_total);
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_refunded',
+            self::naira($amount)." refunded for booking {$booking->reference}",
+            'Your refund is on its way',
+            array_values(array_filter([
+                self::naira($amount).' is on its way back to the account you paid from.',
+                "Why: {$why}.",
+                $booking->charge_amount ? 'The payment charge of '.self::naira((int) $booking->charge_amount).' went to the bank and can\'t be refunded.' : null,
+            ])),
+            'See your bookings',
+            '/account/bookings',
+        ));
+    }
+
     /** "Sat 21 Nov, 2:30pm" or "Sat 21 Nov". */
     private static function bookingWhen(\App\Models\Booking $booking): string
     {

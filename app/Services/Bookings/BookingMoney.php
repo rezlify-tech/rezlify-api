@@ -1,0 +1,424 @@
+<?php
+
+namespace App\Services\Bookings;
+
+use App\Models\Booking;
+use App\Models\BookingDispute;
+use App\Models\BookingPayment;
+use App\Models\BookingPayout;
+use App\Models\LedgerEntry;
+use App\Models\User;
+use App\Services\Payments\IncomingPayment;
+use App\Services\Payments\PaymentProvider;
+use App\Services\Payments\PaymentUnavailable;
+use App\Support\AppSettings;
+use App\Support\Emails;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+/**
+ * The money side of booking an artisan. All amounts in kobo.
+ *
+ *   invoice   artisan sends line items (accepted or quoted, unpaid; sending again replaces it)
+ *   pay       customer gets a one-time account for the total (price + payment charge)
+ *   paid      money arrives: held in escrow, the artisan can start
+ *   done      artisan: "job done" → the customer has booking_release_hours to report a problem
+ *   confirm   customer happy (or the time runs out) → artisan paid (price − Rezlify fee)
+ *   dispute   customer reports a problem first → held until staff decide (refund, release or split)
+ *   refund    artisan can't do the job → the customer gets the price back (the payment charge isn't refundable)
+ *
+ * Ledger accounts: escrow, platform_fees, payment_charges, artisan_payable, refunds.
+ */
+class BookingMoney
+{
+    public function __construct(private PaymentProvider $payments) {}
+
+    /**
+     * @param  list<array{label: string, amount: int}>  $items  amounts in kobo
+     */
+    public function sendInvoice(Booking $booking, User $artisan, array $items, ?string $note): Booking
+    {
+        $this->require($booking->shop?->user_id === $artisan->id, 'Only the artisan can send an invoice.', 403);
+        $this->require(in_array($booking->status, [Booking::ACCEPTED, Booking::QUOTED], true), 'You can only send an invoice for an accepted booking that isn\'t paid yet.', 409);
+        $this->require($artisan->canReceivePayments(), 'Verify your ID and add your bank account before sending invoices, so we can pay you.', 422);
+
+        $total = array_sum(array_column($items, 'amount'));
+        $min = (int) AppSettings::get('booking_min_naira') * 100;
+        $this->require($total >= $min, 'The invoice must be at least ₦'.number_format($min / 100).'.', 422);
+
+        $fee = min((int) AppSettings::get('booking_fee_naira') * 100, $total);
+        $charge = (int) AppSettings::get('booking_charge_naira') * 100;
+
+        DB::transaction(function () use ($booking, $items, $note, $total, $fee, $charge) {
+            // A new invoice replaces any payment account made for the old one.
+            $booking->payments()->where('status', BookingPayment::PENDING)->update(['status' => BookingPayment::EXPIRED]);
+            $booking->forceFill([
+                'status' => Booking::QUOTED,
+                'invoice_items' => array_values($items),
+                'invoice_note' => $note !== null && trim($note) !== '' ? trim($note) : null,
+                'invoice_total' => $total,
+                'fee_amount' => $fee,
+                'charge_amount' => $charge,
+                'artisan_amount' => $total - $fee,
+                'invoiced_at' => now(),
+            ])->save();
+        });
+
+        Emails::bookingInvoiced($booking);
+
+        return $booking->refresh();
+    }
+
+    /** The account the customer pays into. Reuses one that's still open. */
+    public function startPayment(Booking $booking, User $customer): BookingPayment
+    {
+        $this->require($booking->customer_id === $customer->id, 'Only the customer can pay.', 403);
+        $this->require($booking->status === Booking::QUOTED, 'There\'s no invoice waiting to be paid.', 409);
+
+        $open = $booking->payments()->where('status', BookingPayment::PENDING)->latest('id')->first();
+        if ($open?->isUsable() && $open->amount === $booking->customerTotal()) {
+            return $open;
+        }
+        $open?->forceFill(['status' => BookingPayment::EXPIRED])->save();
+
+        $minutes = (int) AppSettings::get('payment_expires_minutes');
+        try {
+            $account = $this->payments->createCollection(
+                $booking->reference,
+                'REZLIFY / '.$booking->reference,
+                $booking->customerTotal(),
+                now()->addMinutes($minutes),
+            );
+        } catch (PaymentUnavailable $e) {
+            report($e);
+            throw new HttpException(503, "We can't take payments right now. Please try again shortly.");
+        }
+
+        return $booking->payments()->create([
+            'provider' => (string) config('rezlify.payments.provider'),
+            'provider_reference' => $account->reference,
+            'account_number' => $account->accountNumber,
+            'bank_name' => $account->bankName,
+            'account_name' => $account->accountName,
+            'amount' => $booking->customerTotal(),
+            'status' => BookingPayment::PENDING,
+            'expires_at' => $account->expiresAt,
+        ]);
+    }
+
+    /** Money arrived. Safe to call more than once (notifications repeat). */
+    public function markPaid(BookingPayment $payment, IncomingPayment $incoming): Booking
+    {
+        $booking = DB::transaction(function () use ($payment, $incoming) {
+            $payment = BookingPayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $booking = Booking::query()->whereKey($payment->booking_id)->lockForUpdate()->firstOrFail();
+
+            if ($payment->status === BookingPayment::SUCCESSFUL) {
+                return null; // already handled
+            }
+            $payload = array_merge($payment->payload ?? [], ['received' => $incoming->amount, 'raw' => $incoming->raw]);
+            if ($incoming->amount < $payment->amount) {
+                // Paid too little: keep waiting (they may send the rest), and let support see it.
+                $payment->forceFill(['payload' => $payload + ['underpaid' => true]])->save();
+
+                return null;
+            }
+
+            $payment->forceFill(['status' => BookingPayment::SUCCESSFUL, 'paid_at' => now(), 'payload' => $payload])->save();
+            $this->ledger($booking, 'escrow', 'credit', $incoming->amount, 'Payment for booking');
+
+            if ($booking->status !== Booking::QUOTED) {
+                // Paid for an old invoice, or after cancelling: held for a refund by support.
+                report(new \RuntimeException("Booking {$booking->reference} paid while {$booking->status}. Needs a refund."));
+
+                return null;
+            }
+
+            $booking->forceFill(['status' => Booking::PAID, 'paid_at' => now()])->save();
+
+            return $booking;
+        });
+
+        if ($booking) {
+            Emails::bookingPaid($booking->fresh(['shop.user', 'customer']));
+        }
+
+        return $booking ?? $payment->booking()->firstOrFail();
+    }
+
+    /** Artisan: the job is done. The customer now has a while to confirm or report a problem. */
+    public function markDone(Booking $booking, User $artisan): Booking
+    {
+        $this->require($booking->shop?->user_id === $artisan->id, 'Only the artisan can do this.', 403);
+        $this->require($booking->status === Booking::PAID && $booking->done_at === null, 'This booking isn\'t waiting for the job to be done.', 409);
+
+        $hours = (int) AppSettings::get('booking_release_hours');
+        $booking->forceFill(['done_at' => now(), 'release_at' => now()->addHours($hours)])->save();
+        Emails::bookingDone($booking, $hours);
+
+        return $booking->refresh();
+    }
+
+    /** Customer: happy with the job. Pays the artisan. */
+    public function confirm(Booking $booking, User $customer): Booking
+    {
+        $this->require($booking->customer_id === $customer->id, 'Only the customer can confirm.', 403);
+        $this->require($booking->status === Booking::PAID, 'This booking can\'t be confirmed now.', 409);
+
+        return $this->release($booking, 'Customer confirmed');
+    }
+
+    /** Jobs marked done whose time to report a problem is over: pay the artisans. Also retries failed payouts. */
+    public function releaseDue(): int
+    {
+        $count = 0;
+        Booking::query()
+            ->where('status', Booking::PAID)
+            ->whereNotNull('release_at')
+            ->where('release_at', '<=', now())
+            ->get()
+            ->each(function (Booking $b) use (&$count) {
+                $this->release($b, 'Paid automatically: no problem reported in time');
+                $count++;
+            });
+
+        // Completed jobs whose transfer failed earlier.
+        Booking::query()
+            ->where('status', Booking::COMPLETED)
+            ->whereHas('payout', fn ($q) => $q->where('status', BookingPayout::FAILED))
+            ->get()
+            ->each(fn (Booking $b) => $this->sendPayout($b));
+
+        return $count;
+    }
+
+    public function dispute(Booking $booking, User $customer, string $reason, string $description): Booking
+    {
+        $this->require($booking->customer_id === $customer->id, 'Only the customer can report a problem.', 403);
+        $this->require($booking->status === Booking::PAID, 'You can only report a problem before the artisan is paid.', 409);
+
+        DB::transaction(function () use ($booking, $customer, $reason, $description) {
+            $booking->dispute()->create([
+                'opened_by' => $customer->id,
+                'reason' => $reason,
+                'description' => trim($description),
+                'status' => 'open',
+            ]);
+            $booking->forceFill(['status' => Booking::DISPUTED, 'release_at' => null])->save();
+        });
+
+        Emails::bookingDisputed($booking->load('dispute'));
+
+        return $booking->refresh();
+    }
+
+    /** Artisan: can't do the job after all. The customer gets the price back. */
+    public function refundByArtisan(Booking $booking, User $artisan): Booking
+    {
+        $this->require($booking->shop?->user_id === $artisan->id, 'Only the artisan can do this.', 403);
+        $this->require($booking->status === Booking::PAID, 'Only paid bookings can be refunded.', 409);
+
+        return $this->refund($booking, (int) $booking->invoice_total, 'Artisan couldn\'t do the job');
+    }
+
+    /**
+     * Staff decide a dispute: refund (all of the price back), release (pay the artisan) or split
+     * ($refund back to the customer, the rest to the artisan less the fee).
+     */
+    public function resolve(Booking $booking, User $staff, string $outcome, int $refund, string $note): Booking
+    {
+        $this->require($booking->status === Booking::DISPUTED, 'This booking has no open dispute.', 409);
+        $max = (int) $booking->invoice_total - (int) $booking->fee_amount;
+        if ($outcome === 'split') {
+            $this->require($refund > 0 && $refund < $max, 'For a split, refund more than ₦0 and less than ₦'.number_format($max / 100).'.', 422);
+        }
+
+        $dispute = $booking->dispute;
+        $dispute->forceFill([
+            'status' => 'resolved',
+            'outcome' => $outcome,
+            'refund_amount' => match ($outcome) {
+                'refund' => (int) $booking->invoice_total,
+                'split' => $refund,
+                default => 0,
+            },
+            'resolution_note' => trim($note),
+            'resolved_by' => $staff->id,
+            'resolved_at' => now(),
+        ])->save();
+
+        return match ($outcome) {
+            'refund' => $this->refund($booking, (int) $booking->invoice_total, 'Refunded after our team checked your report'),
+            'release' => $this->release($booking, 'Released to the artisan after a dispute'),
+            'split' => $this->split($booking, $refund),
+        };
+    }
+
+    /* -------------------------------- internals -------------------------------- */
+
+    private function release(Booking $booking, string $note): Booking
+    {
+        DB::transaction(function () use ($booking) {
+            $booking = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if ($booking->ledgerEntries()->where('account', 'artisan_payable')->exists()) {
+                return; // already split (e.g. retrying)
+            }
+            $this->ledger($booking, 'escrow', 'debit', $booking->customerTotal(), 'Released from escrow');
+            $this->ledger($booking, 'platform_fees', 'credit', (int) $booking->fee_amount, 'Rezlify fee');
+            if ($booking->charge_amount) {
+                $this->ledger($booking, 'payment_charges', 'credit', (int) $booking->charge_amount, 'Payment charge');
+            }
+            $this->ledger($booking, 'artisan_payable', 'credit', (int) $booking->artisan_amount, 'Owed to artisan');
+            $booking->forceFill(['status' => Booking::COMPLETED, 'completed_at' => now(), 'release_at' => null])->save();
+        });
+
+        $this->sendPayout($booking->refresh());
+        Emails::bookingCompleted($booking->fresh(['shop.user', 'customer']));
+
+        return $booking->refresh();
+    }
+
+    /** Part back to the customer, the rest (less the fee) to the artisan. */
+    private function split(Booking $booking, int $refund): Booking
+    {
+        $this->sendRefund($booking, $refund, 'Part refund after a dispute');
+        $toArtisan = (int) $booking->invoice_total - $refund - (int) $booking->fee_amount;
+
+        DB::transaction(function () use ($booking, $toArtisan, $refund) {
+            $this->ledger($booking, 'escrow', 'debit', $booking->customerTotal() - $refund, 'Released from escrow');
+            $this->ledger($booking, 'platform_fees', 'credit', (int) $booking->fee_amount, 'Rezlify fee');
+            if ($booking->charge_amount) {
+                $this->ledger($booking, 'payment_charges', 'credit', (int) $booking->charge_amount, 'Payment charge');
+            }
+            $this->ledger($booking, 'artisan_payable', 'credit', $toArtisan, 'Owed to artisan');
+            $booking->forceFill([
+                'status' => Booking::COMPLETED,
+                'artisan_amount' => $toArtisan,
+                'refunded_amount' => $refund,
+                'refunded_at' => now(),
+                'completed_at' => now(),
+                'release_at' => null,
+            ])->save();
+        });
+
+        $this->sendPayout($booking->refresh());
+        Emails::bookingRefunded($booking->fresh(['shop.user', 'customer']), 'Part refund after our team checked your report');
+        Emails::bookingCompleted($booking->fresh(['shop.user', 'customer']));
+
+        return $booking->refresh();
+    }
+
+    private function refund(Booking $booking, int $amount, string $why): Booking
+    {
+        $this->sendRefund($booking, $amount, $why);
+
+        DB::transaction(function () use ($booking, $amount) {
+            // The payment charge went to the bank, so it isn't returned.
+            if ($booking->charge_amount) {
+                $this->ledger($booking, 'escrow', 'debit', (int) $booking->charge_amount, 'Payment charge (not refundable)');
+                $this->ledger($booking, 'payment_charges', 'credit', (int) $booking->charge_amount, 'Payment charge');
+            }
+            $booking->forceFill([
+                'status' => Booking::REFUNDED,
+                'refunded_amount' => $amount,
+                'refunded_at' => now(),
+                'release_at' => null,
+            ])->save();
+        });
+        Emails::bookingRefunded($booking->fresh(['shop.user', 'customer']), $why);
+
+        return $booking->refresh();
+    }
+
+    private function sendRefund(Booking $booking, int $amount, string $why): void
+    {
+        $payment = $booking->payments()->where('status', BookingPayment::SUCCESSFUL)->latest('id')->first();
+        $this->require($payment !== null, 'No payment found to refund.', 409);
+
+        $reference = "{$booking->reference}-R";
+        try {
+            $result = $this->payments->refundCollection((string) $payment->provider_reference, $amount, $reference);
+        } catch (PaymentUnavailable $e) {
+            report($e);
+            throw new HttpException(503, "We couldn't send the refund right now. Please try again shortly.");
+        }
+        $this->require(! $result->failed(), $result->message ?? 'The refund failed. Please try again.', 502);
+
+        DB::transaction(function () use ($booking, $payment, $amount, $result, $reference, $why) {
+            $payment->forceFill(['refund_reference' => $result->providerReference ?? $reference])->save();
+            $this->ledger($booking, 'escrow', 'debit', $amount, $why);
+            $this->ledger($booking, 'refunds', 'credit', $amount, 'Refund sent');
+        });
+    }
+
+    private function sendPayout(Booking $booking): void
+    {
+        $artisan = $booking->shop?->user()->with('defaultPayoutAccount')->first();
+        $account = $artisan?->defaultPayoutAccount;
+        $payout = $booking->payout()->first();
+
+        if ($payout?->status === BookingPayout::SUCCESSFUL || ! $artisan || (int) $booking->artisan_amount <= 0) {
+            return;
+        }
+        $payout ??= new BookingPayout(['booking_id' => $booking->id, 'user_id' => $artisan->id, 'amount' => (int) $booking->artisan_amount]);
+        if (! $account) {
+            $payout->forceFill(['status' => BookingPayout::FAILED, 'failure_reason' => 'No bank account on file'])->save();
+            report(new \RuntimeException("No payout account for artisan of booking {$booking->reference}"));
+
+            return;
+        }
+
+        // A fresh reference per attempt, so a retry is never mistaken for the failed one.
+        $reference = "{$booking->reference}-P".now()->format('ymdHis');
+        $payout->forceFill([
+            'payout_account_id' => $account->id,
+            'amount' => (int) $booking->artisan_amount,
+            'status' => BookingPayout::PROCESSING,
+            'provider_reference' => $reference,
+            'failure_reason' => null,
+        ])->save();
+
+        try {
+            $result = $this->payments->transfer($account, (int) $booking->artisan_amount, $reference, "Rezlify {$booking->reference}");
+        } catch (PaymentUnavailable $e) {
+            report($e);
+            $payout->forceFill(['status' => BookingPayout::FAILED, 'failure_reason' => 'Payment provider unavailable'])->save();
+
+            return;
+        }
+        if ($result->failed()) {
+            $payout->forceFill(['status' => BookingPayout::FAILED, 'failure_reason' => $result->message])->save();
+
+            return;
+        }
+        if (! $result->succeeded()) {
+            return; // still processing
+        }
+
+        DB::transaction(function () use ($booking, $payout, $result) {
+            $payout->forceFill(['status' => BookingPayout::SUCCESSFUL, 'provider_reference' => $result->providerReference ?? $payout->provider_reference, 'sent_at' => now()])->save();
+            $this->ledger($booking, 'artisan_payable', 'debit', (int) $booking->artisan_amount, 'Paid out to artisan');
+        });
+    }
+
+    private function ledger(Booking $booking, string $account, string $direction, int $amount, string $description): void
+    {
+        if ($amount <= 0) {
+            return;
+        }
+        LedgerEntry::create([
+            'booking_id' => $booking->id,
+            'account' => $account,
+            'direction' => $direction,
+            'amount' => $amount,
+            'description' => "{$description} ({$booking->reference})",
+        ]);
+    }
+
+    private function require(bool $ok, string $message, int $status = 422): void
+    {
+        if (! $ok) {
+            throw new HttpException($status, $message);
+        }
+    }
+}

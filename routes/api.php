@@ -11,8 +11,10 @@ use App\Http\Controllers\Api\ArtisanController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\Admin\BookingDisputeController;
 use App\Http\Controllers\Api\Admin\BusinessReviewController;
 use App\Http\Controllers\Api\BookingController;
+use App\Http\Controllers\Api\BookingMoneyController;
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\BusinessEditController;
 use App\Http\Controllers\Api\CatalogController;
@@ -123,6 +125,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/bookings/{id}/accept', [BookingController::class, 'accept'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/decline', [BookingController::class, 'decline'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/cancel', [BookingController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/invoice', [BookingMoneyController::class, 'invoice'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/pay', [BookingMoneyController::class, 'pay'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/simulate-payment', [BookingMoneyController::class, 'simulatePayment'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/done', [BookingMoneyController::class, 'done'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/confirm', [BookingMoneyController::class, 'confirm'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/dispute', [BookingMoneyController::class, 'dispute'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/refund', [BookingMoneyController::class, 'refund'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/bookings/{id}/receipt', [BookingMoneyController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
@@ -225,6 +235,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::post('/businesses/{id}/services/reject', [BusinessReviewController::class, 'rejectServices'])->whereNumber('id');
     Route::post('/businesses/{id}/changes/approve', [BusinessReviewController::class, 'approveChanges'])->whereNumber('id');
     Route::post('/businesses/{id}/changes/reject', [BusinessReviewController::class, 'rejectChanges'])->whereNumber('id');
+
+    Route::get('/bookings', [BookingDisputeController::class, 'index']);
+    Route::post('/bookings/{id}/resolve', [BookingDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
 
     Route::get('/towns', [AdminTownController::class, 'index']);
     Route::post('/towns/{id}/approve', [AdminTownController::class, 'approve'])->whereNumber('id');

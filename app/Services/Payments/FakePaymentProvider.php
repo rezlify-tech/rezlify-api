@@ -18,13 +18,25 @@ class FakePaymentProvider implements PaymentProvider
 {
     public function createAccount(Order $order, int $amount, CarbonInterface $expiresAt): PaymentAccount
     {
+        return $this->createCollection($order->reference, 'REZLIFY / '.$order->reference, $amount, $expiresAt);
+    }
+
+    public function createCollection(string $ourReference, string $accountLabel, int $amount, CarbonInterface $expiresAt): PaymentAccount
+    {
         return new PaymentAccount(
             reference: 'fake_'.Str::lower((string) Str::ulid()),
             accountNumber: '99'.str_pad((string) random_int(0, 99_999_999), 8, '0', STR_PAD_LEFT),
             bankName: 'Rezlify Test Bank',
-            accountName: 'REZLIFY / '.$order->reference,
+            accountName: $accountLabel,
             expiresAt: $expiresAt,
         );
+    }
+
+    public function refundCollection(string $collectionReference, int $amount, string $reference): TransferResult
+    {
+        return config('rezlify.payments.fake_transfers_fail')
+            ? new TransferResult('failed', null, 'Test: the refund failed.')
+            : new TransferResult('successful', 'fake_rf_'.$reference);
     }
 
     /** Pretend money arrived (used by the simulate endpoint and tests). */

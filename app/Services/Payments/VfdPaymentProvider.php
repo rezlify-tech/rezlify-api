@@ -38,4 +38,14 @@ class VfdPaymentProvider implements PaymentProvider
     {
         throw new PaymentUnavailable('VFD isn\'t connected yet.');
     }
+
+    public function createCollection(string $ourReference, string $accountLabel, int $amount, CarbonInterface $expiresAt): PaymentAccount
+    {
+        throw new PaymentUnavailable('VFD isn\'t connected yet. Use PAYMENT_PROVIDER=fake until it is.');
+    }
+
+    public function refundCollection(string $collectionReference, int $amount, string $reference): TransferResult
+    {
+        throw new PaymentUnavailable('VFD isn\'t connected yet.');
+    }
 }

@@ -126,6 +126,16 @@ class OrderController extends Controller
         $confirmed = $provider->confirm($notice->reference);
         $payment = Payment::where('provider_reference', $notice->reference)->first();
 
+        // Not an order: it may be a payment for a booking.
+        if ($confirmed && ! $payment) {
+            $bookingPayment = \App\Models\BookingPayment::where('provider_reference', $notice->reference)->first();
+            if ($bookingPayment) {
+                app(\App\Services\Bookings\BookingMoney::class)->markPaid($bookingPayment, $confirmed);
+
+                return response()->json(['ok' => true]);
+            }
+        }
+
         if (! $confirmed || ! $payment) {
             report(new \RuntimeException("Unconfirmed or unknown payment notice: {$notice->reference}"));
 

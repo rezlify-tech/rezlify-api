@@ -8,11 +8,14 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
- * A customer asking an artisan to do a job. Step one of booking:
+ * A customer booking an artisan for a job.
  *   requested → accepted | declined | cancelled (by the customer) | expired (no answer in time)
- * Quotes, payment held by Rezlify and "job done" build on accepted bookings next.
+ *   accepted → quoted (invoice sent) → paid (Rezlify holds the money) → completed (artisan paid)
+ *   paid → disputed (staff decide) → completed | refunded;  paid → refunded (artisan can't do it)
+ * Amounts are in kobo. A completed booking counts towards the artisan's ranking.
  */
 class Booking extends Model
 {
@@ -28,8 +31,24 @@ class Booking extends Model
 
     public const EXPIRED = 'expired';
 
-    /** Statuses still waiting on someone. */
-    public const OPEN = [self::REQUESTED, self::ACCEPTED];
+    public const QUOTED = 'quoted';
+
+    public const PAID = 'paid';
+
+    public const DISPUTED = 'disputed';
+
+    public const COMPLETED = 'completed';
+
+    public const REFUNDED = 'refunded';
+
+    /** Statuses still in progress. */
+    public const OPEN = [self::REQUESTED, self::ACCEPTED, self::QUOTED, self::PAID, self::DISPUTED];
+
+    /** Agreed, not finished: shown as "upcoming" to the artisan. */
+    public const ACTIVE = [self::ACCEPTED, self::QUOTED, self::PAID, self::DISPUTED];
+
+    /** The customer can still cancel (nothing paid yet). */
+    public const CANCELLABLE = [self::REQUESTED, self::ACCEPTED, self::QUOTED];
 
     /** How long an artisan has to answer a request. */
     public const ANSWER_WITHIN_HOURS = 48;
@@ -50,6 +69,18 @@ class Booking extends Model
             'expires_at' => 'datetime',
             'responded_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'invoice_items' => 'array',
+            'invoice_total' => 'integer',
+            'fee_amount' => 'integer',
+            'charge_amount' => 'integer',
+            'artisan_amount' => 'integer',
+            'refunded_amount' => 'integer',
+            'invoiced_at' => 'datetime',
+            'paid_at' => 'datetime',
+            'done_at' => 'datetime',
+            'release_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'refunded_at' => 'datetime',
         ];
     }
 
@@ -79,6 +110,32 @@ class Booking extends Model
     public function photos(): HasMany
     {
         return $this->hasMany(BookingPhoto::class)->orderBy('sort_order');
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(BookingPayment::class);
+    }
+
+    public function payout(): HasOne
+    {
+        return $this->hasOne(BookingPayout::class);
+    }
+
+    public function dispute(): HasOne
+    {
+        return $this->hasOne(BookingDispute::class);
+    }
+
+    public function ledgerEntries(): HasMany
+    {
+        return $this->hasMany(LedgerEntry::class);
+    }
+
+    /** What the customer pays: the artisan's price plus any payment charge. */
+    public function customerTotal(): int
+    {
+        return (int) $this->invoice_total + (int) $this->charge_amount;
     }
 
     /** Requests nobody answered in time. */

@@ -14,7 +14,7 @@ class LedgerEntry extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['order_id', 'account', 'direction', 'amount', 'description'];
+    protected $fillable = ['order_id', 'booking_id', 'account', 'direction', 'amount', 'description'];
 
     protected function casts(): array
     {

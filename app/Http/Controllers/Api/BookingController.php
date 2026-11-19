@@ -131,7 +131,7 @@ class BookingController extends Controller
             return $booking;
         });
 
-        $booking->load(['shop.user', 'shop.photos', 'shop.city', 'shop.state', 'customer', 'photos']);
+        $booking->load(['shop.user', 'shop.photos', 'shop.city', 'shop.state', 'customer', 'photos', 'payments', 'dispute']);
         Emails::bookingRequested($booking);
 
         return response()->json([
@@ -145,7 +145,7 @@ class BookingController extends Controller
     {
         $me = $request->user();
         $page = Booking::where('customer_id', $me->id)
-            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos'])
+            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute'])
             ->latest()
             ->paginate(20);
 
@@ -165,9 +165,9 @@ class BookingController extends Controller
         $tab = in_array($request->query('status'), ['new', 'upcoming', 'past'], true) ? $request->query('status') : 'new';
         $page = Booking::where('shop_id', $shop->id)
             ->when($tab === 'new', fn ($q) => $q->where('status', Booking::REQUESTED)->orderBy('expires_at'))
-            ->when($tab === 'upcoming', fn ($q) => $q->where('status', Booking::ACCEPTED)->orderBy('wanted_at'))
+            ->when($tab === 'upcoming', fn ($q) => $q->whereIn('status', Booking::ACTIVE)->orderBy('wanted_at'))
             ->when($tab === 'past', fn ($q) => $q->whereNotIn('status', Booking::OPEN)->latest())
-            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos'])
+            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute'])
             ->paginate(20);
 
         $counts = Booking::where('shop_id', $shop->id)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
@@ -179,7 +179,7 @@ class BookingController extends Controller
                 'lastPage' => $page->lastPage(),
                 'counts' => [
                     'new' => (int) ($counts[Booking::REQUESTED] ?? 0),
-                    'upcoming' => (int) ($counts[Booking::ACCEPTED] ?? 0),
+                    'upcoming' => (int) collect(Booking::ACTIVE)->sum(fn ($st) => $counts[$st] ?? 0),
                 ],
             ],
         ]);
@@ -232,10 +232,12 @@ class BookingController extends Controller
         $me = $request->user();
         $booking = $this->findFor($me, $id);
         abort_unless($booking->customer_id === $me->id, 403, 'Only the customer can cancel this request.');
-        abort_unless(in_array($booking->status, Booking::OPEN, true), 409, 'This request is already closed.');
+        abort_unless(in_array($booking->status, Booking::CANCELLABLE, true), 409, $booking->status === Booking::PAID ? 'This booking is paid. Report a problem instead, and our team will help.' : 'This request is already closed.');
 
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:500']]);
-        $wasAccepted = $booking->status === Booking::ACCEPTED;
+        $wasAccepted = $booking->status !== Booking::REQUESTED;
+        // An unpaid payment account for the invoice is no longer needed.
+        $booking->payments()->where('status', \App\Models\BookingPayment::PENDING)->update(['status' => \App\Models\BookingPayment::EXPIRED]);
         $booking->forceFill(['status' => Booking::CANCELLED, 'cancelled_at' => now()])->save();
         Emails::bookingCancelled($booking, $wasAccepted, isset($data['reason']) ? trim($data['reason']) : null);
 
@@ -254,9 +256,9 @@ class BookingController extends Controller
     }
 
     /** The booking, if the signed-in person is its customer or its artisan. */
-    private function findFor(User $me, string $id): Booking
+    public function findFor(User $me, string $id): Booking
     {
-        $booking = Booking::with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos'])->find($id);
+        $booking = Booking::with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'payout'])->find($id);
         abort_unless($booking && ($booking->customer_id === $me->id || $booking->shop?->user_id === $me->id), 404);
 
         return $booking;
@@ -268,7 +270,7 @@ class BookingController extends Controller
         abort_if($booking->expires_at?->isPast(), 409, 'This request has expired. The customer can send a new one.');
     }
 
-    private function present(Booking $b, User $me): array
+    public function present(Booking $b, User $me): array
     {
         $isArtisan = $b->shop?->user_id === $me->id;
         $shop = $b->shop;
@@ -308,10 +310,49 @@ class BookingController extends Controller
                 'avatarUrl' => $customer?->avatar_url,
                 'isVerified' => (bool) $customer?->isVerified(),
             ],
+            'invoice' => $b->invoice_total !== null ? [
+                // Amounts in naira for display.
+                'items' => collect($b->invoice_items ?? [])->map(fn ($i) => ['label' => $i['label'], 'amount' => intdiv((int) $i['amount'], 100)])->values(),
+                'note' => $b->invoice_note,
+                'total' => intdiv((int) $b->invoice_total, 100),
+                'charge' => intdiv((int) $b->charge_amount, 100),
+                'customerTotal' => intdiv($b->customerTotal(), 100),
+                // Only the artisan sees what they receive after the fee.
+                'fee' => $isArtisan ? intdiv((int) $b->fee_amount, 100) : null,
+                'artisanAmount' => $isArtisan ? intdiv((int) $b->artisan_amount, 100) : null,
+                'sentAt' => $b->invoiced_at?->toIso8601String(),
+            ] : null,
+            // Where the customer transfers to (while the invoice is waiting to be paid).
+            'payment' => ! $isArtisan && $b->status === Booking::QUOTED && ($p = $b->payments->where('status', \App\Models\BookingPayment::PENDING)->sortByDesc('id')->first()) && $p->isUsable() ? [
+                'accountNumber' => $p->account_number,
+                'bankName' => $p->bank_name,
+                'accountName' => $p->account_name,
+                'amount' => intdiv((int) $p->amount, 100),
+                'expiresAt' => $p->expires_at?->toIso8601String(),
+            ] : null,
+            'paidAt' => $b->paid_at?->toIso8601String(),
+            'doneAt' => $b->done_at?->toIso8601String(),
+            'releaseAt' => $b->release_at?->toIso8601String(),
+            'completedAt' => $b->completed_at?->toIso8601String(),
+            'refundedAmount' => $b->refunded_amount !== null ? intdiv((int) $b->refunded_amount, 100) : null,
+            'dispute' => $b->dispute ? [
+                'reason' => $b->dispute->reasonLabel(),
+                'description' => $b->dispute->description,
+                'status' => $b->dispute->status,
+                'outcome' => $b->dispute->outcome,
+                'note' => $b->dispute->resolution_note,
+            ] : null,
             'can' => [
                 'accept' => $isArtisan && $waiting,
                 'decline' => $isArtisan && $waiting,
-                'cancel' => ! $isArtisan && in_array($b->status, Booking::OPEN, true),
+                'cancel' => ! $isArtisan && in_array($b->status, Booking::CANCELLABLE, true),
+                'invoice' => $isArtisan && in_array($b->status, [Booking::ACCEPTED, Booking::QUOTED], true),
+                'pay' => ! $isArtisan && $b->status === Booking::QUOTED,
+                'done' => $isArtisan && $b->status === Booking::PAID && $b->done_at === null,
+                'confirm' => ! $isArtisan && $b->status === Booking::PAID,
+                'dispute' => ! $isArtisan && $b->status === Booking::PAID,
+                'refund' => $isArtisan && $b->status === Booking::PAID,
+                'receipt' => $b->paid_at !== null,
             ],
         ];
     }
