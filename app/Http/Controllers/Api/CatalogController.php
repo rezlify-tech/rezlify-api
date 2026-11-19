@@ -77,6 +77,7 @@ class CatalogController extends Controller
             'photoFill' => \App\Services\Ai\ListingSuggester::enabled(),
             'aiWriting' => \App\Services\Ai\ListingSuggester::enabled(),
             'photoSearch' => \App\Services\Ai\ListingSuggester::enabled(),
+            'feed' => \App\Support\AppSettings::feedOn(),
         ]);
     }
 

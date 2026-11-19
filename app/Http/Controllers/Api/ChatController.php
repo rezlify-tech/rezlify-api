@@ -115,7 +115,7 @@ class ChatController extends Controller
     /** A reply to a feed post: a private chat with whoever posted it. */
     private function startAboutPost(User $me, string $postId, string $body): JsonResponse
     {
-        $post = Post::query()->visible()->find($postId);
+        $post = \App\Support\AppSettings::feedOn() ? Post::query()->visible()->find($postId) : null;
         if (! $post) {
             abort(404, 'This post is no longer available.');
         }

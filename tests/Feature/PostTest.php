@@ -16,6 +16,7 @@ use Laravel\Sanctum\Sanctum;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    \App\Models\Setting::set('feed', 'on'); // the feed is off by default
     $this->seed(StateCitySeeder::class);
     Storage::fake('public');
     config(['rezlify.listings.disk' => 'public', 'rezlify.posts.per_day' => 5]);
@@ -197,4 +198,26 @@ it('asks for a verified email before posting', function () {
     Sanctum::actingAs(User::factory()->create(['email_verified_at' => null]));
 
     $this->postJson('/api/posts', ['body' => 'Hello Rezlify'])->assertForbidden();
+});
+
+it('hides the whole feed while staff have it switched off', function () {
+    Sanctum::actingAs($this->ada);
+    $id = $this->postJson('/api/posts', ['body' => 'Posted while the feed was on'])->assertCreated()->json('data.id');
+    $this->getJson('/api/features')->assertJsonPath('feed', true);
+
+    \App\Models\Setting::set('feed', 'off');
+
+    $this->getJson('/api/features')->assertJsonPath('feed', false);
+    $this->getJson('/api/feed')->assertNotFound();
+    $this->getJson("/api/posts/{$id}")->assertNotFound();
+    $this->getJson("/api/posts/{$id}/comments")->assertNotFound();
+    $this->postJson('/api/posts', ['body' => 'Trying to post'])->assertNotFound();
+    $this->postJson("/api/posts/{$id}/like")->assertNotFound();
+
+    Sanctum::actingAs(User::factory()->create());
+    $this->postJson('/api/conversations', ['post_id' => $id, 'body' => 'Hello'])->assertNotFound();
+
+    // Nothing was deleted: switching it back on shows the post again.
+    \App\Models\Setting::set('feed', 'on');
+    $this->getJson("/api/posts/{$id}")->assertOk();
 });

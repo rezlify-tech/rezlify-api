@@ -12,6 +12,7 @@ use Laravel\Sanctum\Sanctum;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    \App\Models\Setting::set('feed', 'on'); // the feed is off by default
     $this->seed(StateCitySeeder::class);
     $ondo = State::where('slug', 'ondo')->first();
     $akure = City::where('state_id', $ondo->id)->where('slug', 'akure')->first();

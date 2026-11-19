@@ -147,6 +147,17 @@ class AppSettings
                 ],
                 'default' => config('rezlify.verification.open') ? 'open' : 'paused',
             ],
+            'feed' => [
+                'group' => 'Feed',
+                'label' => 'Feed of posts',
+                'hint' => 'Posts, likes and comments from people and businesses. While off, the feed and every post are hidden and nobody can post; nothing is deleted.',
+                'type' => 'choice',
+                'options' => [
+                    'off' => 'Off (hidden)',
+                    'on' => 'On (in the menu)',
+                ],
+                'default' => 'off',
+            ],
         ];
     }
 
@@ -167,6 +178,12 @@ class AppSettings
     }
 
     /** Can sellers verify their ID and add a bank account right now? */
+    /** The feed of posts is switched on. */
+    public static function feedOn(): bool
+    {
+        return static::get('feed') === 'on';
+    }
+
     public static function verificationOpen(): bool
     {
         return static::get('seller_verification') === 'open';

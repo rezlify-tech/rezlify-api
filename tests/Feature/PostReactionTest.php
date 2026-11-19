@@ -10,6 +10,7 @@ use Laravel\Sanctum\Sanctum;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    \App\Models\Setting::set('feed', 'on'); // the feed is off by default
     $this->ada = User::factory()->create(['name' => 'Ada Obi']);
     $this->segun = User::factory()->create(['name' => 'Segun Ade']);
     $this->tolu = User::factory()->create(['name' => 'Tolu Bello']);
