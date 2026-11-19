@@ -54,6 +54,9 @@ return [
         // Search with a photo: per person (signed in or not) and for the whole site.
         'photo_searches_per_day' => (int) env('AI_PHOTO_SEARCHES_PER_DAY', 10),
         'photo_searches_per_day_total' => (int) env('AI_PHOTO_SEARCHES_PER_DAY_TOTAL', 500),
+        // "Describe your problem" on Book an artisan: per person and for the whole site.
+        'artisan_matches_per_day' => (int) env('AI_ARTISAN_MATCHES_PER_DAY', 30),
+        'artisan_matches_per_day_total' => (int) env('AI_ARTISAN_MATCHES_PER_DAY_TOTAL', 2000),
     ],
 
     'emails' => [

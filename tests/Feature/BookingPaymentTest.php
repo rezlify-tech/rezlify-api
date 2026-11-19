@@ -348,3 +348,49 @@ it('gives both sides a receipt once paid', function () {
     Sanctum::actingAs(User::factory()->create()->fresh());
     $this->getJson("/api/bookings/{$id}/receipt")->assertNotFound();
 });
+
+it('puts a verify code on the receipt that anyone can check', function () {
+    config(['rezlify.web_url' => 'https://rezlify.com']);
+    $id = moneyPaidBooking();
+    $receipt = $this->getJson("/api/bookings/{$id}/receipt")->assertOk()->json('data');
+    $reference = Booking::find($id)->reference;
+
+    expect($receipt['verifyCode'])->toStartWith($reference.'-')->toHaveLength(strlen($reference) + 9)
+        ->and($receipt['verifyUrl'])->toBe('https://rezlify.com/verify/'.$receipt['verifyCode']);
+
+    // A stranger who scans it, not signed in.
+    app('auth')->forgetGuards();
+    $this->getJson('/api/receipts/'.$receipt['verifyCode'])
+        ->assertOk()
+        ->assertJsonPath('data.reference', $reference)
+        ->assertJsonPath('data.status', 'paid')
+        ->assertJsonPath('data.paid', 20000)
+        ->assertJsonPath('data.trade', 'Tailor / fashion designer')
+        ->assertJsonPath('data.artisan.name', 'Kola Couture')
+        ->assertJsonPath('data.customer', 'Tunde B.')
+        ->assertJsonMissingPath('data.items')
+        ->assertJsonMissingPath('data.fee');
+
+    // Typed in lower case still works.
+    $this->getJson('/api/receipts/'.strtolower($receipt['verifyCode']))->assertOk();
+});
+
+it('rejects made-up and edited receipt codes', function () {
+    $id = moneyPaidBooking();
+    $code = $this->getJson("/api/bookings/{$id}/receipt")->json('data.verifyCode');
+    $reference = Booking::find($id)->reference;
+
+    $last = substr($code, -1);
+    $edited = substr($code, 0, -1).($last === 'A' ? 'B' : 'A');
+
+    $this->getJson("/api/receipts/{$edited}")->assertNotFound()->assertJsonPath('message', 'This is not a real Rezlify receipt. Check the code and try again.');
+    $this->getJson("/api/receipts/{$reference}-AAAAAAAA")->assertNotFound();
+    $this->getJson("/api/receipts/{$reference}")->assertNotFound();
+});
+
+it('does not verify a booking that was never paid', function () {
+    $id = moneyAcceptedBooking();
+    $code = \App\Support\ReceiptCode::forBooking(Booking::find($id));
+
+    $this->getJson("/api/receipts/{$code}")->assertNotFound();
+});

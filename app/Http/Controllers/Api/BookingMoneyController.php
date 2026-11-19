@@ -9,6 +9,7 @@ use App\Models\BookingPayment;
 use App\Services\Bookings\BookingMoney;
 use App\Services\Payments\FakePaymentProvider;
 use App\Services\Payments\PaymentProvider;
+use App\Support\ReceiptCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -128,6 +129,8 @@ class BookingMoneyController extends Controller
             'paidAt' => $b->paid_at?->toIso8601String(),
             'completedAt' => $b->completed_at?->toIso8601String(),
             'refundedAt' => $b->refunded_at?->toIso8601String(),
+            'verifyCode' => ReceiptCode::forBooking($b),
+            'verifyUrl' => ReceiptCode::url(ReceiptCode::forBooking($b)),
         ]]);
     }
 
