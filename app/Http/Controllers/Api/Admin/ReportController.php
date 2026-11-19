@@ -126,6 +126,9 @@ class ReportController extends Controller
         $action = $data['action'];
         abort_if($action === 'remove_listing' && $data['type'] !== 'listing', 422, 'Only ads can be taken down.');
         abort_if($action === 'delete_message' && $data['type'] !== 'message', 422, 'Only messages can be deleted.');
+        // Beyond handling reports, some outcomes need their own permission.
+        abort_if($action === 'suspend_user' && ! $me->hasPermission('users.suspend'), 403, "Your role can't suspend accounts. Ask a colleague who can.");
+        abort_if($action === 'remove_listing' && ! $me->hasPermission('ads.review'), 403, "Your role can't take ads down. Ask a colleague who can.");
 
         DB::transaction(function () use ($data, $action, $me, $open) {
             $target = $this->find($data['type'], $data['id']);

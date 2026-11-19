@@ -137,3 +137,18 @@ it('lets staff managers create, edit and delete roles', function () {
         ->assertJsonPath('permissions.0.key', 'ads.review')
         ->assertJsonPath('staff.0.role.isSuperAdmin', true);
 });
+
+it('lets report handlers suspend or take ads down only when their role allows it', function () {
+    $night = StaffRole::create(['slug' => 'reports-only', 'name' => 'Reports only', 'permissions' => ['reports.handle']]);
+    $staff = User::factory()->create()->fresh();
+    $staff->forceFill(['staff_role_id' => $night->id])->save();
+    $bad = User::factory()->create()->fresh();
+    $reporter = User::factory()->create()->fresh();
+    Sanctum::actingAs($reporter);
+    $this->postJson('/api/reports', ['type' => 'user', 'id' => $bad->id, 'reason' => 'scam', 'details' => 'Asked me to pay first.'])->assertCreated();
+
+    Sanctum::actingAs($staff->fresh());
+    $this->postJson('/api/admin/reports/resolve', ['type' => 'user', 'id' => $bad->id, 'action' => 'suspend_user', 'note' => 'Scammer'])->assertForbidden();
+    expect($bad->fresh()->isActive())->toBeTrue();
+    $this->postJson('/api/admin/reports/resolve', ['type' => 'user', 'id' => $bad->id, 'action' => 'dismiss', 'note' => 'Not enough to act on'])->assertOk();
+});
