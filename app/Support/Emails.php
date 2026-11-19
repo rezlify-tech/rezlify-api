@@ -594,7 +594,7 @@ class Emails
                 self::naira($booking->customerTotal()).' is held until you decide.',
             ],
             'Review the booking',
-            '/admin/bookings',
+            self::adminUrl('/bookings'),
         ));
 
         self::send($booking->shop?->user, new RezlifyEmail(
