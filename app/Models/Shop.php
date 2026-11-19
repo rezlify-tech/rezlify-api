@@ -263,6 +263,12 @@ class Shop extends Model
         return $this->hasMany(ShopPhoto::class)->orderBy('sort_order');
     }
 
+    /** Its best work, in the order the owner chose. */
+    public function portfolio(): HasMany
+    {
+        return $this->hasMany(PortfolioProject::class)->orderBy('sort_order')->orderBy('id');
+    }
+
     /** Its feed posts. */
     public function posts(): HasMany
     {

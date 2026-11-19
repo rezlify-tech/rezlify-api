@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\ListingSuggestionController;
 use App\Http\Controllers\Api\PhotoSearchController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PortfolioController;
 use App\Http\Controllers\Api\PostController;
 use App\Http\Controllers\Api\PostReactionController;
 use App\Http\Controllers\Api\PasswordResetController;
@@ -106,6 +107,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/artisans', [ArtisanController::class, 'index']);
     Route::post('/artisans/match', ArtisanMatchController::class)->middleware('throttle:12,1');
     Route::get('/rankings', [RankingController::class, 'index']);
+    Route::get('/shops/{slug}/portfolio', [PortfolioController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     // The feed: only while staff have it switched on (Settings → Feed).
     Route::middleware(EnsureFeedOn::class)->group(function () {
         Route::get('/feed', [PostController::class, 'feed']);
@@ -141,6 +143,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/business/services', [BusinessController::class, 'addServices'])->middleware('throttle:5,60');
     // Editing an approved business: small things straight away, bigger ones checked by staff.
     Route::patch('/me/business', [BusinessEditController::class, 'update']);
+    Route::get('/me/portfolio', [PortfolioController::class, 'mine']);
+    Route::post('/me/portfolio', [PortfolioController::class, 'store'])->middleware('throttle:20,60');
+    Route::post('/me/portfolio/order', [PortfolioController::class, 'order']);
+    Route::post('/me/portfolio/{id}', [PortfolioController::class, 'update'])->whereNumber('id')->middleware('throttle:60,60');
+    Route::delete('/me/portfolio/{id}', [PortfolioController::class, 'destroy'])->whereNumber('id');
     Route::post('/me/business/photos', [BusinessEditController::class, 'addPhotos'])->middleware('throttle:20,60');
     Route::delete('/me/business/photos/{photo}', [BusinessEditController::class, 'removePhoto'])->whereNumber('photo');
     Route::post('/me/business/photos/{photo}/cover', [BusinessEditController::class, 'setCover'])->whereNumber('photo');

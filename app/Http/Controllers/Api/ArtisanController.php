@@ -65,7 +65,7 @@ class ArtisanController extends Controller
             ->where(fn ($q) => $q->where('trade', $trade['slug'])
                 // Stored as a JSON list of slugs; slugs are plain a-z and hyphens.
                 ->orWhere('extra_trades', 'like', '%"'.$trade['slug'].'"%'))
-            ->with(['photos', 'city', 'state', 'user']);
+            ->with(['photos', 'city', 'state', 'user', 'portfolio.photos']);
 
         // Stored as a JSON list of modes, e.g. ["online","walk_in"].
         $online = fn ($q) => $q->where('service_modes', 'like', '%"online"%');
@@ -188,6 +188,9 @@ class ArtisanController extends Controller
                 'city' => $s->city?->name,
                 'state' => $s->state?->name,
                 'coverUrl' => $cover?->url(),
+                // A peek at their best work: the first photo of their first three projects.
+                'workPhotos' => $s->portfolio->take(3)->map(fn ($p) => $p->photos->first()?->url())->filter()->values(),
+                'projectsCount' => $s->portfolio->count(),
                 'isCacVerified' => $s->cac_verified_at !== null,
                 // Paid jobs customers were happy with (see App\Services\Artisans\Rankings).
                 'stars' => (int) $s->stars_count,
