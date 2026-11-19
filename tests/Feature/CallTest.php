@@ -50,6 +50,8 @@ it("doesn't ring someone who is already on a call", function () {
 });
 
 it('connects when the seller picks up, and logs the call length in the chat', function () {
+    // Stop the clock, so the 65 seconds below are exactly 65 however slow the test machine is.
+    $this->freezeTime();
     $callId = ring()->json('call.id');
 
     Sanctum::actingAs($this->buyer);
