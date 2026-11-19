@@ -28,6 +28,9 @@ use Illuminate\Validation\Rule;
  *                          kind=shop (sells items: categories[]) or kind=artisan (a service:
  *                          trade, extra_trades[], service_modes[], travel_km, years_experience)
  *   POST /api/me/business/renewal  "I've paid by transfer": asks an admin to confirm and renew
+ *   POST /api/me/business/services an approved business adds services (becomes an artisan too):
+ *                          trade, extra_trades[], service_modes[], travel_km, years_experience.
+ *                          Staff check them before they show among artisans.
  * An admin approves each one by hand.
  */
 class BusinessController extends Controller
@@ -159,6 +162,10 @@ class BusinessController extends Controller
                 'service_modes' => $artisan ? array_values(array_intersect(Trades::MODES, $data['service_modes'])) : null,
                 'travel_km' => $artisan && in_array('home', $data['service_modes'], true) ? (int) $data['travel_km'] : null,
                 'years_experience' => $artisan && isset($data['years_experience']) ? (int) $data['years_experience'] : null,
+                // Services are checked together with the business when it's reviewed.
+                'services_status' => $artisan ? Shop::SERVICES_PENDING : null,
+                'services_reason' => null,
+                'services_submitted_at' => $artisan ? now() : null,
                 'state_id' => $state->id,
                 'city_id' => $city->id,
                 'address' => trim($data['address']),
@@ -226,6 +233,8 @@ class BusinessController extends Controller
             'status' => $shop->status->value,
             'kind' => $shop->kind,
             'artisan' => $shop->artisanDetails(),
+            'servicesStatus' => $shop->services_status,
+            'servicesReason' => $shop->services_reason,
             'rejectionReason' => $shop->rejection_reason,
             'description' => $shop->description,
             'categories' => $shop->categories ?? [],
@@ -251,6 +260,64 @@ class BusinessController extends Controller
             'subscriptionEndsAt' => $shop->subscription_ends_at?->toIso8601String(),
             'subscription' => BusinessSubscription::present($shop),
         ];
+    }
+
+    /**
+     * An approved business adds services, so it's also found among artisans (a shoe shop that mends
+     * shoes, a phone shop that repairs phones). Name, address and photos are already on file.
+     */
+    public function addServices(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        $shop = $me->shop()->with(['photos', 'state', 'city'])->first();
+        abort_unless($shop && $shop->status === ShopStatus::Active, 409, 'Only approved business accounts can add services.');
+        abort_if($shop->services_status === Shop::SERVICES_PENDING, 409, "We're already checking your services. We'll email you when it's done.");
+        abort_if($shop->services_status === Shop::SERVICES_ACTIVE, 409, 'Your business already offers services.');
+
+        $data = $request->validate([
+            'trade' => ['required', 'string', Rule::in(Trades::slugs())],
+            'extra_trades' => ['nullable', 'array', 'max:'.Trades::MAX_EXTRA],
+            'extra_trades.*' => ['string', 'distinct', Rule::in(Trades::slugs())],
+            'service_modes' => ['required', 'array', 'min:1'],
+            'service_modes.*' => ['string', 'distinct', Rule::in(Trades::MODES)],
+            'travel_km' => ['nullable', 'integer', 'between:1,100'],
+            'years_experience' => ['nullable', 'integer', 'between:0,60'],
+        ], [
+            'trade.required' => 'Pick your main trade, e.g. Barber or Tailor.',
+            'extra_trades.max' => 'You can add up to :max more trades.',
+            'service_modes.required' => 'Choose how you work with customers.',
+            'travel_km.between' => 'Choose how far you travel, between 1 and 100 km.',
+        ]);
+
+        $errors = [];
+        if (in_array($data['trade'], $data['extra_trades'] ?? [], true)) {
+            $errors['extra_trades'] = 'Your main trade is already included. Pick different ones.';
+        }
+        $home = in_array('home', $data['service_modes'], true);
+        if ($home && empty($data['travel_km'])) {
+            $errors['travel_km'] = 'Choose how far you can travel to customers.';
+        }
+        if ($errors) {
+            return response()->json(['message' => reset($errors), 'errors' => array_map(fn ($e) => [$e], $errors)], 422);
+        }
+
+        $shop->forceFill([
+            'trade' => $data['trade'],
+            'extra_trades' => array_values($data['extra_trades'] ?? []),
+            'service_modes' => array_values(array_intersect(Trades::MODES, $data['service_modes'])),
+            'travel_km' => $home ? (int) $data['travel_km'] : null,
+            'years_experience' => isset($data['years_experience']) ? (int) $data['years_experience'] : null,
+            'services_status' => Shop::SERVICES_PENDING,
+            'services_reason' => null,
+            'services_submitted_at' => now(),
+        ])->save();
+
+        Emails::businessServicesRequested($shop->load('user'));
+
+        return response()->json([
+            'data' => $this->present($shop),
+            'message' => "Thanks! We'll check your services and email you, usually within a working day. You can keep selling as normal.",
+        ], 201);
     }
 
     /** The owner says they've paid to renew by bank transfer. An admin checks the bank and confirms. */

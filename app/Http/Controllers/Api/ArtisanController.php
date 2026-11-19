@@ -58,7 +58,7 @@ class ArtisanController extends Controller
 
         $query = Shop::query()
             ->live()
-            ->where('kind', Shop::KIND_ARTISAN)
+            ->offersServices()
             ->where(fn ($q) => $q->where('trade', $trade['slug'])
                 // Stored as a JSON list of slugs; slugs are plain a-z and hyphens.
                 ->orWhere('extra_trades', 'like', '%"'.$trade['slug'].'"%'))

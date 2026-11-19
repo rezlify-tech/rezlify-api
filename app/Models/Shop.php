@@ -40,6 +40,9 @@ class Shop extends Model
         'service_modes',
         'travel_km',
         'years_experience',
+        'services_status',
+        'services_reason',
+        'services_submitted_at',
     ];
 
     public const KIND_SHOP = 'shop';
@@ -56,6 +59,8 @@ class Shop extends Model
             'service_modes' => 'array',
             'travel_km' => 'integer',
             'years_experience' => 'integer',
+            'services_submitted_at' => 'datetime',
+            'services_approved_at' => 'datetime',
             'latitude' => 'float',
             'longitude' => 'float',
             'cac_verified_at' => 'datetime',
@@ -67,19 +72,42 @@ class Shop extends Model
 
     /* ------------------------------- artisans ------------------------------- */
 
+    /*
+     * A business can sell items, offer services (as an artisan), or both. Services have their
+     * own review (services_status), so a shop that adds them only shows among artisans once checked.
+     */
+    public const SERVICES_PENDING = 'pending';
+
+    public const SERVICES_ACTIVE = 'active';
+
+    public const SERVICES_REJECTED = 'rejected';
+
+    /** Its services are checked and showing: listed among artisans and bookable (when the business is live). */
+    public function offersServices(): bool
+    {
+        return $this->trade !== null && $this->services_status === self::SERVICES_ACTIVE;
+    }
+
+    /** Kept for older code: "an artisan" now means "offers services". */
     public function isArtisan(): bool
     {
-        return $this->kind === self::KIND_ARTISAN;
+        return $this->offersServices();
+    }
+
+    /** Businesses whose services are checked (pair with live() for ones customers can see). */
+    public function scopeOffersServices(Builder $query): Builder
+    {
+        return $query->whereNotNull('trade')->where('services_status', self::SERVICES_ACTIVE);
     }
 
     /**
-     * What an artisan offers, for pages and admin. Null for shops.
+     * What the business offers as an artisan (any review status), for pages and admin. Null if it has no services.
      *
      * @return array{trade: array|null, extraTrades: list<array>, modes: list<string>, travelKm: int|null, yearsExperience: int|null}|null
      */
     public function artisanDetails(): ?array
     {
-        if (! $this->isArtisan()) {
+        if ($this->trade === null) {
             return null;
         }
         $brief = fn (?array $t) => $t ? ['slug' => $t['slug'], 'name' => $t['name'], 'group' => $t['group'], 'groupName' => $t['groupName']] : null;
@@ -90,6 +118,7 @@ class Shop extends Model
             'modes' => array_values($this->service_modes ?? []),
             'travelKm' => $this->travel_km,
             'yearsExperience' => $this->years_experience,
+            'status' => $this->services_status,
         ];
     }
 

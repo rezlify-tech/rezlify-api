@@ -50,12 +50,14 @@ class ShopController extends Controller
                 'adsHidden' => $shop->isLapsed(),
                 'state' => $shop->subscriptionState(),
                 'endsAt' => $shop->subscription_ends_at?->toIso8601String(),
+                'services' => $shop->services_status,
             ] : null,
             'shop' => [
                 'slug' => $shop->slug,
                 'name' => $shop->name,
                 'kind' => $shop->kind,
-                'artisan' => $shop->artisanDetails(),
+                // Only once the services are checked; the owner sees their review status below.
+                'artisan' => $shop->offersServices() ? $shop->artisanDetails() : null,
                 'description' => $shop->description,
                 'categories' => collect($shop->categories ?? [])
                     ->map(fn ($slug) => ['slug' => $slug, 'name' => $categoryNames[$slug] ?? null])

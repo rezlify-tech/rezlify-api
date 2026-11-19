@@ -33,7 +33,11 @@ function bookableArtisan(array $fields = []): Shop
         'address' => '5 Oyemekun Road, Akure',
     ], $fields));
     $shop->user_id = User::factory()->create()->id;
-    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    $shop->forceFill([
+        'status' => ShopStatus::Active,
+        'approved_at' => now(),
+        'services_status' => array_key_exists('trade', $fields) && $fields['trade'] === null ? null : 'active',
+    ])->save();
 
     return $shop;
 }

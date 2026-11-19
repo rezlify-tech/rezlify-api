@@ -56,7 +56,8 @@ it('lets an artisan apply with their trade, how they work and how far they trave
         ->assertJsonPath('data.artisan.modes', ['home', 'walk_in'])
         ->assertJsonPath('data.artisan.travelKm', 15)
         ->assertJsonPath('data.artisan.yearsExperience', 6)
-        ->assertJsonPath('data.categories', []);
+        ->assertJsonPath('data.categories', [])
+        ->assertJsonPath('data.servicesStatus', 'pending');
 
     $shop = Shop::first();
     expect($shop->kind)->toBe('artisan')->and($shop->trade)->toBe('barber');
@@ -128,4 +129,18 @@ it('lists the trades for the website and apps', function () {
     expect($groups->pluck('slug'))->toContain('beauty', 'fashion', 'events-food');
     $beauty = $groups->firstWhere('slug', 'beauty');
     expect(collect($beauty['trades'])->firstWhere('slug', 'barber')['modes'])->toBe(['walk_in', 'home']);
+});
+
+it('turns the services on when staff approve an artisan application', function () {
+    $this->post('/api/me/business', artisanApplication(), ['Accept' => 'application/json'])->assertCreated();
+    $shop = Shop::first();
+
+    $staff = User::factory()->create()->fresh();
+    $staff->forceFill(['role' => UserRole::Moderator])->save();
+    Sanctum::actingAs($staff);
+    $this->postJson("/api/admin/businesses/{$shop->id}/approve")->assertOk()
+        ->assertJsonPath('data.servicesStatus', 'active');
+
+    expect($shop->fresh()->offersServices())->toBeTrue();
+    $this->getJson('/api/artisans?trade=barber&state=ondo')->assertJsonPath('meta.total', 1);
 });

@@ -105,6 +105,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/business', [BusinessController::class, 'show']);
     Route::post('/me/business', [BusinessController::class, 'apply'])->middleware(['throttle:5,10', EnsureEmailIsVerified::class]);
     Route::post('/me/business/renewal', [BusinessController::class, 'requestRenewal'])->middleware('throttle:5,60');
+    Route::post('/me/business/services', [BusinessController::class, 'addServices'])->middleware('throttle:5,60');
 
     // Booking an artisan.
     Route::post('/shops/{slug}/bookings', [BookingController::class, 'store'])->where('slug', '[a-z0-9-]{1,120}')->middleware(['throttle:10,60', EnsureEmailIsVerified::class]);
@@ -212,6 +213,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::post('/businesses/{id}/cac', [BusinessReviewController::class, 'cac'])->whereNumber('id');
     Route::post('/businesses/{id}/renew', [BusinessReviewController::class, 'renew'])->whereNumber('id');
     Route::post('/businesses/{id}/renewal/decline', [BusinessReviewController::class, 'declineRenewal'])->whereNumber('id');
+    Route::post('/businesses/{id}/services/approve', [BusinessReviewController::class, 'approveServices'])->whereNumber('id');
+    Route::post('/businesses/{id}/services/reject', [BusinessReviewController::class, 'rejectServices'])->whereNumber('id');
 
     Route::get('/towns', [AdminTownController::class, 'index']);
     Route::post('/towns/{id}/approve', [AdminTownController::class, 'approve'])->whereNumber('id');

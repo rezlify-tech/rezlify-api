@@ -160,7 +160,7 @@ class BookingController extends Controller
     {
         $me = $request->user();
         $shop = $me->shop()->first();
-        abort_unless($shop && $shop->isArtisan(), 404);
+        abort_unless($shop && $shop->trade !== null, 404);
 
         $tab = in_array($request->query('status'), ['new', 'upcoming', 'past'], true) ? $request->query('status') : 'new';
         $page = Booking::where('shop_id', $shop->id)
@@ -248,7 +248,7 @@ class BookingController extends Controller
     private function bookableShop(string $slug): Shop
     {
         $shop = Shop::query()->live()->where('slug', $slug)->with(['photos', 'city', 'state', 'user'])->first();
-        abort_unless($shop && $shop->isArtisan() && $shop->trade, 404, 'This artisan is not taking bookings right now.');
+        abort_unless($shop && $shop->offersServices(), 404, 'This artisan is not taking bookings right now.');
 
         return $shop;
     }

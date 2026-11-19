@@ -35,7 +35,11 @@ function makeArtisan(string $name, string $state, string $town, array $fields = 
         'longitude' => $pin[1] ?? null,
     ], $fields));
     $shop->user_id = User::factory()->create()->id;
-    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    $shop->forceFill([
+        'status' => ShopStatus::Active,
+        'approved_at' => now(),
+        'services_status' => ($fields['trade'] ?? 'barber') ? 'active' : null,
+    ])->save();
 
     return $shop;
 }

@@ -29,24 +29,35 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   POST /api/admin/businesses/{id}/cac            { verified }   give or remove the CAC badge
  *   POST /api/admin/businesses/{id}/renew          { months?, amount_naira? }  admins only: payment received
  *   POST /api/admin/businesses/{id}/renewal/decline { reason }     admins only: payment not found
- * status=renewals lists businesses that say they've paid and are waiting for us to confirm.
+ *   POST /api/admin/businesses/{id}/services/approve           an approved business's added services look right
+ *   POST /api/admin/businesses/{id}/services/reject { reason }
+ * status=renewals lists businesses that say they've paid and are waiting for us to confirm;
+ * status=services lists approved businesses that asked to add services (become artisans too).
  */
 class BusinessReviewController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
         $status = (string) $request->query('status', 'pending');
-        if (! in_array($status, [...array_column(ShopStatus::cases(), 'value'), 'renewals'], true)) {
+        if (! in_array($status, [...array_column(ShopStatus::cases(), 'value'), 'renewals', 'services'], true)) {
             $status = 'pending';
         }
         $renewals = $status === 'renewals';
+        // Approved businesses that asked to add services (become artisans too).
+        $services = $status === 'services';
         $term = trim((string) $request->query('q'));
 
         $shops = Shop::query()
             ->with(['photos', 'state', 'city', 'renewals', 'user' => fn ($q) => $q->withCount([
                 'listings as live_ads_count' => fn ($l) => $l->where('status', ListingStatus::Active),
             ])])
-            ->when($renewals, fn ($q) => $q->whereHas('renewals', fn ($r) => $r->where('status', ShopRenewal::REQUESTED)), fn ($q) => $q->where('status', $status))
+            ->when(
+                $renewals || $services,
+                fn ($q) => $renewals
+                    ? $q->whereHas('renewals', fn ($r) => $r->where('status', ShopRenewal::REQUESTED))
+                    : $q->where('status', ShopStatus::Active)->where('services_status', Shop::SERVICES_PENDING),
+                fn ($q) => $q->where('status', $status),
+            )
             ->when($term !== '', fn ($q) => $q->where(function ($w) use ($term) {
                 $like = '%'.mb_strtolower($term).'%';
                 $w->whereRaw('lower(name) like ?', [$like])
@@ -54,7 +65,11 @@ class BusinessReviewController extends Controller
                     ->orWhereHas('user', fn ($u) => $u->whereRaw('lower(name) like ? or lower(email) like ?', [$like, $like]));
             }))
             // Oldest request first, so nobody waits too long; others newest first.
-            ->when(in_array($status, ['pending', 'renewals'], true), fn ($q) => $q->orderBy('submitted_at'), fn ($q) => $q->latest('updated_at'))
+            ->when(
+                in_array($status, ['pending', 'renewals', 'services'], true),
+                fn ($q) => $q->orderBy($services ? 'services_submitted_at' : 'submitted_at'),
+                fn ($q) => $q->latest('updated_at'),
+            )
             ->paginate(20);
 
         $counts = Shop::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
@@ -66,7 +81,8 @@ class BusinessReviewController extends Controller
                 'last_page' => $shops->lastPage(),
                 'total' => $shops->total(),
                 'counts' => collect(ShopStatus::cases())->mapWithKeys(fn ($c) => [$c->value => (int) ($counts[$c->value] ?? 0)])
-                    ->put('renewals', ShopRenewal::where('status', ShopRenewal::REQUESTED)->distinct('shop_id')->count('shop_id')),
+                    ->put('renewals', ShopRenewal::where('status', ShopRenewal::REQUESTED)->distinct('shop_id')->count('shop_id'))
+                    ->put('services', Shop::where('status', ShopStatus::Active)->where('services_status', Shop::SERVICES_PENDING)->count()),
             ],
         ]);
     }
@@ -99,6 +115,11 @@ class BusinessReviewController extends Controller
             $shop->subscription_ends_at ??= now()->addMonths($trialMonths);
             if (($data['cac_verified'] ?? false) && $shop->cac_document_path) {
                 $shop->cac_verified_at = now();
+            }
+            // An artisan's services were checked along with the business.
+            if ($shop->trade !== null && $shop->services_status === Shop::SERVICES_PENDING) {
+                $shop->services_status = Shop::SERVICES_ACTIVE;
+                $shop->services_approved_at = now();
             }
             $shop->save();
 
@@ -214,6 +235,42 @@ class BusinessReviewController extends Controller
         ]);
     }
 
+    /** An approved business's added services look right: they now show among artisans. */
+    public function approveServices(Request $request, int $id): JsonResponse
+    {
+        $shop = Shop::with('user')->findOrFail($id);
+        abort_unless($shop->trade !== null && $shop->services_status === Shop::SERVICES_PENDING, 409, 'There are no services waiting for review here.');
+
+        $shop->forceFill([
+            'services_status' => Shop::SERVICES_ACTIVE,
+            'services_reason' => null,
+            'services_approved_at' => now(),
+            'reviewed_by' => $request->user()->id,
+        ])->save();
+        Emails::businessServicesApproved($shop);
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user'])), 'message' => "{$shop->name} now shows among artisans."]);
+    }
+
+    public function rejectServices(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']], [
+            'reason.required' => 'Tell them why, so they can fix it and try again.',
+            'reason.min' => 'Give a little more detail, so they know what to fix.',
+        ]);
+        $shop = Shop::with('user')->findOrFail($id);
+        abort_unless($shop->trade !== null && $shop->services_status === Shop::SERVICES_PENDING, 409, 'There are no services waiting for review here.');
+
+        $shop->forceFill([
+            'services_status' => Shop::SERVICES_REJECTED,
+            'services_reason' => trim($data['reason']),
+            'reviewed_by' => $request->user()->id,
+        ])->save();
+        Emails::businessServicesRejected($shop);
+
+        return response()->json(['data' => $this->present($shop->fresh(['photos', 'state', 'city', 'user'])), 'message' => "Services not approved. They've been told why."]);
+    }
+
     private function present(Shop $s): array
     {
         $owner = $s->user;
@@ -226,6 +283,9 @@ class BusinessReviewController extends Controller
             'reason' => $s->rejection_reason,
             'kind' => $s->kind,
             'artisan' => $s->artisanDetails(),
+            'servicesStatus' => $s->services_status,
+            'servicesReason' => $s->services_reason,
+            'servicesSubmittedAt' => $s->services_submitted_at?->toIso8601String(),
             'description' => $s->description,
             'categories' => $s->categories ?? [],
             'location' => trim(($s->city?->name ?? '').', '.($s->state?->name ?? ''), ', '),

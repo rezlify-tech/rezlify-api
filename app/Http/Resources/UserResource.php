@@ -14,7 +14,7 @@ class UserResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $shop = $this->resource->shop()->first(['id', 'user_id', 'slug', 'status', 'kind', 'subscription_ends_at']);
+        $shop = $this->resource->shop()->first(['id', 'user_id', 'slug', 'status', 'kind', 'trade', 'services_status', 'subscription_ends_at']);
 
         return [
             'id' => $this->id,
@@ -43,6 +43,9 @@ class UserResource extends JsonResource
                 'slug' => $shop->slug,
                 'status' => $shop->status->value,
                 'kind' => $shop->kind,
+                // Listed among artisans and takes bookings (any business can, alongside selling).
+                'offersServices' => $shop->offersServices(),
+                'servicesStatus' => $shop->services_status,
                 'adsHidden' => $shop->isLapsed(),
             ] : null,
         ];

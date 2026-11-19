@@ -267,6 +267,72 @@ class Emails
         ));
     }
 
+    /* ------------------------ business services (artisans) ------------------------ */
+
+    /** An approved business asked to add services: tell the admins, and confirm to the owner. */
+    public static function businessServicesRequested(Shop $shop): void
+    {
+        $details = $shop->artisanDetails();
+        $trades = collect([$details['trade'] ?? null, ...($details['extraTrades'] ?? [])])->filter()->pluck('name')->implode(', ');
+        $owner = $shop->user;
+
+        self::toAdmins(new RezlifyEmail(
+            'business_services_admin',
+            "{$shop->name} wants to offer services",
+            'Services to check',
+            [
+                "{$shop->name}, an approved business, wants to be listed among artisans as: {$trades}.",
+                'Owner: '.($owner?->name ?? 'unknown').($owner?->isVerified() ? ' (ID verified)' : ' (ID not verified)').'.',
+                'Check the trade makes sense for this business, then approve or reject.',
+            ],
+            'Check the services',
+            '/admin/businesses?status=services',
+        ));
+
+        self::send($owner, new RezlifyEmail(
+            'business_services_requested',
+            'We got your request to offer services',
+            'Thanks, we\'re checking',
+            [
+                "We'll check the services you added to {$shop->name} ({$trades}), usually within a working day.",
+                "Once they're approved, customers can find you among artisans and book you. You can keep selling as normal.",
+            ],
+            'See your business',
+            '/account/business',
+        ));
+    }
+
+    public static function businessServicesApproved(Shop $shop): void
+    {
+        self::send($shop->user, new RezlifyEmail(
+            'business_services_approved',
+            'Your services are live on Rezlify',
+            'Customers can now book you',
+            [
+                "{$shop->name} now shows among artisans, and customers near you can send you booking requests.",
+                'Answer requests quickly: every job paid through Rezlify counts towards your ranking in your town.',
+            ],
+            'See your business page',
+            "/shops/{$shop->slug}",
+        ));
+    }
+
+    public static function businessServicesRejected(Shop $shop): void
+    {
+        self::send($shop->user, new RezlifyEmail(
+            'business_services_rejected',
+            "Your services weren't approved yet",
+            'Please check your services',
+            [
+                "We couldn't approve the services you added to {$shop->name}.",
+                "Reason: {$shop->services_reason}",
+                'Fix it and send them again. Your business keeps selling as normal.',
+            ],
+            'Add services again',
+            '/account/business/services',
+        ));
+    }
+
     /* -------------------------------- bookings -------------------------------- */
 
     /** A customer asked an artisan to do a job: tell the artisan, and confirm to the customer. */
