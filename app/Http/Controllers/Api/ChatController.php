@@ -13,6 +13,7 @@ use App\Http\Resources\MessageResource;
 use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\Message;
+use App\Models\Post;
 use App\Models\User;
 use App\Support\ImageStore;
 use Illuminate\Database\Eloquent\Builder;
@@ -53,14 +54,22 @@ class ChatController extends Controller
         return response()->json(['count' => $this->unreadTotal($request->user())]);
     }
 
-    /** POST /api/conversations  { listing_id, body }: message a seller about an ad. */
+    /**
+     * POST /api/conversations  { listing_id, body }: message a seller about an ad.
+     *                          { post_id, body }:    message whoever posted in the feed.
+     */
     public function start(Request $request): JsonResponse
     {
         $me = $request->user();
         $data = $request->validate([
-            'listing_id' => ['required', 'string'],
+            'listing_id' => ['nullable', 'string', 'required_without:post_id'],
+            'post_id' => ['nullable', 'string', 'required_without:listing_id'],
             'body' => ['required', 'string', 'min:1', 'max:2000'],
         ], ['body.required' => 'Write a message first.']);
+
+        if (empty($data['listing_id'])) {
+            return $this->startAboutPost($me, (string) $data['post_id'], trim($data['body']));
+        }
 
         $listing = Listing::find($data['listing_id']);
         if (! $listing || $listing->status !== ListingStatus::Active) {
@@ -96,6 +105,48 @@ class ChatController extends Controller
         Emails::newMessage($message, $conversation);
 
         // A closer (AI) look at money talk and photos, in the background.
+        if (\App\Jobs\ScanMessageForScams::worthChecking($message)) {
+            \App\Jobs\ScanMessageForScams::dispatch($message)->afterCommit();
+        }
+
+        return (new ConversationResource($this->load($conversation, $me)))->response()->setStatusCode(201);
+    }
+
+    /** A reply to a feed post: a private chat with whoever posted it. */
+    private function startAboutPost(User $me, string $postId, string $body): JsonResponse
+    {
+        $post = Post::query()->visible()->find($postId);
+        if (! $post) {
+            abort(404, 'This post is no longer available.');
+        }
+        if ($post->user_id === $me->id) {
+            abort(422, "This is your own post, so you can't message yourself about it.");
+        }
+
+        $author = User::findOrFail($post->user_id);
+        $this->ensureCanMessage($me, $author);
+
+        [$conversation, $message] = DB::transaction(function () use ($me, $post, $body) {
+            $conversation = Conversation::firstOrCreate(
+                ['post_id' => $post->id, 'buyer_id' => $me->id],
+                ['seller_id' => $post->user_id, 'listing_id' => null],
+            );
+
+            $message = $conversation->messages()->create([
+                'sender_id' => $me->id,
+                'type' => MessageType::Text,
+                'body' => $body,
+            ]);
+
+            $conversation->refresh()->markReadBy($me);
+
+            return [$conversation, $message];
+        });
+
+        $this->seen($me);
+        $this->announce(new MessageSent($message, $conversation->buyer_id, $conversation->seller_id));
+        Emails::newMessage($message, $conversation);
+
         if (\App\Jobs\ScanMessageForScams::worthChecking($message)) {
             \App\Jobs\ScanMessageForScams::dispatch($message)->afterCommit();
         }
@@ -286,7 +337,7 @@ class ChatController extends Controller
                 ->where('blocks.user_id', $me->id)
                 ->whereRaw('blocks.blocked_user_id = CASE WHEN conversations.buyer_id = ? THEN conversations.seller_id ELSE conversations.buyer_id END', [$me->id])
                 ->limit(1)])
-            ->with(['listing.coverPhoto', 'buyer', 'seller', 'latestMessage']);
+            ->with(['listing.coverPhoto', 'post.photos', 'post.shop', 'buyer', 'seller', 'latestMessage']);
     }
 
     private function load(Conversation $conversation, User $me): Conversation

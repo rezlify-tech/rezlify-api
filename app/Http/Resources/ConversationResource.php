@@ -6,11 +6,12 @@ use App\Enums\ListingStatus;
 use App\Support\MessagePayload;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Str;
 
 /**
  * A conversation from the signed-in user's side: the ad, the other person,
  * the last message and whether there's anything unread.
- * Load with: listing.coverPhoto, buyer, seller, latestMessage.
+ * Load with: listing.coverPhoto, post.photos, post.shop, buyer, seller, latestMessage.
  *
  * @mixin \App\Models\Conversation
  */
@@ -36,6 +37,15 @@ class ConversationResource extends JsonResource
                 'isAvailable' => ! $listing->trashed() && $listing->status === ListingStatus::Active,
                 'photoUrl' => $listing->coverPhoto?->url,
             ] : null,
+            // Started from a feed post instead of an ad.
+            'post' => $this->post ? [
+                'id' => $this->post->id,
+                'excerpt' => $this->post->body ? Str::limit($this->post->body, 90) : 'Photo post',
+                'photoUrl' => $this->post->photos->first()?->url(),
+                'byBusiness' => $this->post->shop?->name,
+                'isMine' => $this->post->user_id === $me->id,
+            ] : null,
+            'about' => $this->post_id !== null ? 'post' : ($this->listing_id !== null ? 'listing' : 'none'),
             'otherUser' => [
                 'id' => $other->id,
                 'name' => $other->name,

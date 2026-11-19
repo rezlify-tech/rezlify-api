@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Conversation extends Model
 {
-    protected $fillable = ['listing_id', 'buyer_id', 'seller_id', 'last_message_at', 'buyer_read_at', 'seller_read_at'];
+    protected $fillable = ['listing_id', 'post_id', 'buyer_id', 'seller_id', 'last_message_at', 'buyer_read_at', 'seller_read_at'];
 
     /** Defaults for a new conversation, so they're right before the first save. */
     protected $attributes = [
@@ -29,6 +29,12 @@ class Conversation extends Model
             'buyer_last_read_id' => 'integer',
             'seller_last_read_id' => 'integer',
         ];
+    }
+
+    /** The feed post it's about, when it started from the feed instead of an ad. */
+    public function post(): BelongsTo
+    {
+        return $this->belongsTo(Post::class);
     }
 
     public function listing(): BelongsTo

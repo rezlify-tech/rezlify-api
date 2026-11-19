@@ -194,7 +194,7 @@ class Emails
             "{$from?->name} sent you a message",
             'New message',
             [
-                "{$from?->name} wrote about ".($listing?->title ?? 'an ad').':',
+                "{$from?->name} wrote about ".($listing?->title ?? ($conversation->post_id ? 'a post in the feed' : 'an ad')).':',
                 $preview,
             ],
             'Reply',
