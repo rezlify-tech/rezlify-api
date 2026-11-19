@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Admin\ListingModerationController;
+use App\Http\Controllers\Api\Admin\OverviewController;
 use App\Http\Controllers\Api\Admin\OrderDisputeController;
 use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Api\Admin\SettingsController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\Api\ArtisanController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\Admin\AdminAuthController;
 use App\Http\Controllers\Api\Admin\AwardController;
 use App\Http\Controllers\Api\Admin\VerificationReviewController;
 use App\Http\Controllers\Api\Admin\BookingDisputeController;
@@ -42,6 +44,7 @@ use App\Http\Controllers\Api\VerificationController;
 use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureStaff;
+use App\Http\Middleware\RequireAdminSession;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
@@ -212,9 +215,19 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
 /* --------------------------- moderators and admins --------------------------- */
 
-Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttle:api'])->group(function () {
+// The admin app's sign-in: password, then a 6-digit code by email.
+Route::prefix('admin-auth')->group(function () {
+    Route::post('/login', [AdminAuthController::class, 'login'])->middleware('throttle:auth');
+    Route::post('/verify', [AdminAuthController::class, 'verify'])->middleware('throttle:20,10');
+    Route::post('/resend', [AdminAuthController::class, 'resend'])->middleware('throttle:6,10');
+    Route::post('/logout', [AdminAuthController::class, 'logout'])->middleware('auth:sanctum');
+});
+
+Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireAdminSession::class, 'throttle:api'])->group(function () {
     // Each area needs a permission from the staff member's role (App\Support\StaffPermissions).
     $can = fn (string ...$permissions) => EnsurePermission::class.':'.implode(',', $permissions);
+
+    Route::get('/overview', OverviewController::class);
 
     Route::middleware($can('ads.review'))->group(function () {
         Route::get('/listings', [ListingModerationController::class, 'index']);

@@ -646,6 +646,21 @@ class Emails
         ));
     }
 
+    /** Admin app sign-in: the 6-digit code (second step after the password). */
+    public static function adminSignInCode(User $user, string $code, int $minutes): void
+    {
+        self::send($user, new RezlifyEmail(
+            'admin_sign_in_code',
+            "{$code} is your Rezlify admin code",
+            'Your admin sign-in code',
+            [
+                "Enter this code to finish signing in to the Rezlify admin: {$code}",
+                "It works for {$minutes} minutes, once.",
+                "If you didn't just try to sign in, someone may know your password. Change it on rezlify.com straight away and tell a Super admin.",
+            ],
+        ));
+    }
+
     /** Staff: a getting-paid check passed the automatic steps and needs a person to look. */
     public static function verificationSubmitted(\App\Models\IdentityVerification $check): void
     {
