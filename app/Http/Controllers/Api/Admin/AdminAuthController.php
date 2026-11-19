@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
-use App\Models\ModerationLog;
+use App\Models\StaffActivity;
 use App\Models\User;
+use App\Support\ClientIp;
 use App\Support\Emails;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,7 +87,13 @@ class AdminAuthController extends Controller
         $expires = now()->addHours($hours);
         $token = $user->createToken('admin-app', [self::ABILITY], $expires)->plainTextToken;
         $user->forceFill(['last_seen_at' => now()])->saveQuietly();
-        ModerationLog::record($user, 'user', $user->id, 'admin_signed_in', null, ['ip' => $request->ip()]);
+        StaffActivity::create([
+            'user_id' => $user->id,
+            'action' => 'Signed in to the admin',
+            'area' => 'sign_in',
+            'ip' => ClientIp::from($request) ?: $request->ip(),
+            'summary' => Str::limit((string) $request->userAgent(), 200),
+        ]);
 
         return response()->json([
             'user' => new UserResource($user->fresh()),

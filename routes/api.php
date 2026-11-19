@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\ArtisanController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\Admin\ActivityController;
 use App\Http\Controllers\Api\Admin\AdminAuthController;
 use App\Http\Controllers\Api\Admin\AwardController;
 use App\Http\Controllers\Api\Admin\VerificationReviewController;
@@ -44,6 +45,7 @@ use App\Http\Controllers\Api\VerificationController;
 use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureStaff;
+use App\Http\Middleware\LogStaffAction;
 use App\Http\Middleware\RequireAdminSession;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
@@ -223,7 +225,7 @@ Route::prefix('admin-auth')->group(function () {
     Route::post('/logout', [AdminAuthController::class, 'logout'])->middleware('auth:sanctum');
 });
 
-Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireAdminSession::class, 'throttle:api'])->group(function () {
+Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireAdminSession::class, LogStaffAction::class, 'throttle:api'])->group(function () {
     // Each area needs a permission from the staff member's role (App\Support\StaffPermissions).
     $can = fn (string ...$permissions) => EnsurePermission::class.':'.implode(',', $permissions);
 
@@ -305,6 +307,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
 
     Route::middleware($can('staff.manage'))->group(function () {
         Route::post('/users/{id}/role', [AdminUserController::class, 'role'])->where('id', '[0-9A-Za-z]{26}');
+        Route::get('/activity', ActivityController::class);
         Route::get('/staff', [StaffController::class, 'index']);
         Route::post('/staff', [StaffController::class, 'add']);
         Route::patch('/staff/{id}', [StaffController::class, 'update'])->where('id', '[0-9A-Za-z]{26}');
