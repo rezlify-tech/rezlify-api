@@ -673,7 +673,7 @@ class Emails
                 'Look at the selfie and approve, or turn it down with a reason.',
             ],
             'Review it',
-            '/admin/verifications',
+            rtrim((string) config('rezlify.admin.app_url'), '/').'/verifications',
         ));
     }
 

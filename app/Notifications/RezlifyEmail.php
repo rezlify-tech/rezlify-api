@@ -53,7 +53,10 @@ class RezlifyEmail extends Notification implements ShouldQueue
         }
 
         if ($this->actionText && $this->actionPath) {
-            $mail->action($this->actionText, config('rezlify.web_url').$this->actionPath);
+            // A full address (e.g. the admin app) as it is; a path is on the main website.
+            $mail->action($this->actionText, str_starts_with($this->actionPath, 'https://') || str_starts_with($this->actionPath, 'http://')
+                ? $this->actionPath
+                : config('rezlify.web_url').$this->actionPath);
         }
 
         $mail->salutation('— The '.config('app.name', 'Rezlify').' team');
