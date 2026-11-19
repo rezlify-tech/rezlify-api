@@ -134,6 +134,10 @@ class Shop extends Model
     /** Approved businesses whose time ended and whose grace days are over: their ads are hidden. */
     public function scopeLapsed(Builder $query): Builder
     {
+        if (! AppSettings::subscriptionsOn()) {
+            return $query->whereRaw('1 = 0'); // free for now: nothing lapses
+        }
+
         return $query->where('status', ShopStatus::Active)
             ->whereNotNull('subscription_ends_at')
             ->where('subscription_ends_at', '<', now()->subDays(static::graceDays()));
@@ -142,6 +146,10 @@ class Shop extends Model
     /** Approved and showing (not lapsed): the businesses customers can see. */
     public function scopeLive(Builder $query): Builder
     {
+        if (! AppSettings::subscriptionsOn()) {
+            return $query->where('status', ShopStatus::Active);
+        }
+
         return $query->where('status', ShopStatus::Active)
             ->where(fn ($q) => $q->whereNull('subscription_ends_at')
                 ->orWhere('subscription_ends_at', '>=', now()->subDays(static::graceDays())));
@@ -155,7 +163,8 @@ class Shop extends Model
     /** Approved, but its ads are hidden until it renews. */
     public function isLapsed(): bool
     {
-        return $this->isActive() && $this->subscription_ends_at !== null && $this->graceEndsAt()->isPast();
+        return AppSettings::subscriptionsOn()
+            && $this->isActive() && $this->subscription_ends_at !== null && $this->graceEndsAt()->isPast();
     }
 
     /** Approved and showing: gets its page and the business badge on its ads. */
@@ -170,7 +179,7 @@ class Shop extends Model
      */
     public function subscriptionState(): ?string
     {
-        if (! $this->isActive() || ! $this->subscription_ends_at) {
+        if (! AppSettings::subscriptionsOn() || ! $this->isActive() || ! $this->subscription_ends_at) {
             return null;
         }
 

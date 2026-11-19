@@ -39,6 +39,7 @@ function businessEndingIn(User $owner, int $days): Shop
 beforeEach(function () {
     $this->seed([StateCitySeeder::class, CategorySeeder::class, DemoListingSeeder::class]);
     Notification::fake();
+    Setting::set('business_subscriptions', 'on'); // paid business accounts (off by default for now)
     Setting::set('business_grace_days', 7);
     Setting::set('business_fee_naira', 10000);
     Setting::set('business_period_months', 6);
@@ -144,4 +145,29 @@ it('sends each reminder once', function () {
     $shop->forceFill(['subscription_ends_at' => now()->subDays(8)])->save();
     $this->artisan('businesses:remind')->assertSuccessful();
     Notification::assertSentTo($this->owner, RezlifyEmail::class, fn ($n) => $n->kind === 'business_reminder_hidden');
+});
+
+it('keeps business accounts free while paid accounts are off, and starts the free months when turned on', function () {
+    Setting::set('business_subscriptions', 'off');
+    Setting::set('business_trial_months', 6);
+    $shop = businessEndingIn($this->owner, -60); // long past its end date
+
+    // Off: nothing lapses, nobody sees an end date, there's nothing to renew or remind about.
+    $this->getJson("/api/shops/{$shop->slug}")->assertOk();
+    $this->getJson("/api/listings/{$this->ad->id}")->assertOk();
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/me/business')
+        ->assertJsonPath('data.shop.subscription', null)
+        ->assertJsonPath('data.pricing.subscriptionsOn', false);
+    $this->postJson('/api/me/business/renewal', [])->assertNotFound();
+    $this->artisan('businesses:remind')->assertSuccessful();
+    Notification::assertNothingSent();
+
+    // An admin turns paid accounts on: every business gets the free months from today.
+    Sanctum::actingAs($this->admin->fresh());
+    $this->patchJson('/api/admin/settings', ['business_subscriptions' => 'on'])->assertOk();
+    expect($shop->fresh()->subscription_ends_at->isSameDay(now()->addMonths(6)))->toBeTrue();
+
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/me/business')->assertJsonPath('data.shop.subscription.state', 'active');
 });

@@ -125,7 +125,11 @@ class BusinessReviewController extends Controller
             $shop->business_verified_at = now();
             $shop->reviewed_by = $request->user()->id;
             // The free months start now (and only the first time; a re-approval keeps the date).
-            $shop->subscription_ends_at ??= now()->addMonths($trialMonths);
+            // While business accounts are free, there's no end date: the free months start when
+            // an admin turns paid business accounts on (see SettingsController).
+            if (AppSettings::subscriptionsOn()) {
+                $shop->subscription_ends_at ??= now()->addMonths($trialMonths);
+            }
             if (($data['cac_verified'] ?? false) && $shop->cac_document_path) {
                 $shop->cac_verified_at = now();
             }

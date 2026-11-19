@@ -46,6 +46,8 @@ class BusinessController extends Controller
         return response()->json(['data' => [
             'shop' => $shop ? $this->present($shop) : null,
             'pricing' => [
+                // Off: business accounts are free for now; don't show prices or end dates.
+                'subscriptionsOn' => AppSettings::subscriptionsOn(),
                 'trialMonths' => (int) AppSettings::get('business_trial_months'),
                 'periodMonths' => (int) AppSettings::get('business_period_months'),
                 'feeNaira' => (int) AppSettings::get('business_fee_naira'),
@@ -346,6 +348,7 @@ class BusinessController extends Controller
     /** The owner says they've paid to renew by bank transfer. An admin checks the bank and confirms. */
     public function requestRenewal(Request $request): JsonResponse
     {
+        abort_unless(AppSettings::subscriptionsOn(), 404, 'Business accounts are free for now. There\'s nothing to renew.');
         $data = $request->validate([
             'payer_name' => ['nullable', 'string', 'max:120'],
             'note' => ['nullable', 'string', 'max:300'],

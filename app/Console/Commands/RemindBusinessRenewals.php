@@ -20,6 +20,11 @@ class RemindBusinessRenewals extends Command
 
     public function handle(): int
     {
+        if (! \App\Support\AppSettings::subscriptionsOn()) {
+            $this->info('Business accounts are free for now: no reminders.');
+
+            return self::SUCCESS;
+        }
         $sent = 0;
         $graceDays = Shop::graceDays();
 

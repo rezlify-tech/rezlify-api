@@ -62,6 +62,17 @@ class AppSettings
                 ],
                 'default' => (string) config('rezlify.listings.approval', 'smart'),
             ],
+            'business_subscriptions' => [
+                'group' => 'Business accounts',
+                'label' => 'Business accounts are paid',
+                'hint' => 'Off: business accounts are free and never expire, and nobody sees prices, end dates or renewals. When you turn it on, every business gets the free months below, counted from that day.',
+                'type' => 'choice',
+                'options' => [
+                    'off' => 'Off (free for now)',
+                    'on' => 'On (free months, then a fee)',
+                ],
+                'default' => 'off',
+            ],
             'business_trial_months' => [
                 'group' => 'Business accounts',
                 'label' => 'Free months after approval',
@@ -159,6 +170,12 @@ class AppSettings
     public static function verificationOpen(): bool
     {
         return static::get('seller_verification') === 'open';
+    }
+
+    /** Do businesses pay to stay listed? While off, they're free and never expire. */
+    public static function subscriptionsOn(): bool
+    {
+        return static::get('business_subscriptions') === 'on';
     }
 
     /** Laravel validation rules for each setting, for the admin form. */

@@ -42,7 +42,7 @@ class SitemapController extends Controller
 
             $shops = Shop::query()
                 ->where('status', ShopStatus::Active)
-                ->where(fn ($q) => $q->whereNull('subscription_ends_at')->orWhere('subscription_ends_at', '>=', now()->subDays(Shop::graceDays())))
+                ->when(\App\Support\AppSettings::subscriptionsOn(), fn ($q) => $q->where(fn ($q) => $q->whereNull('subscription_ends_at')->orWhere('subscription_ends_at', '>=', now()->subDays(Shop::graceDays()))))
                 ->latest('updated_at')
                 ->limit(5_000)
                 ->get(['slug', 'updated_at'])

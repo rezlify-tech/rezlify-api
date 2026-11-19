@@ -75,6 +75,7 @@ it('shows home-service-only artisans only to customers inside their travel dista
 });
 
 it('leaves out artisans too far away, and businesses that are not showing', function () {
+    \App\Models\Setting::set('business_subscriptions', 'on'); // so a business can lapse
     makeArtisan('Lagos Fade House', 'lagos', 'ikeja');
     makeArtisan('Waiting Barber', 'ondo', 'akure')->forceFill(['status' => ShopStatus::Pending])->save();
     makeArtisan('Lapsed Barber', 'ondo', 'akure')->forceFill(['subscription_ends_at' => now()->subDays(60)])->save();

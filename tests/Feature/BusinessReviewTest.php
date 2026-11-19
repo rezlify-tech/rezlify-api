@@ -17,6 +17,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed([StateCitySeeder::class, CategorySeeder::class]);
+    \App\Models\Setting::set('business_subscriptions', 'on'); // approval starts the free months
     config(['rezlify.listings.disk' => 'public']);
     Storage::fake('public');
     Storage::fake('local');

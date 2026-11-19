@@ -93,6 +93,7 @@ it('tells the website where the owner\'s profile is', function () {
 });
 
 it('still opens a lapsed business page for its owner, with its ads', function () {
+    \App\Models\Setting::set('business_subscriptions', 'on');
     \App\Models\Setting::set('business_grace_days', 7);
     $this->shop->forceFill(['subscription_ends_at' => now()->subDays(30)])->save();
 

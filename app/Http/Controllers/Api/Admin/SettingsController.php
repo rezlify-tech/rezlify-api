@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Enums\ShopStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\SettingChange;
+use App\Models\Shop;
 use App\Support\AppSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,6 +43,9 @@ class SettingsController extends Controller
                     continue;
                 }
                 Setting::set($key, $value);
+                if ($key === 'business_subscriptions' && $value === 'on') {
+                    self::startPaidBusinessAccounts();
+                }
                 SettingChange::create([
                     'key' => $key,
                     'old_value' => (string) $old,
@@ -51,6 +56,19 @@ class SettingsController extends Controller
         });
 
         return response()->json($this->payload());
+    }
+
+    /**
+     * Paid business accounts were just turned on: every approved business gets the free months
+     * from today (or keeps a later end date it already has), so nobody is hidden by surprise.
+     */
+    private static function startPaidBusinessAccounts(): void
+    {
+        $until = now()->addMonths((int) AppSettings::get('business_trial_months'));
+        Shop::query()
+            ->where('status', ShopStatus::Active)
+            ->where(fn ($q) => $q->whereNull('subscription_ends_at')->orWhere('subscription_ends_at', '<', $until))
+            ->update(['subscription_ends_at' => $until, 'subscription_reminder' => null]);
     }
 
     private function payload(): array
