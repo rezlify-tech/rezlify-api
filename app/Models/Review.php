@@ -4,10 +4,15 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * A rating from someone who paid: after a completed Buy now order (order_id) or a completed
+ * artisan booking (booking_id + shop_id). Both count towards the reviewee's rating.
+ */
 class Review extends Model
 {
-    protected $fillable = ['order_id', 'reviewer_id', 'reviewee_id', 'rating', 'comment'];
+    protected $fillable = ['order_id', 'booking_id', 'shop_id', 'reviewer_id', 'reviewee_id', 'rating', 'comment'];
 
     protected function casts(): array
     {
@@ -27,6 +32,22 @@ class Review extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /** Set for reviews of an artisan's work (booking reviews). */
+    public function booking(): BelongsTo
+    {
+        return $this->belongsTo(Booking::class);
+    }
+
+    public function shop(): BelongsTo
+    {
+        return $this->belongsTo(Shop::class);
+    }
+
+    public function photos(): HasMany
+    {
+        return $this->hasMany(ReviewPhoto::class)->orderBy('sort_order');
     }
 
     public function reviewer(): BelongsTo

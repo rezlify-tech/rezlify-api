@@ -131,7 +131,7 @@ class BookingController extends Controller
             return $booking;
         });
 
-        $booking->load(['shop.user', 'shop.photos', 'shop.city', 'shop.state', 'customer', 'photos', 'payments', 'dispute']);
+        $booking->load(['shop.user', 'shop.photos', 'shop.city', 'shop.state', 'customer', 'photos', 'payments', 'dispute', 'review.photos']);
         Emails::bookingRequested($booking);
 
         return response()->json([
@@ -145,7 +145,7 @@ class BookingController extends Controller
     {
         $me = $request->user();
         $page = Booking::where('customer_id', $me->id)
-            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute'])
+            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'review.photos'])
             ->latest()
             ->paginate(20);
 
@@ -167,7 +167,7 @@ class BookingController extends Controller
             ->when($tab === 'new', fn ($q) => $q->where('status', Booking::REQUESTED)->orderBy('expires_at'))
             ->when($tab === 'upcoming', fn ($q) => $q->whereIn('status', Booking::ACTIVE)->orderBy('wanted_at'))
             ->when($tab === 'past', fn ($q) => $q->whereNotIn('status', Booking::OPEN)->latest())
-            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute'])
+            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'review.photos'])
             ->paginate(20);
 
         $counts = Booking::where('shop_id', $shop->id)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
@@ -258,7 +258,7 @@ class BookingController extends Controller
     /** The booking, if the signed-in person is its customer or its artisan. */
     public function findFor(User $me, string $id): Booking
     {
-        $booking = Booking::with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'payout'])->find($id);
+        $booking = Booking::with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'payout', 'review.photos'])->find($id);
         abort_unless($booking && ($booking->customer_id === $me->id || $booking->shop?->user_id === $me->id), 404);
 
         return $booking;
@@ -276,6 +276,7 @@ class BookingController extends Controller
         $shop = $b->shop;
         $customer = $b->customer;
         $waiting = $b->status === Booking::REQUESTED && ! $b->expires_at?->isPast();
+        $review = $b->relationLoaded('review') ? $b->review : $b->review()->with('photos')->first();
 
         return [
             'id' => $b->id,
@@ -335,6 +336,15 @@ class BookingController extends Controller
             'releaseAt' => $b->release_at?->toIso8601String(),
             'completedAt' => $b->completed_at?->toIso8601String(),
             'refundedAmount' => $b->refunded_amount !== null ? intdiv((int) $b->refunded_amount, 100) : null,
+            'review' => $review ? [
+                'id' => $review->id,
+                'rating' => $review->rating,
+                'comment' => $review->comment,
+                'photos' => $review->photos->map(fn ($p) => ['url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values(),
+                'reply' => $review->seller_reply,
+                'createdAt' => $review->created_at?->toIso8601String(),
+                'editableUntil' => $review->created_at?->copy()->addDays(BookingReviewController::EDIT_DAYS)->toIso8601String(),
+            ] : null,
             'dispute' => $b->dispute ? [
                 'reason' => $b->dispute->reasonLabel(),
                 'description' => $b->dispute->description,
@@ -353,6 +363,9 @@ class BookingController extends Controller
                 'dispute' => ! $isArtisan && $b->status === Booking::PAID,
                 'refund' => $isArtisan && $b->status === Booking::PAID,
                 'receipt' => $b->paid_at !== null,
+                'review' => ! $isArtisan && $b->status === Booking::COMPLETED
+                    && (! $review || $review->created_at?->gt(now()->subDays(BookingReviewController::EDIT_DAYS))),
+                'reply' => $isArtisan && $review !== null && $review->seller_reply === null,
             ],
         ];
     }

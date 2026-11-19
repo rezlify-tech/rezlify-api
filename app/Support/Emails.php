@@ -572,9 +572,12 @@ class Emails
             'booking_completed',
             "Booking {$booking->reference} is complete",
             'Thanks for booking on Rezlify',
-            ["Your {$booking->tradeName()} booking with {$shop?->name} is complete. Your receipt is ready."],
-            'See your receipt',
-            "/bookings/{$booking->id}/receipt",
+            [
+                "Your {$booking->tradeName()} booking with {$shop?->name} is complete. Your receipt is ready on your bookings page.",
+                "How did it go? Rate {$shop?->name} and add a photo of the finished work. It helps other customers choose, and helps good artisans get found.",
+            ],
+            "Rate {$shop?->name}",
+            "/account/bookings?tab=mine&review={$booking->id}",
         ));
     }
 
@@ -621,6 +624,25 @@ class Emails
             ])),
             'See your bookings',
             '/account/bookings',
+        ));
+    }
+
+    /** The artisan gets a new review of their work. */
+    public static function bookingReviewed(\App\Models\Review $review): void
+    {
+        $booking = $review->booking;
+        $name = preg_split('/\s+/', trim((string) $review->reviewer?->name))[0] ?? 'Your customer';
+        self::send($booking?->shop?->user, new RezlifyEmail(
+            'booking_reviewed',
+            "{$name} rated you ".str_repeat('★', $review->rating).str_repeat('☆', 5 - $review->rating),
+            'You have a new review',
+            array_values(array_filter([
+                "{$name} rated your {$booking?->tradeName()} job {$review->rating} out of 5 (booking {$booking?->reference}).",
+                $review->comment ? '"'.\Illuminate\Support\Str::limit($review->comment, 300).'"' : null,
+                'You can reply once, publicly. A short, polite thank-you (or a calm answer to a complaint) goes a long way with future customers.',
+            ])),
+            'Read and reply',
+            '/account/bookings?tab=requests',
         ));
     }
 

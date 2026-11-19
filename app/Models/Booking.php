@@ -122,6 +122,12 @@ class Booking extends Model
         return $this->hasOne(BookingPayout::class);
     }
 
+    /** The customer's review once the job is complete. */
+    public function review(): HasOne
+    {
+        return $this->hasOne(Review::class);
+    }
+
     public function dispute(): HasOne
     {
         return $this->hasOne(BookingDispute::class);

@@ -29,7 +29,7 @@ class ReviewController extends Controller
 
         $reviews = Review::query()
             ->where('reviewee_id', $seller->id)
-            ->with(['reviewer:id,name,avatar_url,avatar_path', 'order:id,listing_id', 'order.listing' => fn ($q) => $q->select('id', 'title', 'slug')])
+            ->with(['reviewer:id,name,avatar_url,avatar_path', 'order:id,listing_id', 'order.listing' => fn ($q) => $q->select('id', 'title', 'slug'), 'booking:id,trade', 'photos'])
             ->latest()
             ->paginate(10);
 

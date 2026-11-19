@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Enums\ListingStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ListingSummaryResource;
+use App\Http\Resources\ReviewResource;
 use App\Models\Category;
+use App\Models\Review;
 use App\Models\Shop;
 use App\Services\Artisans\Awards;
 use App\Services\Artisans\Rankings;
@@ -64,6 +66,13 @@ class ShopController extends Controller
                 'ranking' => $rankings->standing($shop),
                 // Months and years it finished No. 1 (town, state or Nigeria).
                 'awards' => $shop->offersServices() ? Awards::forShop($shop) : [],
+                // What customers said about the work (from completed bookings): summary and the latest few.
+                'serviceReviews' => $shop->offersServices() ? [
+                    'summary' => BookingReviewController::summary($shop),
+                    'latest' => ReviewResource::collection(
+                        Review::where('shop_id', $shop->id)->with(['reviewer:id,name,avatar_url,avatar_path', 'photos', 'booking:id,trade'])->latest()->limit(3)->get()
+                    )->resolve($request),
+                ] : null,
                 'description' => $shop->description,
                 'categories' => collect($shop->categories ?? [])
                     ->map(fn ($slug) => ['slug' => $slug, 'name' => $categoryNames[$slug] ?? null])

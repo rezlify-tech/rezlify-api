@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\Admin\BookingDisputeController;
 use App\Http\Controllers\Api\Admin\BusinessReviewController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\BookingMoneyController;
+use App\Http\Controllers\Api\BookingReviewController;
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\BusinessEditController;
 use App\Http\Controllers\Api\CatalogController;
@@ -90,6 +91,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/trades', [CatalogController::class, 'trades']);
     Route::get('/artisans', [ArtisanController::class, 'index']);
     Route::get('/rankings', [RankingController::class, 'index']);
+    Route::get('/shops/{slug}/reviews', [BookingReviewController::class, 'shop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/rankings/leaders', [RankingController::class, 'leaders']);
     Route::get('/shops/{slug}/booking-form', [BookingController::class, 'form'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/features', [CatalogController::class, 'features']);
@@ -137,6 +139,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/bookings/{id}/dispute', [BookingMoneyController::class, 'dispute'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/refund', [BookingMoneyController::class, 'refund'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/bookings/{id}/receipt', [BookingMoneyController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/review', [BookingReviewController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,1');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
