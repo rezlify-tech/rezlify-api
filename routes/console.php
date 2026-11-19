@@ -19,3 +19,6 @@ Schedule::command('payouts:retry')->everyFifteenMinutes()->withoutOverlapping();
 
 // Business accounts: renewal reminders, and the "ads hidden" email when the grace days are over.
 Schedule::command('businesses:remind')->dailyAt('09:00')->timezone('Africa/Lagos')->withoutOverlapping();
+
+// Bookings: close requests artisans didn't answer in time.
+Schedule::command('bookings:expire')->everyFifteenMinutes()->withoutOverlapping();

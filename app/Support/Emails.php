@@ -267,6 +267,123 @@ class Emails
         ));
     }
 
+    /* -------------------------------- bookings -------------------------------- */
+
+    /** A customer asked an artisan to do a job: tell the artisan, and confirm to the customer. */
+    public static function bookingRequested(\App\Models\Booking $booking): void
+    {
+        $shop = $booking->shop;
+        $customer = $booking->customer;
+        $when = self::bookingWhen($booking);
+        $hours = \App\Models\Booking::ANSWER_WITHIN_HOURS;
+
+        self::send($shop?->user, new RezlifyEmail(
+            'booking_requested_artisan',
+            "New booking request: {$booking->tradeName()}",
+            'You have a booking request',
+            [
+                "{$customer?->name} wants to book you ({$booking->tradeName()}) for {$when}.",
+                '"'.\Illuminate\Support\Str::limit($booking->note, 200).'"',
+                $booking->mode === 'home' ? 'They want you to come to them.' : ($booking->mode === 'drop_off' ? 'They will drop it off with you.' : 'They will come to you.'),
+                "Accept or decline within {$hours} hours, or the request closes.",
+            ],
+            'Answer the request',
+            '/account/bookings?tab=requests',
+            self::SAFETY,
+        ));
+
+        self::send($customer, new RezlifyEmail(
+            'booking_requested',
+            "Your request to {$shop?->name} was sent",
+            'Request sent',
+            [
+                "We've sent your {$booking->tradeName()} request to {$shop?->name} for {$when} (reference {$booking->reference}).",
+                "They have up to {$hours} hours to accept. We'll email you as soon as they answer.",
+            ],
+            'See your request',
+            '/account/bookings',
+        ));
+    }
+
+    public static function bookingAccepted(\App\Models\Booking $booking): void
+    {
+        $shop = $booking->shop;
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_accepted',
+            "{$shop?->name} accepted your request",
+            'Your request was accepted',
+            array_values(array_filter([
+                "{$shop?->name} accepted your {$booking->tradeName()} request for ".self::bookingWhen($booking).'.',
+                $booking->reply ? "Their message: \"{$booking->reply}\"" : null,
+                $booking->mode === 'home'
+                    ? 'They will come to the address you gave.'
+                    : ($shop?->address ? "Their address: {$shop->address}." : null),
+            ])),
+            'See the booking',
+            '/account/bookings',
+            self::SAFETY,
+        ));
+    }
+
+    public static function bookingDeclined(\App\Models\Booking $booking): void
+    {
+        $shop = $booking->shop;
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_declined',
+            "{$shop?->name} can't take your request",
+            'Your request was declined',
+            [
+                "{$shop?->name} can't take your {$booking->tradeName()} request for ".self::bookingWhen($booking).'.',
+                "Their reason: \"{$booking->reply}\"",
+                'There are other artisans near you on Rezlify.',
+            ],
+            'Find another '.mb_strtolower($booking->tradeName()),
+            "/artisans/{$booking->trade}",
+        ));
+    }
+
+    public static function bookingCancelled(\App\Models\Booking $booking, bool $wasAccepted, ?string $reason): void
+    {
+        self::send($booking->shop?->user, new RezlifyEmail(
+            'booking_cancelled',
+            "{$booking->customer?->name} cancelled a booking",
+            'A booking was cancelled',
+            array_values(array_filter([
+                "{$booking->customer?->name} cancelled their {$booking->tradeName()} ".($wasAccepted ? 'booking' : 'request').' for '.self::bookingWhen($booking).'.',
+                $reason ? "Their reason: \"{$reason}\"" : null,
+            ])),
+            'See your bookings',
+            '/account/bookings?tab=requests',
+        ));
+    }
+
+    /** Nobody answered in time. */
+    public static function bookingExpired(\App\Models\Booking $booking): void
+    {
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_expired',
+            "No answer from {$booking->shop?->name}",
+            'Your request has closed',
+            [
+                "{$booking->shop?->name} didn't answer your {$booking->tradeName()} request in time, so it has closed.",
+                'You can try them again, or book someone else near you.',
+            ],
+            'Find another '.mb_strtolower($booking->tradeName()),
+            "/artisans/{$booking->trade}",
+        ));
+    }
+
+    /** "Sat 21 Nov, 2:30pm" or "Sat 21 Nov". */
+    private static function bookingWhen(\App\Models\Booking $booking): string
+    {
+        $at = $booking->wanted_at?->copy()->setTimezone('Africa/Lagos');
+        if (! $at) {
+            return 'a date to agree';
+        }
+
+        return $booking->when_type === 'datetime' ? $at->format('D j M, g:ia') : $at->format('D j M Y');
+    }
+
     /* -------------------------------- helpers -------------------------------- */
 
     /* --------------------------- business accounts --------------------------- */

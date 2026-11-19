@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\Admin\BusinessReviewController;
+use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\BusinessController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\ChatController;
@@ -83,6 +84,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
     Route::get('/catalog/trades', [CatalogController::class, 'trades']);
     Route::get('/artisans', [ArtisanController::class, 'index']);
+    Route::get('/shops/{slug}/booking-form', [BookingController::class, 'form'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/features', [CatalogController::class, 'features']);
     Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1');
 
@@ -103,6 +105,15 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/business', [BusinessController::class, 'show']);
     Route::post('/me/business', [BusinessController::class, 'apply'])->middleware(['throttle:5,10', EnsureEmailIsVerified::class]);
     Route::post('/me/business/renewal', [BusinessController::class, 'requestRenewal'])->middleware('throttle:5,60');
+
+    // Booking an artisan.
+    Route::post('/shops/{slug}/bookings', [BookingController::class, 'store'])->where('slug', '[a-z0-9-]{1,120}')->middleware(['throttle:10,60', EnsureEmailIsVerified::class]);
+    Route::get('/me/bookings', [BookingController::class, 'mine']);
+    Route::get('/me/business/bookings', [BookingController::class, 'incoming']);
+    Route::get('/bookings/{id}', [BookingController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/accept', [BookingController::class, 'accept'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/decline', [BookingController::class, 'decline'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/cancel', [BookingController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
