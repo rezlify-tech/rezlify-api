@@ -84,7 +84,7 @@ it('checks the trade and how the artisan works', function () {
 it('checks the extra trades and travel distance', function () {
     $headers = ['Accept' => 'application/json'];
 
-    $this->post('/api/me/business', artisanApplication(['extra_trades' => ['tailor', 'cleaner', 'painter']]), $headers)->assertJsonValidationErrors(['extra_trades']);
+    $this->post('/api/me/business', artisanApplication(['extra_trades' => ['tailor', 'cleaner', 'painter', 'graphic-designer', 'web-developer']]), $headers)->assertJsonValidationErrors(['extra_trades']);
     // The main trade again as an extra one.
     $this->post('/api/me/business', artisanApplication(['extra_trades' => ['barber']]), $headers)->assertJsonValidationErrors(['extra_trades']);
     // Comes to customers but didn't say how far.
@@ -143,4 +143,23 @@ it('turns the services on when staff approve an artisan application', function (
 
     expect($shop->fresh()->offersServices())->toBeTrue();
     $this->getJson('/api/artisans?trade=barber&state=ondo')->assertJsonPath('meta.total', 1);
+});
+
+it('takes professionals too, with services from both sides', function () {
+    $this->post('/api/me/business', artisanApplication([
+        'kind' => 'professional',
+        'name' => 'Swift Registrations',
+        'description' => 'CAC, SCUML and trademark registration for small businesses, done fast and right.',
+        'trade' => 'cac-agent',
+        'extra_trades' => ['scuml-agent', 'trademark-agent', 'business-plan-writer', 'tailor'],
+        'service_modes' => ['online', 'walk_in'],
+        'travel_km' => null,
+    ]), ['Accept' => 'application/json'])->assertCreated();
+
+    $shop = Shop::first();
+    expect($shop->kind)->toBe('professional')
+        ->and($shop->trade)->toBe('cac-agent')
+        ->and($shop->extra_trades)->toBe(['scuml-agent', 'trademark-agent', 'business-plan-writer', 'tailor'])
+        ->and($shop->service_modes)->toBe(['walk_in', 'online'])
+        ->and($shop->services_status)->toBe(Shop::SERVICES_PENDING);
 });

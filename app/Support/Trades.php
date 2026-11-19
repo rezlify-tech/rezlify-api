@@ -23,8 +23,11 @@ class Trades
 
     public const SIDES = ['artisan', 'professional'];
 
-    /** Most trades an artisan can offer: the main one plus this many more. */
-    public const MAX_EXTRA = 2;
+    /**
+     * Most services a business can offer: the main one plus this many more, from either side
+     * (a tailor who also designs logos, a CAC agent who also writes business plans).
+     */
+    public const MAX_EXTRA = 4;
 
     public const GROUPS = [
         'home-building' => [
@@ -144,8 +147,11 @@ class Trades
             'name' => 'Legal and compliance',
             'side' => 'professional',
             'trades' => [
+                'cac-agent' => ['Business registration (CAC)', ['online', 'walk_in']],
+                'scuml-agent' => ['SCUML registration', ['online', 'walk_in']],
+                'trademark-agent' => ['Trademark and patent registration', ['online', 'walk_in']],
+                'nafdac-agent' => ['NAFDAC and SON registration', ['online', 'walk_in']],
                 'compliance-consultant' => ['Compliance consultant', ['online', 'walk_in']],
-                'cac-agent' => ['CAC registration agent', ['online', 'walk_in']],
                 'company-secretary' => ['Company secretary', ['online', 'walk_in']],
             ],
         ],

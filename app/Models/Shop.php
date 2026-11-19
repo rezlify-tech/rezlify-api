@@ -49,6 +49,9 @@ class Shop extends Model
 
     public const KIND_ARTISAN = 'artisan';
 
+    /** Started as a professional (designer, developer, HR, CAC agent…). Works like an artisan: it offers services. */
+    public const KIND_PROFESSIONAL = 'professional';
+
     protected function casts(): array
     {
         return [

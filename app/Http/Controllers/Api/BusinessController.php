@@ -70,10 +70,11 @@ class BusinessController extends Controller
         }
 
         $rootSlugs = Category::query()->roots()->active()->pluck('slug')->all();
-        $artisan = $request->input('kind') === Shop::KIND_ARTISAN;
+        // Artisans and professionals both offer services; only the kind they started as differs.
+        $artisan = in_array($request->input('kind'), [Shop::KIND_ARTISAN, Shop::KIND_PROFESSIONAL], true);
 
         $data = $request->validate([
-            'kind' => ['nullable', Rule::in([Shop::KIND_SHOP, Shop::KIND_ARTISAN])],
+            'kind' => ['nullable', Rule::in([Shop::KIND_SHOP, Shop::KIND_ARTISAN, Shop::KIND_PROFESSIONAL])],
             'name' => ['required', 'string', 'min:3', 'max:80'],
             'description' => ['required', 'string', 'min:30', 'max:1000'],
             // Shops: what they sell. Artisans: their trade instead.
@@ -157,7 +158,7 @@ class BusinessController extends Controller
             $shop->fill([
                 'name' => trim($data['name']),
                 'description' => trim($data['description']),
-                'kind' => $artisan ? Shop::KIND_ARTISAN : Shop::KIND_SHOP,
+                'kind' => $artisan ? ($data['kind'] ?? Shop::KIND_ARTISAN) : Shop::KIND_SHOP,
                 'categories' => $artisan ? [] : array_values(array_unique($data['categories'])),
                 'trade' => $artisan ? $data['trade'] : null,
                 'extra_trades' => $artisan ? array_values($data['extra_trades'] ?? []) : null,

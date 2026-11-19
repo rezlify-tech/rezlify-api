@@ -123,3 +123,11 @@ it('matches people who want AI videos to AI video creators', function () {
         ->assertOk()
         ->assertJsonPath('data.trades.0.slug', 'ai-video-creator');
 });
+
+it('finds registration agents for SCUML, trademarks and CAC', function () {
+    config(['rezlify.ai.gemini_key' => null, 'rezlify.ai.anthropic_key' => null, 'rezlify.ai.openai_key' => null]);
+
+    $this->postJson('/api/artisans/match', ['text' => 'I need a SCUML certificate for my business'])->assertJsonPath('data.trades.0.slug', 'scuml-agent');
+    $this->postJson('/api/artisans/match', ['text' => 'I want to register my logo as a trademark'])->assertJsonPath('data.trades.0.slug', 'trademark-agent');
+    $this->postJson('/api/artisans/match', ['text' => 'Help me register my business with CAC'])->assertJsonPath('data.trades.0.slug', 'cac-agent');
+});
