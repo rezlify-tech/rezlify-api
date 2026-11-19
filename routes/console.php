@@ -23,3 +23,6 @@ Schedule::command('businesses:remind')->dailyAt('09:00')->timezone('Africa/Lagos
 // Bookings: close requests artisans didn't answer in time.
 Schedule::command('bookings:expire')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('bookings:release-due')->everyFiveMinutes()->withoutOverlapping();
+
+// Rankings: lock in last month's No. 1 artisans (and last year's in January). Daily, so a missed run catches up.
+Schedule::command('rankings:award')->dailyAt('00:20')->timezone('Africa/Lagos')->withoutOverlapping();

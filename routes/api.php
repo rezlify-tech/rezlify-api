@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ArtisanController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\Admin\AwardController;
 use App\Http\Controllers\Api\Admin\BookingDisputeController;
 use App\Http\Controllers\Api\Admin\BusinessReviewController;
 use App\Http\Controllers\Api\BookingController;
@@ -239,6 +240,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, 'throttl
     Route::post('/businesses/{id}/changes/approve', [BusinessReviewController::class, 'approveChanges'])->whereNumber('id');
     Route::post('/businesses/{id}/changes/reject', [BusinessReviewController::class, 'rejectChanges'])->whereNumber('id');
 
+    Route::get('/awards', [AwardController::class, 'index']);
+    Route::post('/awards/{id}/gift', [AwardController::class, 'gift'])->whereNumber('id');
     Route::get('/bookings', [BookingDisputeController::class, 'index']);
     Route::post('/bookings/{id}/resolve', [BookingDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
 

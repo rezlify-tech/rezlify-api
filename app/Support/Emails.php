@@ -624,6 +624,41 @@ class Emails
         ));
     }
 
+    /** An artisan finished No. 1 somewhere (town, state, Nigeria) for a month or year. */
+    public static function artisanWon(\App\Models\Shop $shop, \Illuminate\Support\Collection $awards): void
+    {
+        $first = $awards->first();
+        $lines = $awards->map(fn ($a) => "🏆 {$a->title()} ({$a->stars} stars)")->all();
+        self::send($shop->user, new RezlifyEmail(
+            'artisan_won',
+            "Congratulations! You're No. 1: {$first->title()}",
+            "You're No. 1, {$shop->name}!",
+            array_merge(
+                ['Customers who booked you through Rezlify were happy, and it shows. You finished on top:'],
+                $lines,
+                [
+                    'The badge is now on your business page for everyone to see.',
+                    'Our team may reach out about a gift. Keep up the good work, and good luck this month!',
+                ],
+            ),
+            'See your business page',
+            "/shops/{$shop->slug}",
+        ));
+    }
+
+    /** Staff: winners are in, gifts to send. */
+    public static function awardsDecided(int $count, string $periodLabel): void
+    {
+        self::toAdmins(new RezlifyEmail(
+            'awards_decided',
+            "Artisan winners for {$periodLabel}: {$count}",
+            "{$count} new winner".($count === 1 ? '' : 's')." for {$periodLabel}",
+            ['The No. 1 artisans for each trade in each town, state and Nigeria are in. Decide who gets a gift and mark them as sent.'],
+            'See the winners',
+            '/admin/awards',
+        ));
+    }
+
     /** "Sat 21 Nov, 2:30pm" or "Sat 21 Nov". */
     private static function bookingWhen(\App\Models\Booking $booking): string
     {

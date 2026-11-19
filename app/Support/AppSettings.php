@@ -118,6 +118,13 @@ class AppSettings
                 'type' => 'integer', 'min' => 12, 'max' => 168,
                 'default' => 48,
             ],
+            'award_min_stars' => [
+                'group' => 'Bookings (artisans)',
+                'label' => 'Stars needed to win a month',
+                'hint' => 'The No. 1 in a town, state or Nigeria only wins (badge, email, gift list) with at least this many stars that month. A year needs 4 times as many.',
+                'type' => 'integer', 'min' => 1, 'max' => 100,
+                'default' => 3,
+            ],
             'seller_verification' => [
                 'group' => 'Seller verification',
                 'label' => 'ID check and bank accounts',

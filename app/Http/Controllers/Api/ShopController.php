@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ListingSummaryResource;
 use App\Models\Category;
 use App\Models\Shop;
+use App\Services\Artisans\Awards;
 use App\Services\Artisans\Rankings;
 use App\Services\Listings\ListingSearch;
 use Illuminate\Http\JsonResponse;
@@ -61,6 +62,8 @@ class ShopController extends Controller
                 'artisan' => $shop->offersServices() ? $shop->artisanDetails() : null,
                 // Stars, and where it stands this month in its trade (town, state, Nigeria).
                 'ranking' => $rankings->standing($shop),
+                // Months and years it finished No. 1 (town, state or Nigeria).
+                'awards' => $shop->offersServices() ? Awards::forShop($shop) : [],
                 'description' => $shop->description,
                 'categories' => collect($shop->categories ?? [])
                     ->map(fn ($slug) => ['slug' => $slug, 'name' => $categoryNames[$slug] ?? null])
