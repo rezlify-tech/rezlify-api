@@ -23,14 +23,14 @@ return [
     ],
 
     /*
-    | The admin app (admin.rezlify.com). Staff sign in there with their password plus a 6-digit
+    | The admin app (radiustechdash.rezlify.com). Staff sign in there with their password plus a 6-digit
     | code sent to their email. Once every admin page has moved there, set ADMIN_REQUIRE_2FA=true:
     | then the admin API only accepts sessions from that sign-in (not the main website's).
     */
     'admin' => [
         'require_2fa' => (bool) env('ADMIN_REQUIRE_2FA', false),
         'session_hours' => (int) env('ADMIN_SESSION_HOURS', 12),
-        'app_url' => env('ADMIN_APP_URL', 'https://admin.rezlify.com'),
+        'app_url' => env('ADMIN_APP_URL', 'https://radiustechdash.rezlify.com'),
     ],
 
     'admin_emails' => array_values(array_filter(array_map('trim', explode(',', (string) env('ADMIN_EMAILS', 'myrezlify@gmail.com'))))),

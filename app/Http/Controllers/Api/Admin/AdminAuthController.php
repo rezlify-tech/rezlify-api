@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Signing in to the admin app (admin.rezlify.com), in two steps:
+ * Signing in to the admin app (radiustechdash.rezlify.com), in two steps:
  *   POST /api/admin-auth/login   { email, password }   → a 6-digit code is emailed; returns a challenge
  *   POST /api/admin-auth/verify  { challenge, code }   → an admin session (token) for a few hours
  *   POST /api/admin-auth/resend  { challenge }         → a new code (once a minute)
