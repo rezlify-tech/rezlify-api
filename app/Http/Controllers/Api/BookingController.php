@@ -303,7 +303,7 @@ class BookingController extends Controller
                 'coverUrl' => ($shop?->photos->firstWhere('is_cover', true) ?? $shop?->photos->first())?->url(),
                 'place' => trim(($shop?->city?->name ?? '').', '.($shop?->state?->name ?? ''), ', '),
                 // Where to go for "you go to them" / "drop off", once they've accepted.
-                'address' => $b->status === Booking::ACCEPTED && $b->mode !== 'home' ? $shop?->address : null,
+                'address' => $b->status === Booking::ACCEPTED && in_array($b->mode, ['walk_in', 'drop_off'], true) ? $shop?->address : null,
             ],
             'customer' => [
                 'id' => $customer?->id,

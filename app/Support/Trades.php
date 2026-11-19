@@ -3,19 +3,25 @@
 namespace App\Support;
 
 /**
- * The artisan trades, grouped the way customers look for help.
+ * Everyone people can hire, grouped the way customers look for help. Two sides:
+ *   artisan       hands-on work near you (barber, plumber, mechanic)
+ *   professional  skilled work that can often be done from anywhere (designer, developer, HR)
+ * Both use the same booking, payment, review and ranking flow.
  *
- * Each trade lists the ways it usually works (pre-ticked on the form; the artisan can change them):
+ * Each trade lists the ways it usually works (pre-ticked on the form; they can change them):
  *   home      "I come to you"         plumber, home makeup, cleaner
  *   walk_in   "Customers come to me"  barber's shop, salon, tailor
  *   drop_off  "Drop off and pick up"  phone repair, mechanic, shoemaker
+ *   online    "Online, from anywhere" graphic designer, web developer, CV writer
  *
  * Slugs are stored on businesses and used for rankings: never rename one, only add.
  * The website keeps the same list in src/lib/trades.ts. Change both together.
  */
 class Trades
 {
-    public const MODES = ['home', 'walk_in', 'drop_off'];
+    public const MODES = ['home', 'walk_in', 'drop_off', 'online'];
+
+    public const SIDES = ['artisan', 'professional'];
 
     /** Most trades an artisan can offer: the main one plus this many more. */
     public const MAX_EXTRA = 2;
@@ -94,6 +100,73 @@ class Trades
                 'car-wash' => ['Car wash and detailing', ['walk_in', 'home']],
             ],
         ],
+
+        /* ------------------------------ professionals ------------------------------ */
+
+        'design-creative' => [
+            'name' => 'Design and creative',
+            'side' => 'professional',
+            'trades' => [
+                'graphic-designer' => ['Graphic designer', ['online']],
+                'ui-ux-designer' => ['UI/UX designer', ['online']],
+                'video-editor' => ['Video editor', ['online']],
+                'animator' => ['Animator and motion designer', ['online']],
+                'photographer' => ['Photographer', ['home', 'walk_in']],
+                'videographer' => ['Videographer', ['home']],
+                'ai-video-creator' => ['AI video creator', ['online']],
+                'ai-content-creator' => ['AI image and content creator', ['online']],
+            ],
+        ],
+        'tech' => [
+            'name' => 'Tech and IT',
+            'side' => 'professional',
+            'trades' => [
+                'web-developer' => ['Web developer', ['online']],
+                'app-developer' => ['Mobile app developer', ['online']],
+                'it-support' => ['IT support and networking', ['home', 'online']],
+                'data-analyst' => ['Data analyst', ['online']],
+                'cybersecurity' => ['Cybersecurity consultant', ['online']],
+            ],
+        ],
+        'business' => [
+            'name' => 'Business and marketing',
+            'side' => 'professional',
+            'trades' => [
+                'hr-consultant' => ['HR consultant', ['online', 'walk_in']],
+                'accountant' => ['Accountant and bookkeeper', ['online', 'walk_in']],
+                'tax-consultant' => ['Tax consultant', ['online', 'walk_in']],
+                'business-plan-writer' => ['Business plan writer', ['online']],
+                'digital-marketer' => ['Digital marketer', ['online']],
+                'social-media-manager' => ['Social media manager', ['online']],
+            ],
+        ],
+        'legal-compliance' => [
+            'name' => 'Legal and compliance',
+            'side' => 'professional',
+            'trades' => [
+                'compliance-consultant' => ['Compliance consultant', ['online', 'walk_in']],
+                'cac-agent' => ['CAC registration agent', ['online', 'walk_in']],
+                'company-secretary' => ['Company secretary', ['online', 'walk_in']],
+            ],
+        ],
+        'writing' => [
+            'name' => 'Writing and translation',
+            'side' => 'professional',
+            'trades' => [
+                'copywriter' => ['Copywriter and content writer', ['online']],
+                'cv-writer' => ['CV and cover letter writer', ['online']],
+                'translator' => ['Translator', ['online']],
+            ],
+        ],
+        'learning' => [
+            'name' => 'Lessons and tutoring',
+            'side' => 'professional',
+            'trades' => [
+                'home-tutor' => ['Home tutor', ['home', 'online']],
+                'music-teacher' => ['Music teacher', ['home', 'walk_in', 'online']],
+                'coding-teacher' => ['Coding teacher', ['online', 'walk_in']],
+            ],
+        ],
     ];
 
     /** @return list<string> every trade slug */
@@ -102,14 +175,14 @@ class Trades
         return array_merge(...array_map(fn ($g) => array_keys($g['trades']), array_values(self::GROUPS)));
     }
 
-    /** @return array{slug:string, name:string, group:string, groupName:string, modes:list<string>}|null */
+    /** @return array{slug:string, name:string, group:string, groupName:string, side:string, modes:list<string>}|null */
     public static function find(?string $slug): ?array
     {
         foreach (self::GROUPS as $groupSlug => $group) {
             if ($slug !== null && isset($group['trades'][$slug])) {
                 [$name, $modes] = $group['trades'][$slug];
 
-                return ['slug' => $slug, 'name' => $name, 'group' => $groupSlug, 'groupName' => $group['name'], 'modes' => $modes];
+                return ['slug' => $slug, 'name' => $name, 'group' => $groupSlug, 'groupName' => $group['name'], 'side' => $group['side'] ?? 'artisan', 'modes' => $modes];
             }
         }
 
@@ -123,6 +196,7 @@ class Trades
             fn ($slug, $g) => [
                 'slug' => $slug,
                 'name' => $g['name'],
+                'side' => $g['side'] ?? 'artisan',
                 'trades' => array_map(fn ($t, $info) => ['slug' => $t, 'name' => $info[0], 'modes' => $info[1]], array_keys($g['trades']), $g['trades']),
             ],
             array_keys(self::GROUPS),

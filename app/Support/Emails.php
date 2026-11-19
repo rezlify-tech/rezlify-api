@@ -400,7 +400,12 @@ class Emails
             [
                 "{$customer?->name} wants to book you ({$booking->tradeName()}) for {$when}.",
                 '"'.\Illuminate\Support\Str::limit($booking->note, 200).'"',
-                $booking->mode === 'home' ? 'They want you to come to them.' : ($booking->mode === 'drop_off' ? 'They will drop it off with you.' : 'They will come to you.'),
+                match ($booking->mode) {
+                    'home' => 'They want you to come to them.',
+                    'drop_off' => 'They will drop it off with you.',
+                    'online' => 'You will work online: chat, calls and files through Rezlify.',
+                    default => 'They will come to you.',
+                },
                 "Accept or decline within {$hours} hours, or the request closes.",
             ],
             'Answer the request',

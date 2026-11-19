@@ -78,13 +78,94 @@ class BookingForms
                 ['key' => 'venue', 'label' => 'Venue or area', 'type' => 'text', 'placeholder' => 'e.g. Dome Event Centre, Alagbaka'],
             ],
         ],
+
+        /* ------------------------------ professionals ------------------------------ */
+
+        'design-creative' => [
+            'note' => ['label' => 'Describe the project', 'placeholder' => 'e.g. A logo and flyer for my new bakery, Sweet Crumbs. Warm colours, simple and modern.'],
+            'photos' => 'Examples of styles you like, or your current design (optional)',
+            'when' => ['type' => 'date', 'label' => 'When do you need it?'],
+            'fields' => [self::BUDGET],
+        ],
+        'tech' => [
+            'note' => ['label' => 'Describe the project', 'placeholder' => 'e.g. A website for my school with admissions, news and a contact form. We have a logo already.'],
+            'photos' => 'Screenshots or examples (optional)',
+            'when' => ['type' => 'date', 'label' => 'When do you need it?'],
+            'fields' => [
+                ['key' => 'stage', 'label' => 'Where are you now?', 'type' => 'select', 'required' => true, 'options' => ['Starting from scratch', 'I have something to fix or improve', 'I need ongoing support']],
+                self::BUDGET,
+            ],
+        ],
+        'business' => [
+            'note' => ['label' => 'What do you need help with?', 'placeholder' => 'e.g. Recruit 3 sales reps for our Akure branch and set up a simple staff handbook.'],
+            'photos' => 'Documents or screenshots that help (optional)',
+            'when' => ['type' => 'date', 'label' => 'When do you need it done?'],
+            'fields' => [self::SIZE, self::BUDGET],
+        ],
+        'legal-compliance' => [
+            'note' => ['label' => 'What do you need help with?', 'placeholder' => 'e.g. Register my business as a limited company and file our annual returns.'],
+            'photos' => 'Documents that help (optional)',
+            'when' => ['type' => 'date', 'label' => 'When do you need it done?'],
+            'fields' => [self::SIZE, self::BUDGET],
+        ],
+        'writing' => [
+            'note' => ['label' => 'What should they write or translate?', 'placeholder' => 'e.g. Rewrite my CV for bank jobs and write a cover letter. I have 4 years in sales.'],
+            'photos' => 'Your current document or examples (optional)',
+            'when' => ['type' => 'date', 'label' => 'When do you need it?'],
+            'fields' => [self::BUDGET],
+        ],
+        'learning' => [
+            'note' => ['label' => 'What should they teach?', 'placeholder' => 'e.g. Maths and English for my son in JSS2, three evenings a week.'],
+            'photos' => 'Photos that help (optional)',
+            'when' => ['type' => 'date', 'label' => 'When should lessons start?'],
+            'fields' => [
+                ['key' => 'level', 'label' => 'Level', 'type' => 'select', 'required' => true, 'options' => ['Nursery and primary', 'Junior secondary', 'Senior secondary / WAEC', 'University', 'Adult or beginner']],
+                ['key' => 'per_week', 'label' => 'Lessons a week', 'type' => 'number', 'min' => 1, 'max' => 14, 'placeholder' => 'e.g. 3'],
+            ],
+        ],
     ];
+
+    /** A rough budget, so professionals can quote the right size of job. */
+    private const BUDGET = ['key' => 'budget', 'label' => 'Budget', 'type' => 'select', 'required' => true, 'options' => ['Under ₦20,000', '₦20,000 – ₦50,000', '₦50,000 – ₦150,000', '₦150,000 – ₦500,000', 'Over ₦500,000', 'Not sure yet']];
+
+    /** How big the client's business is (business and legal work). */
+    private const SIZE = ['key' => 'size', 'label' => 'Size of your business', 'type' => 'select', 'required' => true, 'options' => ['Just me', '2–10 staff', '11–50 staff', 'Over 50 staff', 'Not a business']];
 
     /**
      * Extra questions (and other changes) for single trades. 'fields' here are added after the
      * group's; 'drop' leaves out group questions that don't fit.
      */
     private const TRADES = [
+        // Professionals
+        'photographer' => [
+            'note' => ['label' => 'Tell them about the shoot', 'placeholder' => 'e.g. Pre-wedding shoot at a garden in Akure, about 2 hours, edited photos.'],
+            'photos' => 'Pictures of shots you like (optional)',
+            'when' => ['type' => 'datetime', 'label' => 'When is the shoot?'],
+            'fields' => [
+                ['key' => 'shoot', 'label' => 'Type of shoot', 'type' => 'select', 'required' => true, 'options' => ['Wedding or event', 'Portrait or family', 'Product', 'Real estate', 'Other']],
+                ['key' => 'venue', 'label' => 'Venue or area', 'type' => 'text', 'placeholder' => 'e.g. Alagbaka, Akure'],
+            ],
+            'drop' => ['budget'],
+        ],
+        'videographer' => [
+            'note' => ['label' => 'Tell them about the event or video', 'placeholder' => 'e.g. Cover our church anniversary, about 4 hours, with a 3-minute highlight video.'],
+            'when' => ['type' => 'date', 'label' => 'Date of the event or shoot'],
+            'fields' => [
+                ['key' => 'venue', 'label' => 'Venue or area', 'type' => 'text', 'placeholder' => 'e.g. Dome Event Centre, Alagbaka'],
+            ],
+        ],
+        'it-support' => [
+            'note' => ['label' => "What's the problem?", 'placeholder' => 'e.g. The office Wi-Fi keeps dropping and two computers are very slow.'],
+            'when' => ['type' => 'date', 'label' => 'When do you need them?'],
+            'drop' => ['stage'],
+        ],
+        'translator' => [
+            'fields' => [
+                ['key' => 'languages', 'label' => 'From and to which languages?', 'type' => 'text', 'required' => true, 'placeholder' => 'e.g. English to French'],
+            ],
+        ],
+
+        // Artisans
         'painter' => ['fields' => [
             ['key' => 'rooms', 'label' => 'How many rooms or areas?', 'type' => 'number', 'min' => 1, 'max' => 100, 'placeholder' => 'e.g. 3'],
             ['key' => 'paint', 'label' => 'Paint', 'type' => 'select', 'required' => true, 'options' => ["I'll buy the paint", 'The painter should get it']],
