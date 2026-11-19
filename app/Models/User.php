@@ -42,6 +42,7 @@ class User extends Authenticatable
     protected $attributes = [
         'role' => 'user',
         'status' => 'active',
+        'staff_role_id' => null,
     ];
 
     protected function casts(): array
@@ -183,7 +184,8 @@ class User extends Authenticatable
     /** Staff = has a staff role (Super admin, Moderator, Finance…). What they can do comes from the role. */
     public function isStaff(): bool
     {
-        return $this->staff_role_id !== null;
+        // Read the raw value: some queries only select a few columns, and strict mode would throw.
+        return ($this->getAttributes()['staff_role_id'] ?? null) !== null;
     }
 
     public function staffRole(): BelongsTo
@@ -210,10 +212,11 @@ class User extends Authenticatable
     protected static function booted(): void
     {
         static::saving(function (User $user) {
-            if ($user->isDirty('staff_role_id')) {
+            // A new account starts with no staff role (null default): then the role column decides.
+            if ($user->isDirty('staff_role_id') && ($user->exists || $user->staff_role_id !== null)) {
                 $role = $user->staff_role_id ? StaffRole::find($user->staff_role_id) : null;
                 $user->role = ! $role ? UserRole::User : ($role->isSuperAdmin() ? UserRole::Admin : UserRole::Moderator);
-            } elseif ($user->isDirty('role') || (! $user->exists && $user->role !== UserRole::User)) {
+            } elseif ($user->isDirty('role')) {
                 $user->staff_role_id = match ($user->role) {
                     UserRole::Admin => StaffRole::idFor(StaffRole::SUPER_ADMIN),
                     UserRole::Moderator => $user->getOriginal('role') === UserRole::Admin || ! $user->staff_role_id
