@@ -154,7 +154,7 @@ it('lets the artisan reply once, and shows the reviews on the business page', fu
     $this->getJson("/api/shops/{$this->shop->slug}/reviews")
         ->assertOk()
         ->assertJsonPath('summary.count', 2)
-        ->assertJsonPath('summary.average', 4.0)
+        ->assertJsonPath('summary.average', fn ($v) => (float) $v === 4.0) // JSON sends 4.0 as 4
         ->assertJsonPath('summary.stars.5', 1)
         ->assertJsonPath('data.0.service.trade', 'Barber')
         ->assertJsonPath('data.0.reviewer.name', 'Bisi O.');
