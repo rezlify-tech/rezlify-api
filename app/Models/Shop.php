@@ -266,6 +266,12 @@ class Shop extends Model
         return $this->hasMany(ShopPhoto::class)->orderBy('sort_order');
     }
 
+    /** Its lawyer listing, if the owner is a lawyer. */
+    public function lawyer(): HasOne
+    {
+        return $this->hasOne(LawyerProfile::class);
+    }
+
     /** Its best work, in the order the owner chose. */
     public function portfolio(): HasMany
     {

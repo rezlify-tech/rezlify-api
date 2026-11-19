@@ -948,6 +948,119 @@ class Emails
     }
 
     /** Admin emails go to everyone in config rezlify.admin_emails. */
+    /* ------------------------------- lawyers ------------------------------- */
+
+    public static function lawyerSubmitted(\App\Models\LawyerProfile $lawyer): void
+    {
+        $shop = $lawyer->shop;
+        self::toAdmins(new RezlifyEmail(
+            'lawyer_submitted_admin',
+            "Lawyer to check: {$shop->name}",
+            'A lawyer wants to be listed',
+            [
+                "{$shop->name} sent their lawyer details: enrolment number {$lawyer->enrolment_number}, called to the bar in {$lawyer->call_year}, {$lawyer->nba_branch} branch.",
+                'Check the enrolment number with the Supreme Court list or the NBA, and look at their call-to-bar certificate, then approve or turn it down.',
+            ],
+            'Check the lawyer',
+            self::adminUrl('/lawyers'),
+        ));
+    }
+
+    public static function lawyerApproved(\App\Models\LawyerProfile $lawyer): void
+    {
+        $fee = number_format((int) AppSettings::get('lawyer_fee_naira'));
+        $months = (int) AppSettings::get('lawyer_period_months');
+        self::send($lawyer->shop->user, new RezlifyEmail(
+            'lawyer_approved',
+            "You're verified as a lawyer on Rezlify",
+            'Your lawyer details are confirmed',
+            [
+                "We've checked your enrolment and call to the bar. {$lawyer->shop->name} now has the Verified lawyer badge.",
+                "To appear in the Lawyers directory, pay ₦{$fee} for {$months} months. Clients contact you directly; we never charge them or take anything from your fees.",
+            ],
+            'Pay and get listed',
+            "/shops/{$lawyer->shop->slug}#lawyer",
+        ));
+    }
+
+    public static function lawyerRejected(\App\Models\LawyerProfile $lawyer): void
+    {
+        self::send($lawyer->shop->user, new RezlifyEmail(
+            'lawyer_rejected',
+            "We couldn't confirm your lawyer details",
+            'Please check your lawyer details',
+            [
+                "We couldn't confirm the lawyer details for {$lawyer->shop->name}.",
+                'Reason: '.$lawyer->reason,
+                'You can fix them and send them again from your business page.',
+            ],
+            'Send them again',
+            "/shops/{$lawyer->shop->slug}#lawyer",
+        ));
+    }
+
+    public static function lawyerPaymentRequested(\App\Models\LawyerProfile $lawyer, \App\Models\LawyerPayment $payment): void
+    {
+        self::toAdmins(new RezlifyEmail(
+            'lawyer_payment_requested_admin',
+            "Lawyer payment to confirm: {$lawyer->shop->name}",
+            'A lawyer says they have paid',
+            array_values(array_filter([
+                "{$lawyer->shop->name} says they've paid ₦".number_format($payment->amount_naira)." for a {$payment->months}-month listing.",
+                'Look for a transfer with the reference '.$lawyer->paymentReference().($payment->payer_name ? " or from {$payment->payer_name}" : '').'.',
+                $payment->note ? 'Their note: '.$payment->note : null,
+            ])),
+            'Confirm the payment',
+            self::adminUrl('/lawyers?status=payments'),
+        ));
+    }
+
+    public static function lawyerListed(\App\Models\LawyerProfile $lawyer): void
+    {
+        self::send($lawyer->shop->user, new RezlifyEmail(
+            'lawyer_listed',
+            "You're listed in the Lawyers directory",
+            'Thank you, you\'re listed',
+            [
+                "We've received your payment. {$lawyer->shop->name} shows in the Lawyers directory until ".$lawyer->listed_until->format('j F Y').'.',
+                "We'll remind you a week before it ends.",
+            ],
+            'See your page',
+            "/shops/{$lawyer->shop->slug}",
+        ));
+    }
+
+    public static function lawyerPaymentDeclined(\App\Models\LawyerProfile $lawyer, string $reason): void
+    {
+        self::send($lawyer->shop->user, new RezlifyEmail(
+            'lawyer_payment_declined',
+            "We couldn't confirm your listing payment",
+            'We couldn\'t find your payment',
+            [
+                "We couldn't confirm the listing payment for {$lawyer->shop->name}.",
+                'Reason: '.$reason,
+                'If you paid, reply to this email with your receipt and we\'ll sort it out.',
+            ],
+            'See your page',
+            "/shops/{$lawyer->shop->slug}#lawyer",
+        ));
+    }
+
+    public static function lawyerEndingSoon(\App\Models\LawyerProfile $lawyer): void
+    {
+        self::send($lawyer->shop->user, new RezlifyEmail(
+            'lawyer_ending_soon',
+            'Your Lawyers directory listing ends soon',
+            'Your listing ends soon',
+            [
+                "{$lawyer->shop->name} leaves the Lawyers directory on ".$lawyer->listed_until->format('j F Y').'.',
+                'Pay for another period to stay listed. Your business page and badge stay either way.',
+            ],
+            'Renew your listing',
+            "/shops/{$lawyer->shop->slug}#lawyer",
+        ));
+    }
+
     private static function toAdmins(RezlifyEmail $email): void
     {
         foreach (config('rezlify.admin_emails', []) as $address) {

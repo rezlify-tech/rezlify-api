@@ -76,6 +76,8 @@ class ShopController extends Controller
                 // The owner's verified selfie, once our team approves it (null until then).
                 'profilePhotoUrl' => $shop->logo_path ? \App\Support\ImageStore::url($shop->logo_path) : null,
                 'description' => $shop->description,
+                // A checked lawyer, while their directory listing is paid for (facts only: no reviews or ratings).
+                'lawyer' => \App\Support\LawyerPresenter::forShop($shop),
                 // Best work, in the owner's order (up to 10 projects).
                 'portfolio' => $shop->portfolio()->with('photos')->get()->map(fn ($p) => PortfolioController::present($p))->values(),
                 'categories' => collect($shop->categories ?? [])

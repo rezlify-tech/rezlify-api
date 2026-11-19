@@ -140,7 +140,7 @@ class PortfolioController extends Controller
 
     private function myShop(Request $request): Shop
     {
-        $shop = $request->user()->shop;
+        $shop = Shop::query()->where('user_id', $request->user()->id)->first();
         abort_unless($shop && $shop->status !== ShopStatus::Suspended && $shop->status !== ShopStatus::Rejected, 404, 'Set up your business page first.');
 
         return $shop;

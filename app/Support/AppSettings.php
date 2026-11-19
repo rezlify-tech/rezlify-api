@@ -147,6 +147,20 @@ class AppSettings
                 ],
                 'default' => config('rezlify.verification.open') ? 'open' : 'paused',
             ],
+            'lawyer_fee_naira' => [
+                'group' => 'Lawyers',
+                'label' => 'Listing price (₦)',
+                'hint' => 'What a lawyer pays to be listed in the Lawyers directory for one period. Clients are never charged, and we take nothing from legal fees.',
+                'type' => 'integer', 'min' => 0, 'max' => 1_000_000,
+                'default' => 10000,
+            ],
+            'lawyer_period_months' => [
+                'group' => 'Lawyers',
+                'label' => 'Months per listing',
+                'hint' => 'How long each paid listing lasts.',
+                'type' => 'integer', 'min' => 1, 'max' => 24,
+                'default' => 6,
+            ],
             'feed' => [
                 'group' => 'Feed',
                 'label' => 'Feed of posts',

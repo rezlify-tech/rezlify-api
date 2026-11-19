@@ -38,11 +38,15 @@ class OverviewController extends Controller
                 'businesses' => Shop::where('status', ShopStatus::Pending)->count()
                     + Shop::where('status', ShopStatus::Active)->where('services_status', Shop::SERVICES_PENDING)->count()
                     + ShopChange::where('status', 'pending')->count(),
+                'lawyers' => \App\Models\LawyerProfile::where('status', \App\Models\LawyerProfile::PENDING)->count(),
             ],
             'verifications.review' => fn () => ['verifications' => IdentityVerification::where('status', 'pending')->count()],
             'orders.disputes' => fn () => ['orders' => Order::where('status', OrderStatus::Disputed)->count()],
             'bookings.disputes' => fn () => ['bookings' => Booking::where('status', Booking::DISPUTED)->count()],
-            'money.confirm' => fn () => ['payments' => ShopRenewal::where('status', ShopRenewal::REQUESTED)->count()],
+            'money.confirm' => fn () => [
+                'payments' => ShopRenewal::where('status', ShopRenewal::REQUESTED)->count()
+                    + \App\Models\LawyerPayment::where('status', \App\Models\LawyerPayment::REQUESTED)->count(),
+            ],
             'awards.gifts' => fn () => ['gifts' => ArtisanAward::where('gift_status', ArtisanAward::WAITING)->count()],
             'towns.manage' => fn () => ['towns' => City::where('status', City::PENDING)->count()],
         ];

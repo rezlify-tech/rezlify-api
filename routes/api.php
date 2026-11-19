@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\LawyerReviewController;
 use App\Http\Controllers\Api\Admin\ListingModerationController;
 use App\Http\Controllers\Api\Admin\OverviewController;
 use App\Http\Controllers\Api\Admin\OrderDisputeController;
@@ -32,6 +33,7 @@ use App\Http\Controllers\Api\ListingController;
 use App\Http\Controllers\Api\ListingSuggestionController;
 use App\Http\Controllers\Api\PhotoSearchController;
 use App\Http\Controllers\Api\MyListingController;
+use App\Http\Controllers\Api\LawyerController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PortfolioController;
 use App\Http\Controllers\Api\PostController;
@@ -108,6 +110,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::post('/artisans/match', ArtisanMatchController::class)->middleware('throttle:12,1');
     Route::get('/rankings', [RankingController::class, 'index']);
     Route::get('/shops/{slug}/portfolio', [PortfolioController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
+    Route::get('/lawyers', [LawyerController::class, 'index']);
     // The feed: only while staff have it switched on (Settings → Feed).
     Route::middleware(EnsureFeedOn::class)->group(function () {
         Route::get('/feed', [PostController::class, 'feed']);
@@ -143,6 +146,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/business/services', [BusinessController::class, 'addServices'])->middleware('throttle:5,60');
     // Editing an approved business: small things straight away, bigger ones checked by staff.
     Route::patch('/me/business', [BusinessEditController::class, 'update']);
+    Route::get('/me/lawyer', [LawyerController::class, 'mine']);
+    Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60');
+    Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60');
     Route::get('/me/portfolio', [PortfolioController::class, 'mine']);
     Route::post('/me/portfolio', [PortfolioController::class, 'store'])->middleware('throttle:20,60');
     Route::post('/me/portfolio/order', [PortfolioController::class, 'order']);
@@ -308,6 +314,17 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
     Route::middleware($can('money.confirm'))->group(function () {
         Route::post('/businesses/{id}/renew', [BusinessReviewController::class, 'renew'])->whereNumber('id');
         Route::post('/businesses/{id}/renewal/decline', [BusinessReviewController::class, 'declineRenewal'])->whereNumber('id');
+    });
+
+    Route::middleware($can('businesses.review', 'money.confirm'))->get('/lawyers', [LawyerReviewController::class, 'index']);
+    Route::middleware($can('businesses.review'))->group(function () {
+        Route::get('/lawyers/{id}/certificate', [LawyerReviewController::class, 'certificate'])->whereNumber('id');
+        Route::post('/lawyers/{id}/approve', [LawyerReviewController::class, 'approve'])->whereNumber('id');
+        Route::post('/lawyers/{id}/reject', [LawyerReviewController::class, 'reject'])->whereNumber('id');
+    });
+    Route::middleware($can('money.confirm'))->group(function () {
+        Route::post('/lawyers/{id}/payment/confirm', [LawyerReviewController::class, 'confirmPayment'])->whereNumber('id');
+        Route::post('/lawyers/{id}/payment/decline', [LawyerReviewController::class, 'declinePayment'])->whereNumber('id');
     });
 
     Route::middleware($can('verifications.review'))->group(function () {

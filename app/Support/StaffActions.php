@@ -31,6 +31,11 @@ class StaffActions
         'POST api/admin/businesses/{id}/renew' => ['payments', 'Confirmed a payment (renewal)', 'business'],
         'POST api/admin/businesses/{id}/renewal/decline' => ['payments', 'Declined a payment', 'business'],
 
+        'POST api/admin/lawyers/{id}/approve' => ['lawyers', 'Approved a lawyer', 'lawyer'],
+        'POST api/admin/lawyers/{id}/reject' => ['lawyers', 'Turned down a lawyer', 'lawyer'],
+        'POST api/admin/lawyers/{id}/payment/confirm' => ['payments', 'Confirmed a payment (lawyer listing)', 'lawyer'],
+        'POST api/admin/lawyers/{id}/payment/decline' => ['payments', 'Declined a payment (lawyer listing)', 'lawyer'],
+
         'POST api/admin/verifications/{id}/approve' => ['verifications', 'Approved a verification', 'verification'],
         'POST api/admin/verifications/{id}/reject' => ['verifications', 'Turned down a verification', 'verification'],
 
@@ -56,7 +61,7 @@ class StaffActions
     public const AREAS = [
         'ads' => 'Ads', 'reports' => 'Reports', 'users' => 'Users', 'businesses' => 'Businesses',
         'verifications' => 'Verifications', 'payments' => 'Payments', 'orders' => 'Orders', 'bookings' => 'Bookings',
-        'winners' => 'Winners', 'towns' => 'Towns', 'settings' => 'Settings', 'staff' => 'Staff & roles', 'sign_in' => 'Sign-ins',
+        'winners' => 'Winners', 'lawyers' => 'Lawyers', 'towns' => 'Towns', 'settings' => 'Settings', 'staff' => 'Staff & roles', 'sign_in' => 'Sign-ins',
     ];
 
     /** @return array{0: string, 1: string, 2: string|null} */
