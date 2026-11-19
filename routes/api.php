@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Admin\SettingsController;
 use App\Http\Controllers\Api\Admin\TownController as AdminTownController;
 use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\ArtisanController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\EmailVerificationController;
 use App\Http\Controllers\Api\CallController;
@@ -81,6 +82,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/categories', [CatalogController::class, 'categories']);
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
     Route::get('/catalog/trades', [CatalogController::class, 'trades']);
+    Route::get('/artisans', [ArtisanController::class, 'index']);
     Route::get('/features', [CatalogController::class, 'features']);
     Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1');
 

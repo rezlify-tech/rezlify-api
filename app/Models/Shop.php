@@ -109,6 +109,14 @@ class Shop extends Model
             ->where('subscription_ends_at', '<', now()->subDays(static::graceDays()));
     }
 
+    /** Approved and showing (not lapsed): the businesses customers can see. */
+    public function scopeLive(Builder $query): Builder
+    {
+        return $query->where('status', ShopStatus::Active)
+            ->where(fn ($q) => $q->whereNull('subscription_ends_at')
+                ->orWhere('subscription_ends_at', '>=', now()->subDays(static::graceDays())));
+    }
+
     public function graceEndsAt(): ?Carbon
     {
         return $this->subscription_ends_at?->copy()->addDays(static::graceDays());
