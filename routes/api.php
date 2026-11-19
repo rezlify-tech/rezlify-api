@@ -191,6 +191,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/orders', [OrderController::class, 'store'])->middleware(['throttle:orders', EnsureEmailIsVerified::class]);
     Route::get('/me/orders', [OrderController::class, 'index']);
     Route::get('/orders/{id}', [OrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/orders/{id}/receipt', [OrderController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/cancel', [OrderController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/simulate-payment', [OrderController::class, 'simulatePayment'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/handed-over', [OrderController::class, 'handedOver'])->where('id', '[0-9A-Za-z]{26}');

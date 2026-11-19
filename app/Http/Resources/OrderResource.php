@@ -71,6 +71,7 @@ class OrderResource extends JsonResource
                 'review' => ! $isSeller && $status === OrderStatus::Released
                     && (! $this->review || $this->review->created_at->gt(now()->subDays(7))),
                 'replyToReview' => $isSeller && $this->review && $this->review->seller_reply === null,
+                'receipt' => $this->paid_at !== null,
             ],
             'review' => $this->review ? [
                 'id' => $this->review->id,

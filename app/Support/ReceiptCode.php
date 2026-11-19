@@ -3,21 +3,29 @@
 namespace App\Support;
 
 use App\Models\Booking;
+use App\Models\Order;
 
 /**
  * The code printed on a receipt (and in its QR): the reference plus a signature only Rezlify
- * can make, e.g. RZK-7KQ2M9-H4QX8MZT. Anyone can check it at /verify; a made-up or edited
- * code fails. Built so order receipts can use the same scheme later with their own prefix.
+ * can make, e.g. RZK-7KQ2M9-H4QX8MZT for a booking or RZ-7KQ2M9-H4QX8MZT for a Buy now order.
+ * Anyone can check it at /verify; a made-up or edited code fails.
  */
 class ReceiptCode
 {
     private const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+    private const CHARS = '[2-9A-HJ-NP-Z]';
 
     private const SIG_LENGTH = 8;
 
     public static function forBooking(Booking $booking): string
     {
         return $booking->reference.'-'.self::sign('booking', $booking->reference);
+    }
+
+    public static function forOrder(Order $order): string
+    {
+        return $order->reference.'-'.self::sign('order', $order->reference);
     }
 
     /** The public page that checks this code. */
@@ -27,19 +35,27 @@ class ReceiptCode
     }
 
     /**
-     * The booking a code belongs to, or null when the code isn't real.
+     * The booking or order a code belongs to, or null when the code isn't real.
      */
-    public static function booking(string $code): ?Booking
+    public static function find(string $code): Booking|Order|null
     {
         $code = strtoupper(trim($code));
-        if (! preg_match('/^(RZK-[2-9A-HJ-NP-Z]{6})-([2-9A-HJ-NP-Z]{'.self::SIG_LENGTH.'})$/', $code, $m)) {
-            return null;
-        }
-        if (! hash_equals(self::sign('booking', $m[1]), $m[2])) {
-            return null;
+        $sig = self::CHARS.'{'.self::SIG_LENGTH.'}';
+
+        if (preg_match('/^(RZK-'.self::CHARS.'{6})-('.$sig.')$/', $code, $m)) {
+            return hash_equals(self::sign('booking', $m[1]), $m[2])
+                ? Booking::query()->with(['shop.city', 'shop.state', 'customer'])->where('reference', $m[1])->first()
+                : null;
         }
 
-        return Booking::query()->with(['shop.city', 'shop.state', 'customer'])->where('reference', $m[1])->first();
+        $prefix = preg_quote(strtoupper((string) config('rezlify.order_prefix', 'RZ')), '/');
+        if (preg_match('/^('.$prefix.'-'.self::CHARS.'{6})-('.$sig.')$/', $code, $m)) {
+            return hash_equals(self::sign('order', $m[1]), $m[2])
+                ? Order::query()->with(['listing.shop', 'listing.city', 'listing.state', 'buyer', 'seller'])->where('reference', $m[1])->first()
+                : null;
+        }
+
+        return null;
     }
 
     private static function sign(string $kind, string $reference): string

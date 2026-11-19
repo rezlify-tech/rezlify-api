@@ -16,6 +16,8 @@ use App\Services\Orders\OrderSettlement;
 use App\Services\Payments\FakePaymentProvider;
 use App\Services\Payments\PaymentProvider;
 use App\Services\Payments\PaymentUnavailable;
+use App\Support\OrderReceipt;
+use App\Support\ReceiptCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -229,6 +231,41 @@ class OrderController extends Controller
     private function present(Order $order): OrderResource
     {
         return new OrderResource($order->refresh()->load(self::RELATIONS));
+    }
+
+    /**
+     * GET /api/orders/{id}/receipt: a receipt once the buyer has paid, for the buyer or the seller.
+     * The seller's copy also shows the Rezlify fee and what they receive. Amounts in whole naira.
+     */
+    public function receipt(Request $request, string $id): JsonResponse
+    {
+        $order = $this->findFor($request, $id)->load(['listing.shop', 'listing.city', 'listing.state', 'buyer', 'seller', 'payout']);
+        abort_unless($order->paid_at !== null, 404, 'There\'s no receipt until the order is paid.');
+        $isSeller = $order->seller_id === $request->user()->id;
+        $naira = fn (int $kobo) => intdiv($kobo, 100);
+        $code = ReceiptCode::forOrder($order);
+
+        return response()->json(['data' => [
+            'reference' => $order->reference,
+            'status' => $order->status->value,
+            'viewer' => $isSeller ? 'seller' : 'buyer',
+            'item' => ['title' => $order->listing?->title, 'slug' => $order->listing?->slug, 'id' => $order->listing?->id],
+            'quantity' => $order->quantity,
+            'seller' => ['name' => OrderReceipt::sellerName($order), 'shopSlug' => OrderReceipt::shopSlug($order), 'place' => OrderReceipt::place($order)],
+            'buyer' => ['name' => $order->buyer?->name],
+            'delivery' => OrderReceipt::delivery($order),
+            'paid' => $naira($order->item_amount),
+            'fee' => $isSeller ? $naira($order->fee_amount) : null,
+            'sellerAmount' => $isSeller ? $naira($order->seller_amount) : null,
+            'refunded' => OrderReceipt::refunded($order),
+            'paidAt' => $order->paid_at?->toIso8601String(),
+            'handedOverAt' => $order->handed_over_at?->toIso8601String(),
+            'completedAt' => ($order->released_at ?? $order->confirmed_at)?->toIso8601String(),
+            'paidOutAt' => $isSeller ? $order->payout?->sent_at?->toIso8601String() : null,
+            'refundedAt' => $order->refunded_at?->toIso8601String(),
+            'verifyCode' => $code,
+            'verifyUrl' => ReceiptCode::url($code),
+        ]]);
     }
 
     private function findFor(Request $request, string $id): Order
