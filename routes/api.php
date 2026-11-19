@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Admin\OrderDisputeController;
 use App\Http\Controllers\Api\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Api\Admin\SettingsController;
 use App\Http\Controllers\Api\Admin\StaffController;
+use App\Http\Controllers\Api\Admin\StatsController;
 use App\Http\Controllers\Api\Admin\TownController as AdminTownController;
 use App\Http\Controllers\Api\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\AccountController;
@@ -230,6 +231,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
     $can = fn (string ...$permissions) => EnsurePermission::class.':'.implode(',', $permissions);
 
     Route::get('/overview', OverviewController::class);
+    Route::get('/stats', StatsController::class);
 
     Route::middleware($can('ads.review'))->group(function () {
         Route::get('/listings', [ListingModerationController::class, 'index']);
