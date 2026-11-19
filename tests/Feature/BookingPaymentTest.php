@@ -216,6 +216,7 @@ it('pays the artisan, less the ₦100 fee, when the customer confirms', function
     expect($payout->status)->toBe(BookingPayout::SUCCESSFUL)
         ->and($payout->amount)->toBe(1_990_000);
     Notification::assertSentTo($this->maker, RezlifyEmail::class, fn ($n) => $n->kind === 'booking_completed_artisan');
+    expect($this->shop->fresh()->stars_count)->toBe(1); // a happy paid job earns a star
     Notification::assertSentTo($this->customer, RezlifyEmail::class, fn ($n) => $n->kind === 'booking_completed');
 });
 
@@ -255,7 +256,8 @@ it('lets the artisan refund a paid booking they cannot do', function () {
 
     expect(LedgerEntry::balance('escrow'))->toBe(0)
         ->and(LedgerEntry::balance('refunds'))->toBe(2_000_000)
-        ->and(LedgerEntry::balance('platform_fees'))->toBe(0);
+        ->and(LedgerEntry::balance('platform_fees'))->toBe(0)
+        ->and($this->shop->fresh()->stars_count)->toBe(0); // no star for a refunded job
     Notification::assertSentTo($this->customer, RezlifyEmail::class, fn ($n) => $n->kind === 'booking_refunded');
 });
 

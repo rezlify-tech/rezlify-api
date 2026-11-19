@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ListingSummaryResource;
 use App\Models\Category;
 use App\Models\Shop;
+use App\Services\Artisans\Rankings;
 use App\Services\Listings\ListingSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ use Illuminate\Http\Request;
 class ShopController extends Controller
 {
     /** GET /api/shops/{slug}?sort=&page= (public) */
-    public function show(Request $request, ListingSearch $search, string $slug): JsonResponse
+    public function show(Request $request, ListingSearch $search, Rankings $rankings, string $slug): JsonResponse
     {
         $shop = Shop::query()
             ->with(['photos', 'state', 'city', 'user'])
@@ -58,6 +59,8 @@ class ShopController extends Controller
                 'kind' => $shop->kind,
                 // Only once the services are checked; the owner sees their review status below.
                 'artisan' => $shop->offersServices() ? $shop->artisanDetails() : null,
+                // Stars, and where it stands this month in its trade (town, state, Nigeria).
+                'ranking' => $rankings->standing($shop),
                 'description' => $shop->description,
                 'categories' => collect($shop->categories ?? [])
                     ->map(fn ($slug) => ['slug' => $slug, 'name' => $categoryNames[$slug] ?? null])

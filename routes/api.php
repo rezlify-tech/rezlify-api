@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\PhotoSearchController;
 use App\Http\Controllers\Api\MyListingController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\RankingController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\SavedController;
@@ -87,6 +88,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
     Route::get('/catalog/trades', [CatalogController::class, 'trades']);
     Route::get('/artisans', [ArtisanController::class, 'index']);
+    Route::get('/rankings', [RankingController::class, 'index']);
     Route::get('/shops/{slug}/booking-form', [BookingController::class, 'form'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/features', [CatalogController::class, 'features']);
     Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1');

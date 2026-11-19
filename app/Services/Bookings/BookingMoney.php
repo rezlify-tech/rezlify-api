@@ -8,6 +8,7 @@ use App\Models\BookingPayment;
 use App\Models\BookingPayout;
 use App\Models\LedgerEntry;
 use App\Models\User;
+use App\Services\Artisans\Rankings;
 use App\Services\Payments\IncomingPayment;
 use App\Services\Payments\PaymentProvider;
 use App\Services\Payments\PaymentUnavailable;
@@ -31,7 +32,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 class BookingMoney
 {
-    public function __construct(private PaymentProvider $payments) {}
+    public function __construct(private PaymentProvider $payments, private Rankings $rankings) {}
 
     /**
      * @param  list<array{label: string, amount: int}>  $items  amounts in kobo
@@ -273,6 +274,8 @@ class BookingMoney
         });
 
         $this->sendPayout($booking->refresh());
+        // A happy customer (no refund): the artisan earns a star towards the rankings.
+        $this->rankings->award($booking);
         Emails::bookingCompleted($booking->fresh(['shop.user', 'customer']));
 
         return $booking->refresh();

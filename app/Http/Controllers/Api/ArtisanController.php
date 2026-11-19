@@ -162,6 +162,8 @@ class ArtisanController extends Controller
                 'state' => $s->state?->name,
                 'coverUrl' => $cover?->url(),
                 'isCacVerified' => $s->cac_verified_at !== null,
+                // Paid jobs customers were happy with (see App\Services\Artisans\Rankings).
+                'stars' => (int) $s->stars_count,
                 'owner' => [
                     'name' => $owner->name,
                     'avatarUrl' => $owner->avatar_url,

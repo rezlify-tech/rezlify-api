@@ -52,6 +52,7 @@ class Shop extends Model
     protected function casts(): array
     {
         return [
+            'stars_count' => 'integer',
             'business_verified_at' => 'datetime',
             'status' => ShopStatus::class,
             'categories' => 'array',
