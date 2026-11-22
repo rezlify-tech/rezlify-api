@@ -26,12 +26,29 @@ class Meeting extends Model
     /** A meeting nobody joins closes after this, without counting. */
     public const WAIT_MINUTES = 30;
 
-    protected $fillable = ['title', 'booking_id', 'max_people', 'minutes'];
+    /** Started now, made for later (a link for any time), or scheduled for a date and time. */
+    public const INSTANT = 'instant';
+
+    public const LATER = 'later';
+
+    public const SCHEDULED = 'scheduled';
+
+    /** A "for later" link works this long. */
+    public const LATER_DAYS = 30;
+
+    /** A scheduled meeting can still be used this long after its time. */
+    public const SCHEDULED_GRACE_HOURS = 24;
+
+    /** Meetings made ahead that one person can have waiting. */
+    public const MAX_PLANNED = 20;
+
+    protected $fillable = ['title', 'booking_id', 'max_people', 'minutes', 'kind', 'scheduled_for'];
 
     protected function casts(): array
     {
         return [
             'counted_at' => 'datetime',
+            'scheduled_for' => 'datetime',
             'ends_at' => 'datetime',
             'ended_at' => 'datetime',
             'max_people' => 'integer',
@@ -44,6 +61,7 @@ class Meeting extends Model
         static::creating(function (Meeting $m) {
             $m->code ??= static::newCode();
             $m->status ??= self::OPEN;
+            $m->kind ??= self::INSTANT;
         });
     }
 
@@ -91,7 +109,17 @@ class Meeting extends Model
             return $this->ends_at->isFuture();
         }
 
-        return $this->created_at->gt(now()->subMinutes(self::WAIT_MINUTES));
+        return now()->lt($this->usableUntil());
+    }
+
+    /** Until when a meeting nobody has joined yet can still be used. */
+    public function usableUntil(): \Illuminate\Support\Carbon
+    {
+        return match ($this->kind) {
+            self::LATER => $this->created_at->copy()->addDays(self::LATER_DAYS),
+            self::SCHEDULED => ($this->scheduled_for ?? $this->created_at)->copy()->addHours(self::SCHEDULED_GRACE_HOURS),
+            default => $this->created_at->copy()->addMinutes(self::WAIT_MINUTES),
+        };
     }
 
     /** Open meetings whose time is up, or that nobody joined in time. */
@@ -99,7 +127,10 @@ class Meeting extends Model
     {
         return $q->where('status', self::OPEN)->where(fn ($w) => $w
             ->where('ends_at', '<=', now())
-            ->orWhere(fn ($x) => $x->whereNull('ends_at')->where('created_at', '<=', now()->subMinutes(self::WAIT_MINUTES))));
+            ->orWhere(fn ($x) => $x->whereNull('ends_at')->where(fn ($k) => $k
+                ->where(fn ($i) => $i->where('kind', self::INSTANT)->where('created_at', '<=', now()->subMinutes(self::WAIT_MINUTES)))
+                ->orWhere(fn ($l) => $l->where('kind', self::LATER)->where('created_at', '<=', now()->subDays(self::LATER_DAYS)))
+                ->orWhere(fn ($sc) => $sc->where('kind', self::SCHEDULED)->where('scheduled_for', '<=', now()->subHours(self::SCHEDULED_GRACE_HOURS))))));
     }
 
     /** The least time left that's worth starting a meeting with. */

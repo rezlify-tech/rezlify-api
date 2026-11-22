@@ -21,7 +21,10 @@ use Illuminate\Support\Facades\DB;
  * Video flows browser to browser; the browsers set it up over the presence-meeting.{code} channel.
  *
  *   GET  /api/meetings/today                         can I start one today?
+ *   GET  /api/meetings/recent                        meetings I started or joined, newest first
  *   POST /api/meetings          { title?, booking_id? }   start (or get back the one you have open)
+ *   POST /api/meetings/plan     { title?, scheduled_for? ("2026-11-23T14:30", Lagos) }   a link for later, or scheduled
+ *   GET  /api/meetings/upcoming                      your meetings made ahead that can still be used
  *   GET  /api/meetings/{code}                        the join screen
  *   POST /api/meetings/{code}/join                   join (or rejoin) → connection details
  *   POST /api/meetings/{code}/leave
@@ -44,6 +47,92 @@ class MeetingController extends Controller
             'open' => $open ? $this->present($open, $me) : null,
             'maxPeople' => (int) AppSettings::get('meeting_max_people'),
         ]]);
+    }
+
+    /**
+     * Make a meeting ahead: with a date and time it's scheduled (shown on the day); without, it's a
+     * link to use any time in the next 30 days. Nothing counts until someone else joins.
+     */
+    public function plan(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        abort_unless($me->isActive(), 403, 'Your account cannot do this right now. Please contact support.');
+        abort_unless(AppSettings::get('meetings') === 'on', 403, 'Starting meetings is switched off right now.');
+        $data = $request->validate([
+            'title' => ['nullable', 'string', 'max:80'],
+            'scheduled_for' => ['nullable', 'date_format:Y-m-d\TH:i'],
+        ], ['scheduled_for.date_format' => 'Choose a day and time.']);
+
+        $at = null;
+        if (! empty($data['scheduled_for'])) {
+            $at = \Illuminate\Support\Carbon::createFromFormat('Y-m-d\TH:i', $data['scheduled_for'], 'Africa/Lagos');
+            abort_if($at->lt(now()->subMinutes(5)), 422, 'Choose a time from now on.');
+            abort_if($at->gt(now()->addDays(90)), 422, 'Choose a time within the next 90 days.');
+        }
+
+        $waiting = Meeting::where('host_id', $me->id)->where('status', Meeting::OPEN)->where('kind', '!=', Meeting::INSTANT)->whereNull('counted_at')->count();
+        abort_if($waiting >= Meeting::MAX_PLANNED, 422, 'You have '.Meeting::MAX_PLANNED.' meetings waiting. Use or cancel some first.');
+
+        $meeting = new Meeting([
+            'title' => isset($data['title']) && trim($data['title']) !== '' ? trim($data['title']) : null,
+            'kind' => $at ? Meeting::SCHEDULED : Meeting::LATER,
+            'scheduled_for' => $at?->copy()->utc(),
+            'max_people' => (int) AppSettings::get('meeting_max_people'),
+            'minutes' => (int) AppSettings::get('meeting_minutes'),
+        ]);
+        $meeting->host_id = $me->id;
+        $meeting->save();
+
+        return response()->json([
+            'data' => $this->present($meeting->fresh(), $me),
+            'message' => $at ? 'Meeting scheduled. Share the link with the people you\'re meeting.' : 'Here\'s your link. Share it, and use it any time in the next '.Meeting::LATER_DAYS.' days.',
+        ], 201);
+    }
+
+    /** Your meetings made ahead that can still be used: scheduled ones by time, then links for later. */
+    public function upcoming(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        $list = Meeting::where('host_id', $me->id)
+            ->where('status', Meeting::OPEN)
+            ->where('kind', '!=', Meeting::INSTANT)
+            ->with(['host:id,name,avatar_path', 'participants.user:id,name,avatar_path'])
+            ->get()
+            ->filter(fn (Meeting $m) => $m->isLive())
+            ->sortBy(fn (Meeting $m) => $m->scheduled_for?->timestamp ?? PHP_INT_MAX - $m->created_at->timestamp)
+            ->values();
+
+        return response()->json(['data' => $list->map(fn (Meeting $m) => $this->present($m, $me))->values()]);
+    }
+
+    /** Meetings you started or joined, newest first (the last 10). */
+    public function recent(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        $meetings = Meeting::query()
+            ->where(fn ($q) => $q->where('host_id', $me->id)->orWhereHas('participants', fn ($p) => $p->where('user_id', $me->id)))
+            ->with(['host:id,name,avatar_path', 'participants.user:id,name,avatar_path'])
+            ->latest()
+            ->limit(10)
+            ->get();
+
+        return response()->json(['data' => $meetings->map(function (Meeting $m) use ($me) {
+            $until = $m->ended_at && $m->ends_at ? collect([$m->ended_at, $m->ends_at])->min() : ($m->ended_at ?? ($m->isLive() ? now() : $m->ends_at));
+
+            return [
+                'code' => $m->code,
+                'title' => $m->title,
+                'isHost' => $m->host_id === $me->id,
+                'host' => ['id' => $m->host_id, 'name' => $m->host?->name, 'avatarUrl' => $m->host?->avatar_url],
+                'live' => $m->isLive(),
+                'status' => $m->isLive() ? ($m->counted_at ? 'live' : 'waiting') : 'ended',
+                'endReason' => $m->end_reason,
+                'createdAt' => $m->created_at->toIso8601String(),
+                'startedAt' => $m->counted_at?->toIso8601String(),
+                'minutes' => $m->counted_at && $until ? (int) ceil($m->counted_at->diffInSeconds($until, true) / 60) : 0,
+                'people' => $m->participants->map(fn ($p) => ['id' => $p->user_id, 'name' => $p->user?->name, 'avatarUrl' => $p->user?->avatar_url])->values(),
+            ];
+        })->values()]);
     }
 
     public function start(Request $request): JsonResponse
@@ -173,7 +262,7 @@ class MeetingController extends Controller
 
     private function openFor(User $me): ?Meeting
     {
-        return Meeting::where('host_id', $me->id)->where('status', Meeting::OPEN)->latest()->get()->first(fn (Meeting $m) => $m->isLive());
+        return Meeting::where('host_id', $me->id)->where('status', Meeting::OPEN)->where('kind', Meeting::INSTANT)->latest()->get()->first(fn (Meeting $m) => $m->isLive());
     }
 
     private function find(string $code): Meeting
@@ -200,6 +289,8 @@ class MeetingController extends Controller
         return [
             'code' => $m->code,
             'title' => $m->title,
+            'kind' => $m->kind,
+            'scheduledFor' => $m->scheduled_for?->toIso8601String(),
             'host' => ['id' => $m->host_id, 'name' => $m->host?->name, 'avatarUrl' => $m->host?->avatar_url],
             'isHost' => $m->host_id === $me->id,
             'booking' => $m->booking ? ['id' => $m->booking->id, 'reference' => $m->booking->reference] : null,
@@ -211,7 +302,7 @@ class MeetingController extends Controller
             'startedAt' => $m->counted_at?->toIso8601String(),
             'endsAt' => $m->ends_at?->toIso8601String(),
             // Waiting meetings close after this if nobody joins.
-            'closesAt' => $m->counted_at ? null : $m->created_at->copy()->addMinutes(Meeting::WAIT_MINUTES)->toIso8601String(),
+            'closesAt' => $m->counted_at ? null : $m->usableUntil()->toIso8601String(),
             'people' => $present->map(fn ($p) => ['id' => $p->user_id, 'name' => $p->user?->name, 'avatarUrl' => $p->user?->avatar_url])->values(),
             'youAreIn' => $present->contains('user_id', $me->id),
             'full' => $present->count() >= $m->max_people && ! $present->contains('user_id', $me->id),

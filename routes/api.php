@@ -266,6 +266,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     // Video meetings (up to 4 people, 35 minutes, one start a day)
     Route::get('/meetings/today', [\App\Http\Controllers\Api\MeetingController::class, 'today']);
+    Route::get('/meetings/recent', [\App\Http\Controllers\Api\MeetingController::class, 'recent']);
+    Route::get('/meetings/upcoming', [\App\Http\Controllers\Api\MeetingController::class, 'upcoming']);
+    Route::post('/meetings/plan', [\App\Http\Controllers\Api\MeetingController::class, 'plan'])->middleware('throttle:30,60');
     Route::post('/meetings', [\App\Http\Controllers\Api\MeetingController::class, 'start'])->middleware('throttle:10,60');
     Route::get('/meetings/{code}', [\App\Http\Controllers\Api\MeetingController::class, 'show'])->where('code', '[A-Za-z0-9]{6,12}');
     Route::post('/meetings/{code}/join', [\App\Http\Controllers\Api\MeetingController::class, 'join'])->where('code', '[A-Za-z0-9]{6,12}')->middleware('throttle:30,10');

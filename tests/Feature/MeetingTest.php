@@ -137,3 +137,58 @@ it('follows the admin settings', function () {
     Sanctum::actingAs($this->guest);
     $this->postJson("/api/meetings/{$code}/join")->assertOk()->assertJsonPath('data.minutes', 20);
 });
+
+it('lists the meetings you started or joined', function () {
+    $code = meetingStart();
+    Sanctum::actingAs($this->guest);
+    $this->postJson("/api/meetings/{$code}/join")->assertOk();
+    $this->travel(5)->minutes();
+
+    $this->getJson('/api/meetings/recent')->assertOk()
+        ->assertJsonPath('data.0.code', $code)
+        ->assertJsonPath('data.0.isHost', false)
+        ->assertJsonPath('data.0.status', 'live')
+        ->assertJsonCount(2, 'data.0.people');
+
+    Sanctum::actingAs(User::factory()->create());
+    $this->getJson('/api/meetings/recent')->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('makes a link for later that works for days, and does not count until someone joins', function () {
+    Sanctum::actingAs($this->host);
+    $code = $this->postJson('/api/meetings/plan', ['title' => 'Catch-up'])->assertCreated()
+        ->assertJsonPath('data.kind', 'later')
+        ->assertJsonPath('data.youAreIn', false)
+        ->json('data.code');
+
+    // Days later, still usable; an instant meeting in between is separate.
+    $this->travel(3)->days();
+    $this->artisan('meetings:close')->assertSuccessful();
+    $this->getJson('/api/meetings/upcoming')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.code', $code);
+    $this->postJson('/api/meetings')->assertCreated()->assertJsonPath('data.kind', 'instant');
+
+    Sanctum::actingAs($this->guest);
+    $this->postJson("/api/meetings/{$code}/join")->assertOk()->assertJsonPath('data.status', 'live');
+
+    // Unused "for later" links close after 30 days.
+    Sanctum::actingAs($this->host);
+    $old = $this->postJson('/api/meetings/plan')->assertCreated()->json('data.code');
+    $this->travel(Meeting::LATER_DAYS + 1)->days();
+    $this->artisan('meetings:close')->assertSuccessful();
+    expect(Meeting::where('code', $old)->value('status'))->toBe('ended');
+});
+
+it('schedules a meeting for a day and time, and lists it', function () {
+    Sanctum::actingAs($this->host);
+    $at = now('Africa/Lagos')->addDay()->setTime(14, 30);
+    $this->postJson('/api/meetings/plan', ['title' => 'Logo review', 'scheduled_for' => $at->format('Y-m-d\TH:i')])->assertCreated()
+        ->assertJsonPath('data.kind', 'scheduled');
+    $this->postJson('/api/meetings/plan', ['scheduled_for' => now('Africa/Lagos')->subHour()->format('Y-m-d\TH:i')])->assertStatus(422);
+
+    $this->getJson('/api/meetings/upcoming')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Logo review');
+
+    // A day after its time, unused, it closes.
+    $this->travelTo($at->copy()->addHours(Meeting::SCHEDULED_GRACE_HOURS + 1));
+    $this->artisan('meetings:close')->assertSuccessful();
+    $this->getJson('/api/meetings/upcoming')->assertJsonCount(0, 'data');
+});
