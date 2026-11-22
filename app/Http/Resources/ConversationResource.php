@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 /**
  * A conversation from the signed-in user's side: the ad, the other person,
  * the last message and whether there's anything unread.
- * Load with: listing.coverPhoto, post.photos, post.shop, booking.shop, buyer, seller, latestMessage.
+ * Load with: listing.coverPhoto, listing.user.defaultPayoutAccount, post.photos, post.shop, booking.shop, buyer, seller, latestMessage.
  *
  * @mixin \App\Models\Conversation
  */
@@ -36,6 +36,8 @@ class ConversationResource extends JsonResource
                 'status' => $listing->trashed() ? 'removed' : $listing->status->value,
                 'isAvailable' => ! $listing->trashed() && $listing->status === ListingStatus::Active,
                 'photoUrl' => $listing->coverPhoto?->url,
+                // The buyer can pay with Buy now (Rezlify holds the money) instead of arranging it in chat.
+                'canBuyNow' => $iAmBuyer && ! $listing->trashed() && $listing->canBuyNow(),
             ] : null,
             // Started from a feed post instead of an ad.
             'post' => $this->post ? [

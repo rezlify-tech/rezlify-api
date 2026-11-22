@@ -344,7 +344,7 @@ class ChatController extends Controller
                 ->where('blocks.user_id', $me->id)
                 ->whereRaw('blocks.blocked_user_id = CASE WHEN conversations.buyer_id = ? THEN conversations.seller_id ELSE conversations.buyer_id END', [$me->id])
                 ->limit(1)])
-            ->with(['listing.coverPhoto', 'post.photos', 'post.shop', 'booking.shop', 'buyer', 'seller', 'latestMessage']);
+            ->with(['listing.coverPhoto', 'listing.user.defaultPayoutAccount', 'post.photos', 'post.shop', 'booking.shop', 'buyer', 'seller', 'latestMessage']);
     }
 
     private function load(Conversation $conversation, User $me): Conversation

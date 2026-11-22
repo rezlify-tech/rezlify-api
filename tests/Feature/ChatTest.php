@@ -164,3 +164,19 @@ it('asks the AI about money talk the quick checks miss, and says why', function 
     Sanctum::actingAs($this->buyer);
     expect(collect($this->getJson("/api/conversations/{$id}")->json('messages'))->last()['safety'] ?? null)->toBe('pay_first');
 });
+
+it('tells the buyer in the chat whether they can pay with Buy now', function () {
+    $expected = $this->iphone->fresh()->canBuyNow();
+
+    // Loading everything up front keeps the chat list from querying per ad.
+    \Illuminate\Database\Eloquent\Model::preventLazyLoading();
+    Sanctum::actingAs($this->buyer);
+    $id = startChat()->assertCreated()->json('data.id');
+
+    $this->getJson("/api/conversations/{$id}")->assertOk()->assertJsonPath('conversation.listing.canBuyNow', $expected);
+    $this->getJson('/api/conversations')->assertOk()->assertJsonPath('data.0.listing.canBuyNow', $expected);
+
+    // The seller never gets a Buy now button for their own ad.
+    Sanctum::actingAs($this->seller);
+    $this->getJson("/api/conversations/{$id}")->assertOk()->assertJsonPath('conversation.listing.canBuyNow', false);
+});
