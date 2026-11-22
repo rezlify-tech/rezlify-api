@@ -109,11 +109,12 @@ it('lets the provider hand over files and links, which starts the clock', functi
     $logo = deliveryUpload($id, UploadedFile::fake()->create('Logo final.svg', 40, 'image/svg+xml'));
     $flyer = deliveryUpload($id, UploadedFile::fake()->create('flyer.pdf', 300, 'application/pdf'));
 
-    $this->postJson("/api/bookings/{$id}/deliveries", [
+    $res = $this->postJson("/api/bookings/{$id}/deliveries", [
         'message' => 'Here are your logo files and the flyer.',
         'links' => ['drive.google.com/drive/folders/abc123'],
         'file_ids' => [$logo, $flyer],
-    ])->assertOk()
+    ]);
+    $res->assertOk()
         ->assertJsonPath('data.deliveries.0.number', 1)
         ->assertJsonPath('data.deliveries.0.status', 'submitted')
         ->assertJsonPath('data.deliveries.0.links.0', 'https://drive.google.com/drive/folders/abc123')
@@ -131,6 +132,13 @@ it('lets the provider hand over files and links, which starts the clock', functi
     $this->get($url)->assertOk();
     Sanctum::actingAs(User::factory()->create());
     $this->get($url)->assertNotFound();
+
+    // The booking's signed link downloads straight from the API, for 2 hours.
+    $signed = $res->json('data.deliveries.0.files.0.url');
+    $this->get($signed)->assertOk()->assertDownload('Logo final.svg');
+    $this->get($signed.'0')->assertForbidden();
+    $this->travel(3)->hours();
+    $this->get($signed)->assertForbidden();
 });
 
 it('needs a file or a link, and refuses unsupported files', function () {

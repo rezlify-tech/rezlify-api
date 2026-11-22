@@ -124,6 +124,11 @@ Route::middleware('throttle:api')->group(function () {
         ->where(['booking' => '[0-9A-Za-z]{26}', 'user' => '[0-9A-Za-z]{26}'])
         ->middleware(['signed:relative', 'throttle:60,10'])
         ->name('delivery-upload');
+    // Downloads too: a short-lived signed link, so big files don't pass through the website.
+    Route::get('/delivery-files/{file}', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'signedFile'])
+        ->whereNumber('file')
+        ->middleware(['signed:relative', 'throttle:120,10'])
+        ->name('delivery-file');
     Route::get('/receipts/{code}', ReceiptVerifyController::class)->where('code', '[0-9A-Za-z-]{8,40}')->middleware('throttle:30,1');
     Route::get('/shops/{slug}/reviews', [BookingReviewController::class, 'shop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/rankings/leaders', [RankingController::class, 'leaders']);

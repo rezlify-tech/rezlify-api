@@ -337,7 +337,8 @@ class BookingController extends Controller
                     'id' => $f->id,
                     'name' => $f->name,
                     'size' => $f->size,
-                    'url' => "/api/bookings/{$b->id}/deliveries/{$d->id}/files/{$f->id}",
+                    // Straight from the API with a 2-hour signed link (big files can't pass through the website).
+                    'url' => BookingDeliveryController::signedUrl($f),
                 ])->values(),
                 'status' => $d->status,
                 'response' => $d->response,

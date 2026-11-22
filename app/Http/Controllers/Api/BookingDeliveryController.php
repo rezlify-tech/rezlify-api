@@ -21,7 +21,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   DELETE /api/bookings/{id}/uploads/{file}                               provider: remove an upload before handing over
  *   POST   /api/bookings/{id}/deliveries   { message?, links[]?, file_ids[]? }   provider: hand over
  *   POST   /api/bookings/{id}/changes      { message }                     customer: ask for a change
- *   GET    /api/bookings/{id}/deliveries/{d}/files/{f}                      either side: download
+ *   GET    /api/bookings/{id}/deliveries/{d}/files/{f}                      either side: download (with the session)
+ *   GET    /api/delivery-files/{f}?signature=…                              download with the signed link in the booking (2 hours)
  * Accepting the work is POST /api/bookings/{id}/confirm.
  */
 class BookingDeliveryController extends Controller
@@ -124,6 +125,26 @@ class BookingDeliveryController extends Controller
             ->where('booking_id', $booking->id)
             ->where('booking_delivery_id', $delivery)
             ->firstOrFail();
+
+        return $this->download($f);
+    }
+
+    /** A download with the signed link from the booking (no session needed). */
+    public function signedFile(int $file): StreamedResponse
+    {
+        $f = BookingDeliveryFile::query()->whereKey($file)->whereNotNull('booking_delivery_id')->firstOrFail();
+
+        return $this->download($f);
+    }
+
+    /** The signed download link the booking shows (valid for 2 hours). */
+    public static function signedUrl(BookingDeliveryFile $f): string
+    {
+        return rtrim((string) config('app.url'), '/').URL::temporarySignedRoute('delivery-file', now()->addHours(2), ['file' => $f->id], absolute: false);
+    }
+
+    private function download(BookingDeliveryFile $f): StreamedResponse
+    {
         abort_unless(Storage::disk('local')->exists($f->path), 404);
 
         return Storage::disk('local')->download($f->path, $f->name, [
