@@ -81,7 +81,7 @@ it('lets a business that works online add packages, and shows them on its page',
     $this->getJson("/api/shops/{$this->shop->slug}/packages")->assertOk()->assertJsonCount(2, 'data')
         ->assertJsonPath('data.0.title', 'Logo starter')
         ->assertJsonPath('data.1.trade.name', 'AI video creator');
-    $this->getJson("/api/shops/{$this->shop->slug}")->assertOk()->assertJsonCount(2, 'data.shop.packages');
+    $this->getJson("/api/shops/{$this->shop->slug}")->assertOk()->assertJsonCount(2, 'shop.packages');
 
     // Hidden ones stay off the page.
     $id = ServicePackage::where('title', 'Logo starter')->value('id');
