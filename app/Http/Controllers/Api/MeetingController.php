@@ -70,7 +70,7 @@ class MeetingController extends Controller
             abort_unless($booking && ($booking->customer_id === $me->id || $booking->shop?->user_id === $me->id), 404, 'Booking not found.');
         }
 
-        $meeting = DB::transaction(function () use ($me, $data, $booking) {
+        $meeting = DB::transaction(function () use ($me, $data, $booking, $left) {
             $meeting = new Meeting([
                 'title' => isset($data['title']) && trim($data['title']) !== '' ? trim($data['title']) : ($booking ? "{$booking->tradeName()} · {$booking->reference}" : null),
                 'booking_id' => $booking?->id,
