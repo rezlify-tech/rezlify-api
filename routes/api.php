@@ -162,9 +162,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::patch('/me/business', [BusinessEditController::class, 'update']);
     Route::get('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'mine']);
     Route::post('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'store'])->middleware('throttle:10,60');
-    Route::put('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'update'])->middleware('throttle:120,60');
+    // Saved automatically while they type: generous per minute, still stops abuse.
+    Route::put('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'update'])->middleware('throttle:60,1');
     Route::patch('/me/site/name', [\App\Http\Controllers\Api\SiteController::class, 'rename'])->middleware('throttle:20,60');
-    Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteController::class, 'uploadPhoto'])->middleware('throttle:40,60');
+    Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteController::class, 'uploadPhoto'])->middleware('throttle:60,60');
     Route::post('/me/site/submit', [\App\Http\Controllers\Api\SiteController::class, 'submit'])->middleware('throttle:10,60');
     Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SiteController::class, 'previewLink'])->middleware('throttle:20,60');
     Route::post('/me/site/payment', [\App\Http\Controllers\Api\SiteController::class, 'requestPayment'])->middleware('throttle:5,60');
