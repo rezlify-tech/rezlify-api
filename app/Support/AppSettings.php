@@ -172,11 +172,19 @@ class AppSettings
                 ],
                 'default' => 'off',
             ],
+            'meetings' => [
+                'group' => 'Meetings',
+                'label' => 'Starting video meetings',
+                'hint' => 'While off, nobody can start a meeting. Meetings already running carry on.',
+                'type' => 'choice',
+                'options' => ['on' => 'On', 'off' => 'Off'],
+                'default' => 'on',
+            ],
             'meeting_minutes' => [
                 'group' => 'Meetings',
-                'label' => 'Longest meeting (minutes)',
-                'hint' => 'A video meeting ends for everyone after this. The clock starts when the second person joins.',
-                'type' => 'integer', 'min' => 10, 'max' => 60,
+                'label' => 'Meeting time per account per day (minutes)',
+                'hint' => 'Each account can host meetings for this long each day (Lagos time). It counts from when someone else joins until the meeting ends, so a meeting that ends early leaves time for another.',
+                'type' => 'integer', 'min' => 10, 'max' => 120,
                 'default' => 35,
             ],
             'meeting_max_people' => [
@@ -185,13 +193,6 @@ class AppSettings
                 'hint' => 'Including the person who starts it. Video goes browser to browser, so more than 4 gets slow on mobile data.',
                 'type' => 'integer', 'min' => 2, 'max' => 6,
                 'default' => 4,
-            ],
-            'meetings_per_day' => [
-                'group' => 'Meetings',
-                'label' => 'Meetings each account can start per day',
-                'hint' => 'A start counts once someone else joins. Joining other people\'s meetings doesn\'t count. 0 turns starting meetings off.',
-                'type' => 'integer', 'min' => 0, 'max' => 10,
-                'default' => 1,
             ],
         ];
     }

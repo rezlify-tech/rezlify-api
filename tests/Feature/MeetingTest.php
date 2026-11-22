@@ -29,9 +29,9 @@ function meetingStart(): string
         ->json('data.code');
 }
 
-it('starts the clock when the second person joins, and counts the start then', function () {
+it('starts the clock when the second person joins', function () {
     $code = meetingStart();
-    expect(Meeting::countedToday($this->host->id))->toBe(0);
+    expect(Meeting::minutesLeftToday($this->host->id))->toBe(35);
 
     Sanctum::actingAs($this->guest);
     $this->getJson("/api/meetings/{$code}")->assertOk()->assertJsonPath('data.title', 'Logo review')->assertJsonPath('data.youAreIn', false);
@@ -41,33 +41,42 @@ it('starts the clock when the second person joins, and counts the start then', f
         ->assertJsonCount(2, 'data.people')
         ->assertJsonStructure(['iceServers']);
 
-    expect(Meeting::countedToday($this->host->id))->toBe(1);
     expect(Meeting::first()->ends_at->diffInMinutes(now(), true))->toBeGreaterThan(34);
     Event::assertDispatched(MeetingStarted::class);
 });
 
-it('lets each account start one meeting a day, but join others freely', function () {
+it('gives each account 35 minutes of meetings a day, so an early end leaves time for another', function () {
     $code = meetingStart();
     Sanctum::actingAs($this->guest);
     $this->postJson("/api/meetings/{$code}/join")->assertOk();
 
-    // The host's start is used: ending it doesn't give it back.
+    // 10 minutes in, the host ends it: 25 minutes are left for today.
+    $this->travel(10)->minutes();
     Sanctum::actingAs($this->host);
     $this->postJson("/api/meetings/{$code}/end")->assertOk();
-    $this->postJson('/api/meetings')->assertStatus(429);
-    $this->getJson('/api/meetings/today')->assertOk()->assertJsonPath('data.canStart', false)->assertJsonPath('data.used', 1);
+    $this->getJson('/api/meetings/today')->assertOk()->assertJsonPath('data.canStart', true)->assertJsonPath('data.minutesLeft', 25);
 
-    // The guest joined someone else's: they can still start their own.
+    // The next meeting gets the 25 minutes left.
+    $second = $this->postJson('/api/meetings')->assertCreated()->json('data.code');
+    Sanctum::actingAs($this->guest);
+    $this->postJson("/api/meetings/{$second}/join")->assertOk()->assertJsonPath('data.minutes', 25);
+
+    // Used up: no more today. The guest's own time is untouched.
+    $this->travel(26)->minutes();
+    $this->artisan('meetings:close')->assertSuccessful();
+    Sanctum::actingAs($this->host);
+    $this->postJson('/api/meetings')->assertStatus(429);
+    $this->getJson('/api/meetings/today')->assertJsonPath('data.canStart', false)->assertJsonPath('data.minutesLeft', 0);
     Sanctum::actingAs($this->guest);
     $this->postJson('/api/meetings')->assertCreated();
 
-    // A new day, a new start (midnight in Lagos).
+    // A new day, a new 35 minutes (midnight in Lagos).
     $this->travelTo(now('Africa/Lagos')->addDay()->startOfDay()->addHour());
     Sanctum::actingAs($this->host);
-    $this->postJson('/api/meetings')->assertCreated();
+    $this->getJson('/api/meetings/today')->assertJsonPath('data.minutesLeft', 35);
 });
 
-it('does not count a start that nobody joins, and closes it after a while', function () {
+it('does not use any time while nobody has joined, and closes it after a while', function () {
     $code = meetingStart();
 
     // Starting again gives back the same open meeting.
@@ -76,9 +85,7 @@ it('does not count a start that nobody joins, and closes it after a while', func
     $this->travel(Meeting::WAIT_MINUTES + 1)->minutes();
     $this->artisan('meetings:close')->assertSuccessful();
     expect(Meeting::first()->status)->toBe('ended')->and(Meeting::first()->end_reason)->toBe('unused');
-
-    // Not counted, so they can start another today.
-    $this->postJson('/api/meetings')->assertCreated();
+    expect(Meeting::minutesLeftToday($this->host->id))->toBe(35);
 });
 
 it('ends for everyone when time runs out', function () {
@@ -105,11 +112,11 @@ it('holds up to 4 people, and lets someone rejoin after dropping', function () {
     Sanctum::actingAs($this->guest);
     $this->postJson("/api/meetings/{$code}/join")->assertStatus(409);
 
-    // Someone leaves and rejoins: fine, and it's still one start for the host.
+    // Someone already in joins again (another tab or after a drop): still one seat.
     Sanctum::actingAs($dropped);
+    $this->postJson("/api/meetings/{$code}/join")->assertOk()->assertJsonCount(4, 'data.people');
     $this->postJson("/api/meetings/{$code}/leave")->assertOk();
     $this->postJson("/api/meetings/{$code}/join")->assertOk();
-    expect(Meeting::countedToday($this->host->id))->toBe(1);
 });
 
 it('only lets the host end it for everyone', function () {
@@ -120,16 +127,13 @@ it('only lets the host end it for everyone', function () {
 });
 
 it('follows the admin settings', function () {
-    Setting::set('meeting_minutes', 20);
-    Setting::set('meetings_per_day', 0);
+    Setting::set('meetings', 'off');
     Sanctum::actingAs($this->host);
     $this->postJson('/api/meetings')->assertForbidden();
 
-    Setting::set('meetings_per_day', 2);
+    Setting::set('meetings', 'on');
+    Setting::set('meeting_minutes', 20);
     $code = $this->postJson('/api/meetings')->assertCreated()->assertJsonPath('data.minutes', 20)->json('data.code');
     Sanctum::actingAs($this->guest);
-    $this->postJson("/api/meetings/{$code}/join")->assertOk();
-    Sanctum::actingAs($this->host);
-    $this->postJson("/api/meetings/{$code}/end")->assertOk();
-    $this->postJson('/api/meetings')->assertCreated();
+    $this->postJson("/api/meetings/{$code}/join")->assertOk()->assertJsonPath('data.minutes', 20);
 });

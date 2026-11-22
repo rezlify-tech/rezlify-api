@@ -102,11 +102,33 @@ class Meeting extends Model
             ->orWhere(fn ($x) => $x->whereNull('ends_at')->where('created_at', '<=', now()->subMinutes(self::WAIT_MINUTES))));
     }
 
-    /** Starts that count today (Lagos time) for this host. */
-    public static function countedToday(string $hostId): int
+    /** The least time left that's worth starting a meeting with. */
+    public const MIN_MINUTES = 2;
+
+    /**
+     * Seconds of meeting this host has used today (Lagos time): from when someone joined until
+     * it ended, or until now for one still running.
+     */
+    public static function secondsUsedToday(string $hostId, ?string $except = null): int
     {
         $start = now('Africa/Lagos')->startOfDay()->utc();
 
-        return static::where('host_id', $hostId)->where('counted_at', '>=', $start)->count();
+        return (int) static::where('host_id', $hostId)
+            ->where('counted_at', '>=', $start)
+            ->when($except, fn ($q) => $q->whereKeyNot($except))
+            ->get()
+            ->sum(function (Meeting $m) {
+                $until = collect([$m->ended_at ?? now(), $m->ends_at ?? now()])->min();
+
+                return max(0, $m->counted_at->diffInSeconds($until, false));
+            });
+    }
+
+    /** Whole minutes of meeting time this host has left today. */
+    public static function minutesLeftToday(string $hostId, ?string $except = null): int
+    {
+        $allowed = (int) \App\Support\AppSettings::get('meeting_minutes') * 60;
+
+        return intdiv(max(0, $allowed - static::secondsUsedToday($hostId, $except)), 60);
     }
 }

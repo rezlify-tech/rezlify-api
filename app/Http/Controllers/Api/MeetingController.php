@@ -15,8 +15,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Video meetings with screen sharing. Up to meeting_max_people (4), up to meeting_minutes (35),
- * and meetings_per_day (1) starts per account; a start counts once someone else joins.
+ * Video meetings with screen sharing. Up to meeting_max_people (4) people. Each account can host
+ * meeting_minutes (35) of meetings a day: time counts from when someone else joins until the
+ * meeting ends, so one that ends early leaves time for another.
  * Video flows browser to browser; the browsers set it up over the presence-meeting.{code} channel.
  *
  *   GET  /api/meetings/today                         can I start one today?
@@ -31,16 +32,16 @@ class MeetingController extends Controller
     public function today(Request $request): JsonResponse
     {
         $me = $request->user();
-        $perDay = (int) AppSettings::get('meetings_per_day');
-        $used = Meeting::countedToday($me->id);
+        $on = AppSettings::get('meetings') === 'on';
+        $left = Meeting::minutesLeftToday($me->id);
         $open = $this->openFor($me);
 
         return response()->json(['data' => [
-            'perDay' => $perDay,
-            'used' => $used,
-            'canStart' => $open !== null || ($perDay > 0 && $used < $perDay),
+            'on' => $on,
+            'minutesPerDay' => (int) AppSettings::get('meeting_minutes'),
+            'minutesLeft' => $left,
+            'canStart' => $open !== null || ($on && $left >= Meeting::MIN_MINUTES),
             'open' => $open ? $this->present($open, $me) : null,
-            'minutes' => (int) AppSettings::get('meeting_minutes'),
             'maxPeople' => (int) AppSettings::get('meeting_max_people'),
         ]]);
     }
@@ -59,11 +60,9 @@ class MeetingController extends Controller
             return $this->joined($open, $me, 'Your meeting is still open.');
         }
 
-        $perDay = (int) AppSettings::get('meetings_per_day');
-        abort_if($perDay === 0, 403, 'Meetings are switched off right now.');
-        abort_if(Meeting::countedToday($me->id) >= $perDay, 429, $perDay === 1
-            ? 'You\'ve already had a meeting today. You can start another one tomorrow, or join someone else\'s.'
-            : "You've had {$perDay} meetings today. You can start another one tomorrow, or join someone else's.");
+        abort_unless(AppSettings::get('meetings') === 'on', 403, 'Starting meetings is switched off right now.');
+        $left = Meeting::minutesLeftToday($me->id);
+        abort_if($left < Meeting::MIN_MINUTES, 429, 'You\'ve used your '.AppSettings::get('meeting_minutes').' minutes of meetings for today. You can start again tomorrow, or join someone else\'s.');
 
         $booking = null;
         if (! empty($data['booking_id'])) {
@@ -76,7 +75,8 @@ class MeetingController extends Controller
                 'title' => isset($data['title']) && trim($data['title']) !== '' ? trim($data['title']) : ($booking ? "{$booking->tradeName()} · {$booking->reference}" : null),
                 'booking_id' => $booking?->id,
                 'max_people' => (int) AppSettings::get('meeting_max_people'),
-                'minutes' => (int) AppSettings::get('meeting_minutes'),
+                // What's left today; set again when the clock starts.
+                'minutes' => $left,
             ]);
             $meeting->host_id = $me->id;
             $meeting->save();
@@ -85,7 +85,7 @@ class MeetingController extends Controller
             return $meeting;
         });
 
-        return $this->joined($meeting->fresh(), $me, 'Meeting ready. Share the link; your time starts when someone joins.', 201);
+        return $this->joined($meeting->fresh(), $me, "Meeting ready. Share the link; your {$left} minutes start when someone joins.", 201);
     }
 
     public function show(Request $request, string $code): JsonResponse
@@ -116,9 +116,11 @@ class MeetingController extends Controller
                 $m->participants()->create(['user_id' => $me->id, 'joined_at' => now()]);
             }
 
-            // The second person: the start counts, and the clock starts now.
+            // The second person: the clock starts now, with the host's time left today.
             if ($m->host_id !== $me->id && $m->counted_at === null) {
-                $m->forceFill(['counted_at' => now(), 'ends_at' => now()->addMinutes($m->minutes)])->save();
+                $left = Meeting::minutesLeftToday($m->host_id, except: $m->id);
+                abort_if($left < 1, 409, 'The person who started this meeting has no meeting time left today.');
+                $m->forceFill(['counted_at' => now(), 'minutes' => $left, 'ends_at' => now()->addMinutes($left)])->save();
                 $started = true;
             }
 
