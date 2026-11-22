@@ -37,7 +37,7 @@ class BookingMoney
     /**
      * @param  list<array{label: string, amount: int}>  $items  amounts in kobo
      */
-    public function sendInvoice(Booking $booking, User $artisan, array $items, ?string $note, ?array $terms = null): Booking
+    public function sendInvoice(Booking $booking, User $artisan, array $items, ?string $note, ?array $terms = null, bool $notify = true): Booking
     {
         $this->require($booking->shop?->user_id === $artisan->id, 'Only the artisan can send an invoice.', 403);
         $this->require(in_array($booking->status, [Booking::ACCEPTED, Booking::QUOTED], true), 'You can only send an invoice for an accepted booking that isn\'t paid yet.', 409);
@@ -69,7 +69,9 @@ class BookingMoney
             ])->save();
         });
 
-        Emails::bookingInvoiced($booking);
+        if ($notify) {
+            Emails::bookingInvoiced($booking);
+        }
 
         return $booking->refresh();
     }
@@ -148,6 +150,12 @@ class BookingMoney
             }
 
             $booking->forceFill(['status' => Booking::PAID, 'paid_at' => now()])->save();
+
+            // A package's days count from the day it's paid for.
+            if ($booking->service_package_id && ($days = (int) ($booking->terms['days'] ?? 0)) > 0) {
+                $due = now('Africa/Lagos')->startOfDay()->addDays($days)->toDateString();
+                $booking->forceFill(['due_on' => $due, 'terms' => array_merge($booking->terms, ['due_on' => $due])])->save();
+            }
 
             return $booking;
         });

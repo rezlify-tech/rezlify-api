@@ -110,6 +110,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::post('/artisans/match', ArtisanMatchController::class)->middleware('throttle:12,1');
     Route::get('/rankings', [RankingController::class, 'index']);
     Route::get('/shops/{slug}/portfolio', [PortfolioController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
+    Route::get('/shops/{slug}/packages', [\App\Http\Controllers\Api\PackageController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/lawyers', [LawyerController::class, 'index']);
     // The feed: only while staff have it switched on (Settings → Feed).
     Route::middleware(EnsureFeedOn::class)->group(function () {
@@ -159,6 +160,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/lawyer', [LawyerController::class, 'mine']);
     Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60');
     Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60');
+    Route::get('/me/packages', [\App\Http\Controllers\Api\PackageController::class, 'mine']);
+    Route::post('/me/packages', [\App\Http\Controllers\Api\PackageController::class, 'store'])->middleware('throttle:30,60');
+    Route::post('/me/packages/order', [\App\Http\Controllers\Api\PackageController::class, 'order']);
+    Route::patch('/me/packages/{id}', [\App\Http\Controllers\Api\PackageController::class, 'update'])->whereNumber('id')->middleware('throttle:60,60');
+    Route::delete('/me/packages/{id}', [\App\Http\Controllers\Api\PackageController::class, 'destroy'])->whereNumber('id');
+    Route::post('/packages/{id}/buy', [\App\Http\Controllers\Api\PackageController::class, 'buy'])->whereNumber('id')->middleware(['throttle:10,60', \App\Http\Middleware\EnsureEmailIsVerified::class]);
     Route::get('/me/portfolio', [PortfolioController::class, 'mine']);
     Route::post('/me/portfolio', [PortfolioController::class, 'store'])->middleware('throttle:20,60');
     Route::post('/me/portfolio/order', [PortfolioController::class, 'order']);

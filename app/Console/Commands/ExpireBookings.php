@@ -28,7 +28,14 @@ class ExpireBookings extends Command
             }
         });
 
-        $this->info("Closed {$count} unanswered booking request(s).");
+        // Package orders never paid for: close them after a while, so they don't block new orders.
+        $stale = Booking::query()
+            ->where('status', Booking::QUOTED)
+            ->whereNotNull('service_package_id')
+            ->where('invoiced_at', '<', now()->subDays(Booking::UNPAID_PACKAGE_DAYS))
+            ->update(['status' => Booking::CANCELLED, 'cancelled_at' => now()]);
+
+        $this->info("Closed {$count} unanswered booking request(s) and {$stale} unpaid package order(s).");
 
         return self::SUCCESS;
     }

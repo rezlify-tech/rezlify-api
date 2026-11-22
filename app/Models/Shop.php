@@ -87,6 +87,18 @@ class Shop extends Model
     public const SERVICES_REJECTED = 'rejected';
 
     /** Its services are checked and showing: listed among artisans and bookable (when the business is live). */
+    /** Ready-made offers at a fixed price, in the owner's order. */
+    public function packages(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ServicePackage::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** Packages are for work done online: the business must offer it. */
+    public function sellsPackages(): bool
+    {
+        return $this->offersServices() && in_array('online', $this->service_modes ?? [], true);
+    }
+
     public function offersServices(): bool
     {
         return $this->trade !== null && $this->services_status === self::SERVICES_ACTIVE;

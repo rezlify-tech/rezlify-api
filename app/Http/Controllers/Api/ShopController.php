@@ -80,6 +80,8 @@ class ShopController extends Controller
                 'lawyer' => \App\Support\LawyerPresenter::forShop($shop),
                 // Best work, in the owner's order (up to 10 projects).
                 'portfolio' => $shop->portfolio()->with('photos')->get()->map(fn ($p) => PortfolioController::present($p))->values(),
+                // Ready-made offers at a fixed price (online work only).
+                'packages' => $shop->sellsPackages() ? $shop->packages()->where('active', true)->get()->map(fn ($p) => $p->present())->values() : [],
                 'categories' => collect($shop->categories ?? [])
                     ->map(fn ($slug) => ['slug' => $slug, 'name' => $categoryNames[$slug] ?? null])
                     ->filter(fn ($c) => $c['name'] !== null)

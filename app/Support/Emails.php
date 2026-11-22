@@ -558,6 +558,23 @@ class Emails
         ));
     }
 
+    /** A customer ordered a package: the provider hears now, and again once it's paid. */
+    public static function packageOrdered(\App\Models\Booking $booking, \App\Models\ServicePackage $package): void
+    {
+        $customer = $booking->customer;
+        self::send($booking->shop?->user, new RezlifyEmail(
+            'package_ordered',
+            "New order: {$package->title}",
+            'Someone ordered your package',
+            [
+                "{$customer?->name} ordered \"{$package->title}\" (".self::naira($package->price_naira * 100).", booking {$booking->reference}).",
+                "We'll tell you when they pay. Your {$package->delivery_days} day".($package->delivery_days === 1 ? '' : 's')." start then. Read what they need in the booking.",
+            ],
+            'See the order',
+            '/account/bookings?tab=requests',
+        ));
+    }
+
     /** Work handed over online: the customer checks it, accepts or asks for a change. */
     public static function bookingDelivered(\App\Models\Booking $booking, \App\Models\BookingDelivery $delivery, int $hours): void
     {

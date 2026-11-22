@@ -53,6 +53,9 @@ class Booking extends Model
     /** How long an artisan has to answer a request. */
     public const ANSWER_WITHIN_HOURS = 48;
 
+    /** Package orders not paid for within this many days are closed. */
+    public const UNPAID_PACKAGE_DAYS = 7;
+
     /** How many open requests one customer can have with one artisan. */
     public const MAX_OPEN_PER_ARTISAN = 3;
 
@@ -103,6 +106,12 @@ class Booking extends Model
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class)->withTrashed();
+    }
+
+    /** The package bought, when the booking came from one. */
+    public function package(): BelongsTo
+    {
+        return $this->belongsTo(ServicePackage::class, 'service_package_id');
     }
 
     public function city(): BelongsTo

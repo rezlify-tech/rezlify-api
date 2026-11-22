@@ -284,6 +284,8 @@ class BookingController extends Controller
             'reference' => $b->reference,
             'status' => $b->status,
             'trade' => ['slug' => $b->trade, 'name' => $b->tradeName()],
+            // Bought as a package (already priced, no request to answer).
+            'fromPackage' => $b->service_package_id !== null,
             'mode' => $b->mode,
             'details' => $b->details ?? [],
             'note' => $b->note,
