@@ -184,7 +184,8 @@ class Emails
         }
 
         $from = User::find($message->sender_id);
-        $listing = Listing::withTrashed()->find($conversation->listing_id);
+        $listing = $conversation->listing_id ? Listing::withTrashed()->find($conversation->listing_id) : null;
+        $booking = $conversation->booking_id ? \App\Models\Booking::find($conversation->booking_id) : null;
         $preview = $message->type->value === 'image'
             ? 'Sent you a photo'
             : '"'.mb_strimwidth(trim((string) $message->body), 0, 140, '…').'"';
@@ -194,12 +195,67 @@ class Emails
             "{$from?->name} sent you a message",
             'New message',
             [
-                "{$from?->name} wrote about ".($listing?->title ?? ($conversation->post_id ? 'a post in the feed' : 'an ad')).':',
+                "{$from?->name} wrote about ".($booking
+                    ? "the {$booking->tradeName()} job ({$booking->reference})"
+                    : ($listing?->title ?? ($conversation->post_id ? 'a post in the feed' : 'an ad'))).':',
                 $preview,
             ],
             'Reply',
             "/messages/{$conversation->id}",
             'Never pay before seeing the item, and never pay outside Rezlify. Use Buy now to keep your money safe. You can turn off message emails in Settings.',
+        ));
+    }
+
+    /* ------------------------------ meetings ------------------------------ */
+
+    /** A meeting was scheduled with you (from a booking or its chat): the link, straight away. */
+    public static function meetingScheduled(\App\Models\Meeting $meeting, User $by, ?User $to, ?\App\Models\Booking $booking = null): void
+    {
+        if (! $to || ! $meeting->scheduled_for) {
+            return;
+        }
+        $when = $meeting->scheduled_for->copy()->setTimezone('Africa/Lagos')->format('l j F, g:ia');
+
+        self::send($to, new RezlifyEmail(
+            'meeting_scheduled',
+            "{$by->name} scheduled a video meeting with you",
+            'Video meeting scheduled',
+            array_values(array_filter([
+                "{$by->name} scheduled a video meeting".($booking ? " about the {$booking->tradeName()} job ({$booking->reference})" : '').'.',
+                $meeting->title ? "Title: {$meeting->title}" : null,
+                "When: {$when} (Nigeria time).",
+                "Link: {$meeting->url()}",
+                'We\'ll remind you 15 minutes before. A computer works best for sharing screens.',
+            ])),
+            'Open the meeting',
+            $meeting->url(),
+        ));
+    }
+
+    /**
+     * A reminder about a scheduled meeting.
+     * $stage: "day" (the morning of the day) or "soon" (15 minutes before).
+     */
+    public static function meetingReminder(\App\Models\Meeting $meeting, User $to, string $stage): void
+    {
+        if (! $meeting->scheduled_for) {
+            return;
+        }
+        $time = $meeting->scheduled_for->copy()->setTimezone('Africa/Lagos')->format('g:ia');
+        $what = $meeting->title ?: 'Your video meeting';
+
+        self::send($to, new RezlifyEmail(
+            'meeting_reminder_'.$stage,
+            $stage === 'soon' ? "Starting in 15 minutes: {$what}" : "Today at {$time}: {$what}",
+            $stage === 'soon' ? 'Your meeting starts soon' : 'You have a meeting today',
+            [
+                $stage === 'soon'
+                    ? "{$what} starts at {$time}. Join a minute early to check your camera and mic."
+                    : "{$what} is today at {$time} (Nigeria time).",
+                "Link: {$meeting->url()}",
+            ],
+            $stage === 'soon' ? 'Join the meeting' : 'Open the meeting',
+            $meeting->url(),
         ));
     }
 
@@ -442,6 +498,25 @@ class Emails
             ])),
             'See the booking',
             '/account/bookings',
+            self::SAFETY,
+        ));
+    }
+
+    /** The artisan opened the project chat (or replied in it) instead of answering yes or no. */
+    public static function bookingDiscussing(\App\Models\Booking $booking): void
+    {
+        $shop = $booking->shop;
+        $chat = \App\Models\Conversation::where('booking_id', $booking->id)->value('id');
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_discussing',
+            "{$shop?->name} wants to talk about your request",
+            'Let\'s talk it through',
+            [
+                "{$shop?->name} replied to your {$booking->tradeName()} request ({$booking->reference}) and wants to agree the details with you first.",
+                'Chat, share photos or start a video meeting. When you\'re both happy, they\'ll send a quote; you agree to it by paying, and Rezlify holds the money until the work is done.',
+            ],
+            'Open the chat',
+            $chat ? "/messages/{$chat}" : '/account/bookings?tab=mine',
             self::SAFETY,
         ));
     }

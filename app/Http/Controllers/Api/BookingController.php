@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Shop;
 use App\Models\User;
+use App\Services\Bookings\BookingChat;
 use App\Support\BookingForms;
 use App\Support\Emails;
 use App\Support\ImageStore;
@@ -210,6 +211,23 @@ class BookingController extends Controller
         return response()->json(['data' => $this->present($booking, $me), 'message' => 'Accepted. We\'ve let '.$booking->customer->name.' know.']);
     }
 
+    /**
+     * POST /api/bookings/{id}/discuss: open the project chat (customer or artisan).
+     * For the artisan, opening it on a new request answers it: they're talking it through.
+     */
+    public function discuss(Request $request, string $id): JsonResponse
+    {
+        $me = $request->user();
+        $booking = $this->findFor($me, $id);
+        [$conversation, $answered] = BookingChat::open($booking, $me);
+
+        return response()->json([
+            'conversationId' => $conversation->id,
+            'data' => $this->present($booking->refresh(), $me),
+            'message' => $answered ? 'We\'ve told '.$booking->customer->name.' you\'d like to talk it through.' : null,
+        ]);
+    }
+
     public function decline(Request $request, string $id): JsonResponse
     {
         $me = $request->user();
@@ -278,6 +296,7 @@ class BookingController extends Controller
         $waiting = $b->status === Booking::REQUESTED && ! $b->expires_at?->isPast();
         $review = $b->relationLoaded('review') ? $b->review : $b->review()->with('photos')->first();
         $changesUsed = \App\Services\Bookings\BookingDeliveries::changesUsed($b);
+        $conversationId = \App\Models\Conversation::where('booking_id', $b->id)->value('id');
 
         return [
             'id' => $b->id,
@@ -300,6 +319,8 @@ class BookingController extends Controller
             'expiresAt' => $b->expires_at?->toIso8601String(),
             'respondedAt' => $b->responded_at?->toIso8601String(),
             'viewer' => $isArtisan ? 'artisan' : 'customer',
+            // The project chat, once someone has opened it.
+            'conversationId' => $conversationId,
             'shop' => [
                 'slug' => $shop?->slug,
                 'name' => $shop?->name,
@@ -381,7 +402,12 @@ class BookingController extends Controller
                 'accept' => $isArtisan && $waiting,
                 'decline' => $isArtisan && $waiting,
                 'cancel' => ! $isArtisan && in_array($b->status, Booking::CANCELLABLE, true),
-                'invoice' => $isArtisan && in_array($b->status, [Booking::ACCEPTED, Booking::QUOTED], true),
+                // Sending a quote straight away also answers a new request.
+                'invoice' => $isArtisan && ($waiting || in_array($b->status, [Booking::ACCEPTED, Booking::QUOTED], true)),
+                // Talk it through in the project chat (open, or still open for follow-ups once done).
+                'discuss' => $conversationId !== null || (! in_array($b->status, BookingChat::CLOSED, true) && ($b->status !== Booking::REQUESTED || $waiting)),
+                // Video meetings about the booking (start now or schedule), while it's in progress.
+                'meet' => in_array($b->status, Booking::OPEN, true) && ($b->status !== Booking::REQUESTED || $waiting),
                 'pay' => ! $isArtisan && $b->status === Booking::QUOTED,
                 'done' => $isArtisan && $b->status === Booking::PAID && $b->done_at === null,
                 'confirm' => ! $isArtisan && $b->status === Booking::PAID,

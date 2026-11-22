@@ -40,7 +40,9 @@ class BookingMoney
     public function sendInvoice(Booking $booking, User $artisan, array $items, ?string $note, ?array $terms = null, bool $notify = true): Booking
     {
         $this->require($booking->shop?->user_id === $artisan->id, 'Only the artisan can send an invoice.', 403);
-        $this->require(in_array($booking->status, [Booking::ACCEPTED, Booking::QUOTED], true), 'You can only send an invoice for an accepted booking that isn\'t paid yet.', 409);
+        // A new request can be quoted straight away: sending the quote answers it.
+        $waiting = $booking->status === Booking::REQUESTED && ! $booking->expires_at?->isPast();
+        $this->require($waiting || in_array($booking->status, [Booking::ACCEPTED, Booking::QUOTED], true), 'You can only send a quote for a booking that isn\'t paid or closed.', 409);
         $this->require($artisan->canReceivePayments(), 'Verify your ID and add your bank account before sending invoices, so we can pay you.', 422);
 
         $total = array_sum(array_column($items, 'amount'));
@@ -62,6 +64,7 @@ class BookingMoney
                 'charge_amount' => $charge,
                 'artisan_amount' => $total - $fee,
                 'invoiced_at' => now(),
+                'responded_at' => $booking->responded_at ?? now(),
                 // The terms go with the quote; a new quote replaces them and needs agreeing again.
                 'terms' => $terms,
                 'due_on' => $terms['due_on'] ?? null,
@@ -161,6 +164,7 @@ class BookingMoney
         });
 
         if ($booking) {
+            BookingChat::paid($booking);
             Emails::bookingPaid($booking->fresh(['shop.user', 'customer']));
         }
 

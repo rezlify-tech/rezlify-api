@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 /**
  * A conversation from the signed-in user's side: the ad, the other person,
  * the last message and whether there's anything unread.
- * Load with: listing.coverPhoto, post.photos, post.shop, buyer, seller, latestMessage.
+ * Load with: listing.coverPhoto, post.photos, post.shop, booking.shop, buyer, seller, latestMessage.
  *
  * @mixin \App\Models\Conversation
  */
@@ -45,7 +45,23 @@ class ConversationResource extends JsonResource
                 'byBusiness' => $this->post->shop?->name,
                 'isMine' => $this->post->user_id === $me->id,
             ] : null,
-            'about' => $this->post_id !== null ? 'post' : ($this->listing_id !== null ? 'listing' : 'none'),
+            // A project chat: the booking it's about (the full booking comes from /api/bookings/{id}).
+            'booking' => ($b = $this->booking) ? [
+                'id' => $b->id,
+                'reference' => $b->reference,
+                'status' => $b->status,
+                'trade' => $b->tradeName(),
+                'mode' => $b->mode,
+                'shopName' => $b->shop?->name,
+                'shopSlug' => $b->shop?->slug,
+                // You're the artisan or professional (you send quotes), or the customer (you pay).
+                'viewer' => $b->shop?->user_id === $me->id ? 'artisan' : 'customer',
+                // Naira. The customer sees what they pay; the artisan sees their price.
+                'quote' => $b->invoice_total !== null
+                    ? intdiv($b->shop?->user_id === $me->id ? (int) $b->invoice_total : $b->customerTotal(), 100)
+                    : null,
+            ] : null,
+            'about' => $this->booking_id !== null ? 'booking' : ($this->post_id !== null ? 'post' : ($this->listing_id !== null ? 'listing' : 'none')),
             'otherUser' => [
                 'id' => $other->id,
                 'name' => $other->name,

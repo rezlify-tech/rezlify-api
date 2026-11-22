@@ -183,6 +183,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/business/bookings', [BookingController::class, 'incoming']);
     Route::get('/bookings/{id}', [BookingController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/accept', [BookingController::class, 'accept'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/discuss', [BookingController::class, 'discuss'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60');
     Route::post('/bookings/{id}/decline', [BookingController::class, 'decline'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/cancel', [BookingController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/invoice', [BookingMoneyController::class, 'invoice'])->where('id', '[0-9A-Za-z]{26}');

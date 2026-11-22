@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /**
  * A customer booking an artisan for a job.
  *   requested → accepted | declined | cancelled (by the customer) | expired (no answer in time)
+ *   (Accepted means "talking it through": the artisan opened the chat or replied in it.
+ *    Sending a quote straight away moves a request to quoted.)
  *   accepted → quoted (invoice sent) → paid (Rezlify holds the money) → completed (artisan paid)
  *   paid → disputed (staff decide) → completed | refunded;  paid → refunded (artisan can't do it)
  * Amounts are in kobo. A completed booking counts towards the artisan's ranking.
@@ -112,6 +114,12 @@ class Booking extends Model
     public function package(): BelongsTo
     {
         return $this->belongsTo(ServicePackage::class, 'service_package_id');
+    }
+
+    /** The project chat between the customer and the artisan, once one of them opens it. */
+    public function conversation(): HasOne
+    {
+        return $this->hasOne(Conversation::class);
     }
 
     public function city(): BelongsTo

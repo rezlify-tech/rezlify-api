@@ -49,6 +49,8 @@ class Meeting extends Model
         return [
             'counted_at' => 'datetime',
             'scheduled_for' => 'datetime',
+            'day_reminded_at' => 'datetime',
+            'soon_reminded_at' => 'datetime',
             'ends_at' => 'datetime',
             'ended_at' => 'datetime',
             'max_people' => 'integer',
@@ -76,6 +78,14 @@ class Meeting extends Model
         } while (strlen($code) < 10 || static::where('code', $code)->exists());
 
         return $code;
+    }
+
+    /** The link to share and put in emails, e.g. https://meet.rezlify.com/ABCDEFGH23 */
+    public function url(): string
+    {
+        $base = config('rezlify.meet_url') ?: config('rezlify.web_url').'/meet';
+
+        return "{$base}/{$this->code}";
     }
 
     public function host(): BelongsTo

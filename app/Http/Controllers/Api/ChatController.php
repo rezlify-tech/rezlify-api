@@ -24,13 +24,16 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Buyer and seller chat. One conversation per buyer per ad.
+ * Chats. Three kinds:
+ *   sale     one conversation per buyer per ad (or feed post)
+ *   project  one per booking, between the customer and the artisan (see BookingChat)
+ *   (a chat with neither is a plain conversation)
  */
 class ChatController extends Controller
 {
     private const PAGE = 50;
 
-    /** GET /api/conversations?filter=all|buying|selling|unread */
+    /** GET /api/conversations?filter=all|buying|selling|projects|unread */
     public function index(Request $request): AnonymousResourceCollection
     {
         $me = $request->user();
@@ -39,6 +42,7 @@ class ChatController extends Controller
         $conversations = $this->baseQuery($me)
             ->when($request->query('filter') === 'buying', fn ($q) => $q->where('buyer_id', $me->id))
             ->when($request->query('filter') === 'selling', fn ($q) => $q->where('seller_id', $me->id))
+            ->when($request->query('filter') === 'projects', fn ($q) => $q->whereNotNull('booking_id'))
             ->when($request->query('filter') === 'unread', fn ($q) => $this->whereUnread($q, $me))
             ->paginate(30)
             ->withQueryString();
@@ -251,6 +255,9 @@ class ChatController extends Controller
         $this->announce(new MessageSent($message, $conversation->buyer_id, $conversation->seller_id));
         Emails::newMessage($message, $conversation);
 
+        // Project chat: the artisan replying to a new request answers it (they're talking it through).
+        \App\Services\Bookings\BookingChat::artisanSpoke($conversation, $me);
+
         // A closer (AI) look at money talk and photos, in the background.
         if (\App\Jobs\ScanMessageForScams::worthChecking($message)) {
             \App\Jobs\ScanMessageForScams::dispatch($message)->afterCommit();
@@ -337,7 +344,7 @@ class ChatController extends Controller
                 ->where('blocks.user_id', $me->id)
                 ->whereRaw('blocks.blocked_user_id = CASE WHEN conversations.buyer_id = ? THEN conversations.seller_id ELSE conversations.buyer_id END', [$me->id])
                 ->limit(1)])
-            ->with(['listing.coverPhoto', 'post.photos', 'post.shop', 'buyer', 'seller', 'latestMessage']);
+            ->with(['listing.coverPhoto', 'post.photos', 'post.shop', 'booking.shop', 'buyer', 'seller', 'latestMessage']);
     }
 
     private function load(Conversation $conversation, User $me): Conversation

@@ -39,6 +39,28 @@ class MessagePayload
                 'id' => $meta['orderId'],
                 'status' => $meta['status'] ?? null,
             ] : null,
+            // Project chats: a quote card (live status comes from the booking itself)…
+            'quote' => ! $unsent && ($meta['kind'] ?? null) === 'quote' ? [
+                'bookingId' => $meta['bookingId'] ?? null,
+                'total' => (int) ($meta['total'] ?? 0),
+                'customerTotal' => (int) ($meta['customerTotal'] ?? 0),
+                'lines' => (int) ($meta['lines'] ?? 0),
+                'dueOn' => $meta['dueOn'] ?? null,
+                'sentAt' => $meta['sentAt'] ?? null,
+            ] : null,
+            // …a video meeting card with its link…
+            'meeting' => ! $unsent && ($meta['kind'] ?? null) === 'meeting' ? [
+                'code' => $meta['code'] ?? null,
+                'title' => $meta['title'] ?? null,
+                'kind' => $meta['meetingKind'] ?? null,
+                'scheduledFor' => $meta['scheduledFor'] ?? null,
+                'url' => $meta['url'] ?? null,
+            ] : null,
+            // …and booking notes ("Paid ₦…") that link to the booking.
+            'booking' => ($meta['kind'] ?? null) === 'booking' && isset($meta['bookingId']) ? [
+                'id' => $meta['bookingId'],
+                'event' => $meta['event'] ?? null,
+            ] : null,
             'replyTo' => $m->reply_to_id && $m->relationLoaded('replyTo') && $m->replyTo ? [
                 'id' => $m->replyTo->id,
                 'senderId' => $m->replyTo->sender_id,
@@ -58,6 +80,9 @@ class MessagePayload
     {
         if ($m->isUnsent()) {
             return 'Deleted message';
+        }
+        if ($m->type === MessageType::Quote || $m->type === MessageType::Meeting) {
+            return (string) $m->body; // "Quote: ₦25,000", "Video meeting · Fri 27 Nov, 3:00pm"
         }
         if ($m->type === MessageType::Image) {
             return $m->body ? 'Photo: '.mb_strimwidth($m->body, 0, 80, '…') : 'Photo';

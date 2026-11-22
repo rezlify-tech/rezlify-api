@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Meeting;
 use App\Models\User;
+use App\Services\Bookings\BookingChat;
 use App\Support\AppSettings;
 use App\Support\IceServers;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,9 @@ use Illuminate\Support\Facades\DB;
  *   GET  /api/meetings/today                         can I start one today?
  *   GET  /api/meetings/recent                        meetings I started or joined, newest first
  *   POST /api/meetings          { title?, booking_id? }   start (or get back the one you have open)
- *   POST /api/meetings/plan     { title?, scheduled_for? ("2026-11-23T14:30", Lagos) }   a link for later, or scheduled
+ *   POST /api/meetings/plan     { title?, scheduled_for? ("2026-11-23T14:30", Lagos), booking_id? }   a link for later, or scheduled
+ * With booking_id, the link also goes into the booking's chat (and scheduled ones are emailed to the other person).
+ * Scheduled meetings get reminders: the morning of the day (if made a day or more ahead) and 15 minutes before.
  *   GET  /api/meetings/upcoming                      your meetings made ahead that can still be used
  *   GET  /api/meetings/{code}                        the join screen
  *   POST /api/meetings/{code}/join                   join (or rejoin) → connection details
@@ -61,7 +64,9 @@ class MeetingController extends Controller
         $data = $request->validate([
             'title' => ['nullable', 'string', 'max:80'],
             'scheduled_for' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'booking_id' => ['nullable', 'string', 'size:26'],
         ], ['scheduled_for.date_format' => 'Choose a day and time.']);
+        $booking = $this->bookingFor($me, $data['booking_id'] ?? null);
 
         $at = null;
         if (! empty($data['scheduled_for'])) {
@@ -74,7 +79,8 @@ class MeetingController extends Controller
         abort_if($waiting >= Meeting::MAX_PLANNED, 422, 'You have '.Meeting::MAX_PLANNED.' meetings waiting. Use or cancel some first.');
 
         $meeting = new Meeting([
-            'title' => isset($data['title']) && trim($data['title']) !== '' ? trim($data['title']) : null,
+            'title' => isset($data['title']) && trim($data['title']) !== '' ? trim($data['title']) : ($booking ? $this->bookingTitle($booking) : null),
+            'booking_id' => $booking?->id,
             'kind' => $at ? Meeting::SCHEDULED : Meeting::LATER,
             'scheduled_for' => $at?->copy()->utc(),
             'max_people' => (int) AppSettings::get('meeting_max_people'),
@@ -83,9 +89,19 @@ class MeetingController extends Controller
         $meeting->host_id = $me->id;
         $meeting->save();
 
+        // About a booking: the link goes into its chat now (and, when scheduled, by email to the other person).
+        if ($booking) {
+            BookingChat::meeting($booking, $meeting, $me);
+        }
+
         return response()->json([
             'data' => $this->present($meeting->fresh(), $me),
-            'message' => $at ? 'Meeting scheduled. Share the link with the people you\'re meeting.' : 'Here\'s your link. Share it, and use it any time in the next '.Meeting::LATER_DAYS.' days.',
+            'message' => match (true) {
+                $booking && $at => 'Meeting scheduled. We\'ve sent the link in your chat and by email, and we\'ll remind you both 15 minutes before.',
+                $booking => 'Here\'s your link. We\'ve sent it in your chat too.',
+                (bool) $at => 'Meeting scheduled. Share the link with the people you\'re meeting. We\'ll remind you 15 minutes before.',
+                default => 'Here\'s your link. Share it, and use it any time in the next '.Meeting::LATER_DAYS.' days.',
+            },
         ], 201);
     }
 
@@ -153,15 +169,11 @@ class MeetingController extends Controller
         $left = Meeting::minutesLeftToday($me->id);
         abort_if($left < Meeting::MIN_MINUTES, 429, 'You\'ve used your '.AppSettings::get('meeting_minutes').' minutes of meetings for today. You can start again tomorrow, or join someone else\'s.');
 
-        $booking = null;
-        if (! empty($data['booking_id'])) {
-            $booking = Booking::with('shop')->find($data['booking_id']);
-            abort_unless($booking && ($booking->customer_id === $me->id || $booking->shop?->user_id === $me->id), 404, 'Booking not found.');
-        }
+        $booking = $this->bookingFor($me, $data['booking_id'] ?? null);
 
         $meeting = DB::transaction(function () use ($me, $data, $booking, $left) {
             $meeting = new Meeting([
-                'title' => isset($data['title']) && trim($data['title']) !== '' ? trim($data['title']) : ($booking ? "{$booking->tradeName()} · {$booking->reference}" : null),
+                'title' => isset($data['title']) && trim($data['title']) !== '' ? trim($data['title']) : ($booking ? $this->bookingTitle($booking) : null),
                 'booking_id' => $booking?->id,
                 'max_people' => (int) AppSettings::get('meeting_max_people'),
                 // What's left today; set again when the clock starts.
@@ -174,7 +186,14 @@ class MeetingController extends Controller
             return $meeting;
         });
 
-        return $this->joined($meeting->fresh(), $me, "Meeting ready. Share the link; your {$left} minutes start when someone joins.", 201);
+        // About a booking: a "Join meeting" card goes into its chat for the other person.
+        if ($booking) {
+            BookingChat::meeting($booking, $meeting, $me);
+        }
+
+        return $this->joined($meeting->fresh(), $me, $booking
+            ? "Meeting ready. We've sent the link in your chat; your {$left} minutes start when they join."
+            : "Meeting ready. Share the link; your {$left} minutes start when someone joins.", 201);
     }
 
     public function show(Request $request, string $code): JsonResponse
@@ -258,6 +277,25 @@ class MeetingController extends Controller
         }
         $meeting->participants()->whereNull('left_at')->update(['left_at' => now()]);
         broadcast(new MeetingEnded($meeting->fresh()));
+    }
+
+    /** The booking a meeting is about: you must be its customer or its artisan, and it must be in progress. */
+    private function bookingFor(User $me, ?string $id): ?Booking
+    {
+        if (! $id) {
+            return null;
+        }
+        $booking = Booking::with(['shop', 'customer'])->find($id);
+        abort_unless($booking && ($booking->customer_id === $me->id || $booking->shop?->user_id === $me->id), 404, 'Booking not found.');
+        abort_unless(in_array($booking->status, Booking::OPEN, true), 409, 'This booking is closed, so you can\'t set up a meeting for it.');
+
+        return $booking;
+    }
+
+    /** "Graphic designer · RZK-7EJLCH" */
+    private function bookingTitle(Booking $booking): string
+    {
+        return mb_strimwidth("{$booking->tradeName()} · {$booking->reference}", 0, 80);
     }
 
     private function openFor(User $me): ?Meeting

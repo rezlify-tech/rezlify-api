@@ -53,6 +53,8 @@ class BookingMoneyController extends Controller
         $items = array_map(fn ($i) => ['label' => trim($i['label']), 'amount' => (int) $i['amount'] * 100], $data['items']);
         $terms = BookingTerms::clean($data['terms'] ?? null);
         $booking = $this->money->sendInvoice($booking, $request->user(), $items, $data['note'] ?? null, $terms);
+        // The quote also goes into the project chat as a card.
+        \App\Services\Bookings\BookingChat::quoteSent($booking);
 
         return $this->respond($request, $booking, $terms ? 'Quote and terms sent. Once they pay, this is your agreement.' : 'Invoice sent. We\'ll tell you when they pay.');
     }

@@ -26,7 +26,9 @@ class Message extends Model
     {
         static::creating(function (Message $message) {
             // Quick scam checks on the words; the AI check runs afterwards for money talk and photos.
-            if (! $message->safety_code && $message->body && $message->type !== \App\Enums\MessageType::System) {
+            // Notes and cards Rezlify writes itself (system, quote, meeting) aren't checked.
+            $ours = in_array($message->type, [\App\Enums\MessageType::System, \App\Enums\MessageType::Quote, \App\Enums\MessageType::Meeting], true);
+            if (! $message->safety_code && $message->body && ! $ours) {
                 $message->safety_code = \App\Support\ScamPatterns::check((string) $message->body);
             }
             $message->flagged = $message->flagged || $message->safety_code !== null;

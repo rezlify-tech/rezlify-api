@@ -20,6 +20,10 @@ return [
     // The website's address, for links in emails. https://rezlify.com in production.
     'web_url' => rtrim(env('WEB_URL', 'http://localhost:3000'), '/'),
 
+    // Video meetings' own address (meet.rezlify.com). Empty: {web_url}/meet, which the live
+    // website forwards to the meet address anyway.
+    'meet_url' => rtrim((string) env('MEET_URL', ''), '/'),
+
     // Who gets admin emails (new business account requests, …). Comma-separated in .env to add more:
     // ADMIN_EMAILS=myrezlify@gmail.com,someone@rezlify.com
     // Where businesses send renewal payments by bank transfer (until online payments are live).
