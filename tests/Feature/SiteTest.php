@@ -61,7 +61,10 @@ function siteEmails(?User $user, string $kind)
 function siteLive(): Site
 {
     Sanctum::actingAs(test()->owner);
-    test()->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+    // Start one, unless the test already has.
+    if (! Site::exists()) {
+        test()->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+    }
     test()->putJson('/api/me/site', ['headline' => 'Brands that look the part'])->assertOk();
     test()->postJson('/api/me/site/submit')->assertOk();
 

@@ -166,7 +166,7 @@ class SiteController extends Controller
         $site->forceFill(['preview_token' => Str::random(40), 'preview_expires_at' => now()->addMinutes(self::PREVIEW_MINUTES)])->save();
 
         return response()->json([
-            'url' => $site->url().'?preview='.$site->preview_token,
+            'url' => $site->url().'/?preview='.$site->preview_token,
             'expiresAt' => $site->preview_expires_at->toIso8601String(),
             'message' => 'Anyone with this link can see your draft for '.self::PREVIEW_MINUTES.' minutes.',
         ]);
