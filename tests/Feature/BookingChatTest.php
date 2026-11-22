@@ -224,3 +224,17 @@ it('lists project chats on their own', function () {
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.id', $chatId);
 });
+
+it('lists the customer\'s bookings with everything loaded up front', function () {
+    // Lazy loading is refused outside production; the list must load what each booking shows.
+    \Illuminate\Database\Eloquent\Model::preventLazyLoading();
+    $id = chatRequest();
+    Sanctum::actingAs($this->designer);
+    $this->postJson("/api/bookings/{$id}/discuss")->assertOk();
+
+    Sanctum::actingAs($this->customer);
+    $this->getJson('/api/me/bookings')->assertOk()->assertJsonPath('data.0.id', $id);
+
+    Sanctum::actingAs($this->designer);
+    $this->getJson('/api/me/business/bookings?status=upcoming')->assertOk()->assertJsonPath('data.0.id', $id);
+});

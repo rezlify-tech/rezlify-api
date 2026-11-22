@@ -30,6 +30,12 @@ use Illuminate\Validation\Rule;
  */
 class BookingController extends Controller
 {
+    /**
+     * Everything present() reads. Lists and single bookings load the same set, so nothing is
+     * loaded one booking at a time (the server refuses that outside production).
+     */
+    private const PRESENT_WITH = ['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'payout', 'review.photos', 'deliveries.files'];
+
     public function form(string $slug): JsonResponse
     {
         $shop = $this->bookableShop($slug);
@@ -132,7 +138,7 @@ class BookingController extends Controller
             return $booking;
         });
 
-        $booking->load(['shop.user', 'shop.photos', 'shop.city', 'shop.state', 'customer', 'photos', 'payments', 'dispute', 'review.photos']);
+        $booking->load(self::PRESENT_WITH);
         Emails::bookingRequested($booking);
 
         return response()->json([
@@ -146,7 +152,7 @@ class BookingController extends Controller
     {
         $me = $request->user();
         $page = Booking::where('customer_id', $me->id)
-            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'review.photos'])
+            ->with(self::PRESENT_WITH)
             ->latest()
             ->paginate(20);
 
@@ -168,7 +174,7 @@ class BookingController extends Controller
             ->when($tab === 'new', fn ($q) => $q->where('status', Booking::REQUESTED)->orderBy('expires_at'))
             ->when($tab === 'upcoming', fn ($q) => $q->whereIn('status', Booking::ACTIVE)->orderBy('wanted_at'))
             ->when($tab === 'past', fn ($q) => $q->whereNotIn('status', Booking::OPEN)->latest())
-            ->with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'review.photos'])
+            ->with(self::PRESENT_WITH)
             ->paginate(20);
 
         $counts = Booking::where('shop_id', $shop->id)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
@@ -276,7 +282,7 @@ class BookingController extends Controller
     /** The booking, if the signed-in person is its customer or its artisan. */
     public function findFor(User $me, string $id): Booking
     {
-        $booking = Booking::with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'payout', 'review.photos', 'deliveries.files'])->find($id);
+        $booking = Booking::with(self::PRESENT_WITH)->find($id);
         abort_unless($booking && ($booking->customer_id === $me->id || $booking->shop?->user_id === $me->id), 404);
 
         return $booking;
