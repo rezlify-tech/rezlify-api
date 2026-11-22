@@ -86,19 +86,19 @@ Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/email/send', [EmailVerificationController::class, 'send']);
-        Route::post('/email/verify', [EmailVerificationController::class, 'verify'])->middleware('throttle:20,10');
+        Route::post('/email/verify', [EmailVerificationController::class, 'verify'])->middleware('throttle:20,10,post-email-verify');
     });
 });
 
 /* ------------------------- payment notifications ------------------------- */
 
 // The payment provider calls this when money arrives. Checked by signature and a direct confirmation.
-Route::post('/webhooks/payments/{name}', [OrderController::class, 'webhook'])->middleware('throttle:120,1');
+Route::post('/webhooks/payments/{name}', [OrderController::class, 'webhook'])->middleware('throttle:120,1,post-webhooks-payments-name');
 Route::get('/users/{id}/reviews', [ReviewController::class, 'index'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
 Route::get('/users/{id}', [SellerProfileController::class, 'show'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
 Route::get('/shops/{slug}', [ShopController::class, 'show'])->where('slug', '[a-z0-9-]{1,120}')->middleware('throttle:api');
-Route::get('/sitemap', SitemapController::class)->middleware('throttle:30,1');
-Route::get('/listings/{id}/share.jpg', ShareImageController::class)->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,1');
+Route::get('/sitemap', SitemapController::class)->middleware('throttle:30,1,get-sitemap');
+Route::get('/listings/{id}/share.jpg', ShareImageController::class)->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,1,get-listings-id-share-jpg');
 
 /* --------------------------------- public --------------------------------- */
 
@@ -107,13 +107,13 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/catalog/locations', [CatalogController::class, 'locations']);
     Route::get('/catalog/trades', [CatalogController::class, 'trades']);
     Route::get('/artisans', [ArtisanController::class, 'index']);
-    Route::post('/artisans/match', ArtisanMatchController::class)->middleware('throttle:12,1');
+    Route::post('/artisans/match', ArtisanMatchController::class)->middleware('throttle:12,1,post-artisans-match');
     Route::get('/rankings', [RankingController::class, 'index']);
     Route::get('/shops/{slug}/portfolio', [PortfolioController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/shops/{slug}/packages', [\App\Http\Controllers\Api\PackageController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/lawyers', [LawyerController::class, 'index']);
     // Business webpages (name.rezlify.com): the public page and the name check
-    Route::get('/sites/name-check', [\App\Http\Controllers\Api\SiteController::class, 'nameCheck'])->middleware('throttle:60,1');
+    Route::get('/sites/name-check', [\App\Http\Controllers\Api\SiteController::class, 'nameCheck'])->middleware('throttle:60,1,get-sites-name-check');
     Route::get('/sites/{name}', [\App\Http\Controllers\Api\SiteController::class, 'show'])->where('name', '[A-Za-z0-9-]{1,40}');
     // The feed: only while staff have it switched on (Settings → Feed).
     Route::middleware(EnsureFeedOn::class)->group(function () {
@@ -126,19 +126,19 @@ Route::middleware('throttle:api')->group(function () {
     // Delivery files go from the browser straight to the API with a signed link (see BookingDeliveryController).
     Route::post('/delivery-uploads/{booking}/{user}', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'upload'])
         ->where(['booking' => '[0-9A-Za-z]{26}', 'user' => '[0-9A-Za-z]{26}'])
-        ->middleware(['signed:relative', 'throttle:60,10'])
+        ->middleware(['signed:relative', 'throttle:60,10,post-delivery-uploads-booking-user'])
         ->name('delivery-upload');
     // Downloads too: a short-lived signed link, so big files don't pass through the website.
     Route::get('/delivery-files/{file}', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'signedFile'])
         ->whereNumber('file')
-        ->middleware(['signed:relative', 'throttle:120,10'])
+        ->middleware(['signed:relative', 'throttle:120,10,get-delivery-files-file'])
         ->name('delivery-file');
-    Route::get('/receipts/{code}', ReceiptVerifyController::class)->where('code', '[0-9A-Za-z-]{8,40}')->middleware('throttle:30,1');
+    Route::get('/receipts/{code}', ReceiptVerifyController::class)->where('code', '[0-9A-Za-z-]{8,40}')->middleware('throttle:30,1,get-receipts-code');
     Route::get('/shops/{slug}/reviews', [BookingReviewController::class, 'shop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/rankings/leaders', [RankingController::class, 'leaders']);
     Route::get('/shops/{slug}/booking-form', [BookingController::class, 'form'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/features', [CatalogController::class, 'features']);
-    Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1');
+    Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1,post-search-photo');
 
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);
@@ -150,52 +150,52 @@ Route::middleware('throttle:api')->group(function () {
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/listings', [ListingController::class, 'store'])->middleware(['throttle:post-ad', EnsureEmailIsVerified::class]);
-    Route::post('/listings/suggest', ListingSuggestionController::class)->middleware('throttle:10,1');
-    Route::post('/listings/improve', [ListingSuggestionController::class, 'improve'])->middleware('throttle:10,1');
+    Route::post('/listings/suggest', ListingSuggestionController::class)->middleware('throttle:10,1,post-listings-suggest');
+    Route::post('/listings/improve', [ListingSuggestionController::class, 'improve'])->middleware('throttle:10,1,post-listings-improve');
 
     // Business accounts: apply with shop photos; an admin approves.
     Route::get('/me/business', [BusinessController::class, 'show']);
-    Route::post('/me/business', [BusinessController::class, 'apply'])->middleware(['throttle:5,10', EnsureEmailIsVerified::class]);
-    Route::post('/me/business/renewal', [BusinessController::class, 'requestRenewal'])->middleware('throttle:5,60');
-    Route::post('/me/business/services', [BusinessController::class, 'addServices'])->middleware('throttle:5,60');
+    Route::post('/me/business', [BusinessController::class, 'apply'])->middleware(['throttle:5,10,post-me-business', EnsureEmailIsVerified::class]);
+    Route::post('/me/business/renewal', [BusinessController::class, 'requestRenewal'])->middleware('throttle:5,60,post-me-business-renewal');
+    Route::post('/me/business/services', [BusinessController::class, 'addServices'])->middleware('throttle:5,60,post-me-business-services');
     // Editing an approved business: small things straight away, bigger ones checked by staff.
     Route::patch('/me/business', [BusinessEditController::class, 'update']);
     Route::get('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'mine']);
-    Route::post('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'store'])->middleware('throttle:10,60');
+    Route::post('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'store'])->middleware('throttle:10,60,post-me-site');
     // Saved automatically while they type: generous per minute, still stops abuse.
-    Route::put('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'update'])->middleware('throttle:60,1');
-    Route::patch('/me/site/name', [\App\Http\Controllers\Api\SiteController::class, 'rename'])->middleware('throttle:20,60');
-    Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteController::class, 'uploadPhoto'])->middleware('throttle:60,60');
-    Route::post('/me/site/submit', [\App\Http\Controllers\Api\SiteController::class, 'submit'])->middleware('throttle:10,60');
-    Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SiteController::class, 'previewLink'])->middleware('throttle:20,60');
-    Route::post('/me/site/payment', [\App\Http\Controllers\Api\SiteController::class, 'requestPayment'])->middleware('throttle:5,60');
+    Route::put('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'update'])->middleware('throttle:60,1,put-me-site');
+    Route::patch('/me/site/name', [\App\Http\Controllers\Api\SiteController::class, 'rename'])->middleware('throttle:20,60,patch-me-site-name');
+    Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteController::class, 'uploadPhoto'])->middleware('throttle:60,60,post-me-site-photos');
+    Route::post('/me/site/submit', [\App\Http\Controllers\Api\SiteController::class, 'submit'])->middleware('throttle:10,60,post-me-site-submit');
+    Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SiteController::class, 'previewLink'])->middleware('throttle:20,60,post-me-site-preview-link');
+    Route::post('/me/site/payment', [\App\Http\Controllers\Api\SiteController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-site-payment');
     Route::get('/me/lawyer', [LawyerController::class, 'mine']);
-    Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60');
-    Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60');
+    Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60,post-me-lawyer');
+    Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-lawyer-payment');
     Route::get('/me/packages', [\App\Http\Controllers\Api\PackageController::class, 'mine']);
-    Route::post('/me/packages', [\App\Http\Controllers\Api\PackageController::class, 'store'])->middleware('throttle:30,60');
+    Route::post('/me/packages', [\App\Http\Controllers\Api\PackageController::class, 'store'])->middleware('throttle:30,60,post-me-packages');
     Route::post('/me/packages/order', [\App\Http\Controllers\Api\PackageController::class, 'order']);
-    Route::patch('/me/packages/{id}', [\App\Http\Controllers\Api\PackageController::class, 'update'])->whereNumber('id')->middleware('throttle:60,60');
+    Route::patch('/me/packages/{id}', [\App\Http\Controllers\Api\PackageController::class, 'update'])->whereNumber('id')->middleware('throttle:60,60,patch-me-packages-id');
     Route::delete('/me/packages/{id}', [\App\Http\Controllers\Api\PackageController::class, 'destroy'])->whereNumber('id');
-    Route::post('/packages/{id}/buy', [\App\Http\Controllers\Api\PackageController::class, 'buy'])->whereNumber('id')->middleware(['throttle:10,60', \App\Http\Middleware\EnsureEmailIsVerified::class]);
+    Route::post('/packages/{id}/buy', [\App\Http\Controllers\Api\PackageController::class, 'buy'])->whereNumber('id')->middleware(['throttle:10,60,post-packages-id-buy', \App\Http\Middleware\EnsureEmailIsVerified::class]);
     Route::get('/me/portfolio', [PortfolioController::class, 'mine']);
-    Route::post('/me/portfolio', [PortfolioController::class, 'store'])->middleware('throttle:20,60');
+    Route::post('/me/portfolio', [PortfolioController::class, 'store'])->middleware('throttle:20,60,post-me-portfolio');
     Route::post('/me/portfolio/order', [PortfolioController::class, 'order']);
-    Route::post('/me/portfolio/{id}', [PortfolioController::class, 'update'])->whereNumber('id')->middleware('throttle:60,60');
+    Route::post('/me/portfolio/{id}', [PortfolioController::class, 'update'])->whereNumber('id')->middleware('throttle:60,60,post-me-portfolio-id');
     Route::delete('/me/portfolio/{id}', [PortfolioController::class, 'destroy'])->whereNumber('id');
-    Route::post('/me/business/photos', [BusinessEditController::class, 'addPhotos'])->middleware('throttle:20,60');
+    Route::post('/me/business/photos', [BusinessEditController::class, 'addPhotos'])->middleware('throttle:20,60,post-me-business-photos');
     Route::delete('/me/business/photos/{photo}', [BusinessEditController::class, 'removePhoto'])->whereNumber('photo');
     Route::post('/me/business/photos/{photo}/cover', [BusinessEditController::class, 'setCover'])->whereNumber('photo');
-    Route::post('/me/business/changes', [BusinessEditController::class, 'requestChanges'])->middleware('throttle:10,60');
+    Route::post('/me/business/changes', [BusinessEditController::class, 'requestChanges'])->middleware('throttle:10,60,post-me-business-changes');
     Route::delete('/me/business/changes', [BusinessEditController::class, 'withdrawChanges']);
 
     // Booking an artisan.
-    Route::post('/shops/{slug}/bookings', [BookingController::class, 'store'])->where('slug', '[a-z0-9-]{1,120}')->middleware(['throttle:10,60', EnsureEmailIsVerified::class]);
+    Route::post('/shops/{slug}/bookings', [BookingController::class, 'store'])->where('slug', '[a-z0-9-]{1,120}')->middleware(['throttle:10,60,post-shops-slug-bookings', EnsureEmailIsVerified::class]);
     Route::get('/me/bookings', [BookingController::class, 'mine']);
     Route::get('/me/business/bookings', [BookingController::class, 'incoming']);
     Route::get('/bookings/{id}', [BookingController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/accept', [BookingController::class, 'accept'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/bookings/{id}/discuss', [BookingController::class, 'discuss'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60');
+    Route::post('/bookings/{id}/discuss', [BookingController::class, 'discuss'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60,post-bookings-id-discuss');
     Route::post('/bookings/{id}/decline', [BookingController::class, 'decline'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/cancel', [BookingController::class, 'cancel'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/invoice', [BookingMoneyController::class, 'invoice'])->where('id', '[0-9A-Za-z]{26}');
@@ -207,12 +207,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/bookings/{id}/refund', [BookingMoneyController::class, 'refund'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/bookings/{id}/receipt', [BookingMoneyController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/bookings/{id}/contract', [BookingMoneyController::class, 'contract'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/bookings/{id}/deliveries', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,60');
-    Route::post('/bookings/{id}/changes', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'changes'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,60');
+    Route::post('/bookings/{id}/deliveries', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,60,post-bookings-id-deliveries');
+    Route::post('/bookings/{id}/changes', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'changes'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,60,post-bookings-id-changes');
     Route::get('/bookings/{id}/deliveries/{delivery}/files/{file}', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'file'])->where('id', '[0-9A-Za-z]{26}')->whereNumber(['delivery', 'file']);
-    Route::post('/bookings/{id}/upload-url', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'uploadUrl'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60');
+    Route::post('/bookings/{id}/upload-url', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'uploadUrl'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60,post-bookings-id-upload-url');
     Route::delete('/bookings/{id}/uploads/{file}', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'removeUpload'])->where('id', '[0-9A-Za-z]{26}')->whereNumber('file');
-    Route::post('/bookings/{id}/review', [BookingReviewController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,1');
+    Route::post('/bookings/{id}/review', [BookingReviewController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,1,post-bookings-id-review');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);
     Route::patch('/me/listings/{id}', [MyListingController::class, 'update']);
@@ -236,27 +236,27 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::patch('/me/profile', [AccountController::class, 'profile']);
     // "My town isn't listed": add a town (pending until staff check it).
-    Route::post('/towns', [TownController::class, 'store'])->middleware('throttle:10,60');
-    Route::post('/me/avatar', [AccountController::class, 'uploadAvatar'])->middleware('throttle:20,60');
+    Route::post('/towns', [TownController::class, 'store'])->middleware('throttle:10,60,post-towns');
+    Route::post('/me/avatar', [AccountController::class, 'uploadAvatar'])->middleware('throttle:20,60,post-me-avatar');
     Route::delete('/me/avatar', [AccountController::class, 'removeAvatar']);
-    Route::post('/me/password', [AccountController::class, 'password'])->middleware('throttle:10,60');
+    Route::post('/me/password', [AccountController::class, 'password'])->middleware('throttle:10,60,post-me-password');
     Route::patch('/me/notifications', [AccountController::class, 'notifications']);
-    Route::delete('/me', [AccountController::class, 'destroy'])->middleware('throttle:5,60');
+    Route::delete('/me', [AccountController::class, 'destroy'])->middleware('throttle:5,60,delete-me');
 
     Route::get('/me/saved', [SavedController::class, 'index']);
     Route::get('/me/saved/ids', [SavedController::class, 'ids']);
-    Route::post('/listings/{id}/save', [SavedController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
-    Route::delete('/listings/{id}/save', [SavedController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
+    Route::post('/listings/{id}/save', [SavedController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1,post-listings-id-save');
+    Route::delete('/listings/{id}/save', [SavedController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1,delete-listings-id-save');
 
     Route::post('/orders', [OrderController::class, 'store'])->middleware(['throttle:orders', EnsureEmailIsVerified::class]);
     Route::get('/me/orders', [OrderController::class, 'index']);
     Route::get('/orders/{id}', [OrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::middleware(EnsureFeedOn::class)->group(function () {
-        Route::post('/posts', [PostController::class, 'store'])->middleware(['throttle:10,60', EnsureEmailIsVerified::class]);
+        Route::post('/posts', [PostController::class, 'store'])->middleware(['throttle:10,60,post-posts', EnsureEmailIsVerified::class]);
         Route::delete('/posts/{id}', [PostController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
-        Route::post('/posts/{id}/like', [PostReactionController::class, 'like'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
-        Route::delete('/posts/{id}/like', [PostReactionController::class, 'unlike'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1');
-        Route::post('/posts/{id}/comments', [PostReactionController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:20,1', EnsureEmailIsVerified::class]);
+        Route::post('/posts/{id}/like', [PostReactionController::class, 'like'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1,post-posts-id-like');
+        Route::delete('/posts/{id}/like', [PostReactionController::class, 'unlike'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1,delete-posts-id-like');
+        Route::post('/posts/{id}/comments', [PostReactionController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:20,1,post-posts-id-comments', EnsureEmailIsVerified::class]);
         Route::delete('/comments/{id}', [PostReactionController::class, 'destroy'])->whereNumber('id');
     });
     Route::get('/orders/{id}/receipt', [OrderController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
@@ -264,11 +264,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/orders/{id}/simulate-payment', [OrderController::class, 'simulatePayment'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/handed-over', [OrderController::class, 'handedOver'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/confirm', [OrderController::class, 'confirm'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/orders/{id}/release-code', [OrderController::class, 'releaseCode'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:10,1');
+    Route::post('/orders/{id}/release-code', [OrderController::class, 'releaseCode'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:10,1,post-orders-id-release-code');
     Route::post('/orders/{id}/dispute', [OrderController::class, 'dispute'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/orders/{id}/refund', [OrderController::class, 'refund'])->where('id', '[0-9A-Za-z]{26}');
-    Route::post('/orders/{id}/review', [ReviewController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,1');
-    Route::post('/reviews/{id}/reply', [ReviewController::class, 'reply'])->whereNumber('id')->middleware('throttle:20,1');
+    Route::post('/orders/{id}/review', [ReviewController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,1,post-orders-id-review');
+    Route::post('/reviews/{id}/reply', [ReviewController::class, 'reply'])->whereNumber('id')->middleware('throttle:20,1,post-reviews-id-reply');
 
     // Seller verification (BVN/NIN + selfie, then a bank account in the same name)
     Route::get('/verification', [VerificationController::class, 'status']);
@@ -281,10 +281,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/meetings/today', [\App\Http\Controllers\Api\MeetingController::class, 'today']);
     Route::get('/meetings/recent', [\App\Http\Controllers\Api\MeetingController::class, 'recent']);
     Route::get('/meetings/upcoming', [\App\Http\Controllers\Api\MeetingController::class, 'upcoming']);
-    Route::post('/meetings/plan', [\App\Http\Controllers\Api\MeetingController::class, 'plan'])->middleware('throttle:30,60');
-    Route::post('/meetings', [\App\Http\Controllers\Api\MeetingController::class, 'start'])->middleware('throttle:10,60');
+    Route::post('/meetings/plan', [\App\Http\Controllers\Api\MeetingController::class, 'plan'])->middleware('throttle:30,60,post-meetings-plan');
+    Route::post('/meetings', [\App\Http\Controllers\Api\MeetingController::class, 'start'])->middleware('throttle:10,60,post-meetings');
     Route::get('/meetings/{code}', [\App\Http\Controllers\Api\MeetingController::class, 'show'])->where('code', '[A-Za-z0-9]{6,12}');
-    Route::post('/meetings/{code}/join', [\App\Http\Controllers\Api\MeetingController::class, 'join'])->where('code', '[A-Za-z0-9]{6,12}')->middleware('throttle:30,10');
+    Route::post('/meetings/{code}/join', [\App\Http\Controllers\Api\MeetingController::class, 'join'])->where('code', '[A-Za-z0-9]{6,12}')->middleware('throttle:30,10,post-meetings-code-join');
     Route::post('/meetings/{code}/leave', [\App\Http\Controllers\Api\MeetingController::class, 'leave'])->where('code', '[A-Za-z0-9]{6,12}');
     Route::post('/meetings/{code}/end', [\App\Http\Controllers\Api\MeetingController::class, 'end'])->where('code', '[A-Za-z0-9]{6,12}');
 
@@ -305,8 +305,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 // The admin app's sign-in: password, then a 6-digit code by email.
 Route::prefix('admin-auth')->group(function () {
     Route::post('/login', [AdminAuthController::class, 'login'])->middleware('throttle:auth');
-    Route::post('/verify', [AdminAuthController::class, 'verify'])->middleware('throttle:20,10');
-    Route::post('/resend', [AdminAuthController::class, 'resend'])->middleware('throttle:6,10');
+    Route::post('/verify', [AdminAuthController::class, 'verify'])->middleware('throttle:20,10,post-verify');
+    Route::post('/resend', [AdminAuthController::class, 'resend'])->middleware('throttle:6,10,post-resend');
     Route::post('/logout', [AdminAuthController::class, 'logout'])->middleware('auth:sanctum');
 });
 
