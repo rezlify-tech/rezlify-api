@@ -9,6 +9,7 @@ use App\Models\BookingPayment;
 use App\Services\Bookings\BookingMoney;
 use App\Services\Payments\FakePaymentProvider;
 use App\Services\Payments\PaymentProvider;
+use App\Support\BookingTerms;
 use App\Support\ReceiptCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,8 +17,9 @@ use Illuminate\Validation\Rule;
 
 /**
  * Paying for a booking (see App\Services\Bookings\BookingMoney):
- *   POST /api/bookings/{id}/invoice   { items: [{label, amount (naira)}], note? }   artisan
- *   POST /api/bookings/{id}/pay                                                    customer: get the account to pay into
+ *   POST /api/bookings/{id}/invoice   { items: [{label, amount (naira)}], note?, terms? }   artisan (terms required for professionals)
+ *   POST /api/bookings/{id}/pay       { accept_terms? }                            customer: get the account to pay into
+ *   GET  /api/bookings/{id}/contract                                               either side, once the terms are agreed
  *   POST /api/bookings/{id}/simulate-payment                                       local testing only
  *   POST /api/bookings/{id}/done                                                   artisan: job done
  *   POST /api/bookings/{id}/confirm                                                customer: happy, pay the artisan
@@ -31,29 +33,35 @@ class BookingMoneyController extends Controller
 
     public function invoice(Request $request, string $id): JsonResponse
     {
+        $booking = $this->find($request, $id);
+        $needsTerms = BookingTerms::required($booking);
+
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:20'],
             'items.*.label' => ['required', 'string', 'min:2', 'max:80'],
             'items.*.amount' => ['required', 'integer', 'min:1', 'max:50000000'],
             'note' => ['nullable', 'string', 'max:500'],
+            ...BookingTerms::rules($needsTerms),
         ], [
             'items.required' => 'Add at least one line, e.g. "Sewing: 2 senators".',
             'items.*.label.required' => 'Describe each line.',
             'items.*.amount.required' => 'Enter an amount for each line.',
             'items.*.amount.integer' => 'Enter amounts in whole naira, e.g. 15000.',
+            ...BookingTerms::messages(),
         ]);
 
-        $booking = $this->find($request, $id);
         $items = array_map(fn ($i) => ['label' => trim($i['label']), 'amount' => (int) $i['amount'] * 100], $data['items']);
-        $booking = $this->money->sendInvoice($booking, $request->user(), $items, $data['note'] ?? null);
+        $terms = BookingTerms::clean($data['terms'] ?? null);
+        $booking = $this->money->sendInvoice($booking, $request->user(), $items, $data['note'] ?? null, $terms);
 
-        return $this->respond($request, $booking, 'Invoice sent. We\'ll tell you when they pay.');
+        return $this->respond($request, $booking, $terms ? 'Quote and terms sent. Once they pay, this is your agreement.' : 'Invoice sent. We\'ll tell you when they pay.');
     }
 
     public function pay(Request $request, string $id): JsonResponse
     {
+        $request->validate(['accept_terms' => ['sometimes', 'boolean']]);
         $booking = $this->find($request, $id);
-        $this->money->startPayment($booking, $request->user());
+        $this->money->startPayment($booking, $request->user(), $request->boolean('accept_terms'));
 
         return $this->respond($request, $booking, 'Transfer the exact amount to the account below.');
     }
@@ -131,6 +139,48 @@ class BookingMoneyController extends Controller
             'refundedAt' => $b->refunded_at?->toIso8601String(),
             'verifyCode' => ReceiptCode::forBooking($b),
             'verifyUrl' => ReceiptCode::url(ReceiptCode::forBooking($b)),
+        ]]);
+    }
+
+    /**
+     * The agreement, for either side, once the customer has agreed to the terms by paying:
+     * who, what, how much, by when, and how the money is held. Amounts in naira.
+     */
+    public function contract(Request $request, string $id): JsonResponse
+    {
+        $b = $this->find($request, $id);
+        abort_unless($b->terms && $b->terms_accepted_at !== null && $b->paid_at !== null, 404, 'There\'s no agreement until the customer accepts the terms and pays.');
+        $isArtisan = $b->shop?->user_id === $request->user()->id;
+        $naira = fn (?int $kobo) => $kobo === null ? null : intdiv($kobo, 100);
+
+        return response()->json(['data' => [
+            'reference' => $b->reference,
+            'status' => $b->status,
+            'viewer' => $isArtisan ? 'provider' : 'customer',
+            'service' => $b->tradeName(),
+            'mode' => $b->mode,
+            'provider' => [
+                'business' => $b->shop?->name,
+                'slug' => $b->shop?->slug,
+                'name' => $b->shop?->user?->name,
+                'place' => trim(($b->shop?->city?->name ?? '').', '.($b->shop?->state?->name ?? ''), ', '),
+            ],
+            'customer' => ['name' => $b->customer?->name],
+            'terms' => BookingTerms::present($b),
+            'items' => collect($b->invoice_items ?? [])->map(fn ($i) => ['label' => $i['label'], 'amount' => $naira((int) $i['amount'])])->values(),
+            'note' => $b->invoice_note,
+            'total' => $naira((int) $b->invoice_total),
+            'charge' => $naira((int) $b->charge_amount),
+            'customerTotal' => $naira($b->customerTotal()),
+            'fee' => $isArtisan ? $naira((int) $b->fee_amount) : null,
+            'providerAmount' => $isArtisan ? $naira((int) $b->artisan_amount) : null,
+            'quotedAt' => $b->invoiced_at?->toIso8601String(),
+            'acceptedAt' => $b->terms_accepted_at->toIso8601String(),
+            'paidAt' => $b->paid_at?->toIso8601String(),
+            'doneAt' => $b->done_at?->toIso8601String(),
+            'completedAt' => $b->completed_at?->toIso8601String(),
+            'refundedAt' => $b->refunded_at?->toIso8601String(),
+            'releaseHours' => (int) \App\Support\AppSettings::get('booking_release_hours'),
         ]]);
     }
 

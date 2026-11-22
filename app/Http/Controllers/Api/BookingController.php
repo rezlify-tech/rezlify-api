@@ -323,6 +323,9 @@ class BookingController extends Controller
                 'artisanAmount' => $isArtisan ? intdiv((int) $b->artisan_amount, 100) : null,
                 'sentAt' => $b->invoiced_at?->toIso8601String(),
             ] : null,
+            // What the quote covers, by when (a contract once the customer agrees by paying).
+            'terms' => \App\Support\BookingTerms::present($b),
+            'termsRequired' => \App\Support\BookingTerms::required($b),
             // Where the customer transfers to (while the invoice is waiting to be paid).
             'payment' => ! $isArtisan && $b->status === Booking::QUOTED && ($p = $b->payments->where('status', \App\Models\BookingPayment::PENDING)->sortByDesc('id')->first()) && $p->isUsable() ? [
                 'accountNumber' => $p->account_number,
@@ -363,6 +366,7 @@ class BookingController extends Controller
                 'dispute' => ! $isArtisan && $b->status === Booking::PAID,
                 'refund' => $isArtisan && $b->status === Booking::PAID,
                 'receipt' => $b->paid_at !== null,
+                'contract' => $b->terms !== null && $b->terms_accepted_at !== null && $b->paid_at !== null,
                 'review' => ! $isArtisan && $b->status === Booking::COMPLETED
                     && (! $review || $review->created_at?->gt(now()->subDays(BookingReviewController::EDIT_DAYS))),
                 'reply' => $isArtisan && $review !== null && $review->seller_reply === null,

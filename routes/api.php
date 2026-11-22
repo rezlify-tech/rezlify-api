@@ -176,6 +176,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/bookings/{id}/dispute', [BookingMoneyController::class, 'dispute'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/refund', [BookingMoneyController::class, 'refund'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/bookings/{id}/receipt', [BookingMoneyController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/bookings/{id}/contract', [BookingMoneyController::class, 'contract'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/bookings/{id}/review', [BookingReviewController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,1');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);

@@ -37,7 +37,7 @@ class BookingMoney
     /**
      * @param  list<array{label: string, amount: int}>  $items  amounts in kobo
      */
-    public function sendInvoice(Booking $booking, User $artisan, array $items, ?string $note): Booking
+    public function sendInvoice(Booking $booking, User $artisan, array $items, ?string $note, ?array $terms = null): Booking
     {
         $this->require($booking->shop?->user_id === $artisan->id, 'Only the artisan can send an invoice.', 403);
         $this->require(in_array($booking->status, [Booking::ACCEPTED, Booking::QUOTED], true), 'You can only send an invoice for an accepted booking that isn\'t paid yet.', 409);
@@ -50,7 +50,7 @@ class BookingMoney
         $fee = min((int) AppSettings::get('booking_fee_naira') * 100, $total);
         $charge = (int) AppSettings::get('booking_charge_naira') * 100;
 
-        DB::transaction(function () use ($booking, $items, $note, $total, $fee, $charge) {
+        DB::transaction(function () use ($booking, $items, $note, $total, $fee, $charge, $terms) {
             // A new invoice replaces any payment account made for the old one.
             $booking->payments()->where('status', BookingPayment::PENDING)->update(['status' => BookingPayment::EXPIRED]);
             $booking->forceFill([
@@ -62,6 +62,10 @@ class BookingMoney
                 'charge_amount' => $charge,
                 'artisan_amount' => $total - $fee,
                 'invoiced_at' => now(),
+                // The terms go with the quote; a new quote replaces them and needs agreeing again.
+                'terms' => $terms,
+                'due_on' => $terms['due_on'] ?? null,
+                'terms_accepted_at' => null,
             ])->save();
         });
 
@@ -71,10 +75,18 @@ class BookingMoney
     }
 
     /** The account the customer pays into. Reuses one that's still open. */
-    public function startPayment(Booking $booking, User $customer): BookingPayment
+    public function startPayment(Booking $booking, User $customer, bool $acceptsTerms = false): BookingPayment
     {
         $this->require($booking->customer_id === $customer->id, 'Only the customer can pay.', 403);
         $this->require($booking->status === Booking::QUOTED, 'There\'s no invoice waiting to be paid.', 409);
+
+        // Paying agrees to the terms on the quote, so the customer must tick that they agree.
+        if ($booking->terms) {
+            $this->require($acceptsTerms || $booking->terms_accepted_at !== null, 'Please read the terms and tick that you agree before paying.', 422);
+            if ($booking->terms_accepted_at === null) {
+                $booking->forceFill(['terms_accepted_at' => now()])->save();
+            }
+        }
 
         $open = $booking->payments()->where('status', BookingPayment::PENDING)->latest('id')->first();
         if ($open?->isUsable() && $open->amount === $booking->customerTotal()) {
