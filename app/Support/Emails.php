@@ -206,6 +206,136 @@ class Emails
         ));
     }
 
+    /* --------------------------- business webpages --------------------------- */
+
+    public static function siteSubmitted(\App\Models\Site $site): void
+    {
+        $shop = $site->shop;
+        $first = $site->published === null;
+        self::toAdmins(new RezlifyEmail(
+            'site_submitted_admin',
+            ($first ? 'New webpage to review: ' : 'Webpage changes to review: ').$shop->name,
+            $first ? 'A new business webpage is waiting' : 'Webpage changes are waiting',
+            array_values(array_filter([
+                "{$shop->name} sent ".($first ? 'their new webpage' : 'changes to their webpage').' for review.',
+                'Address: '.($site->requested_name ?? $site->name).'.'.config('rezlify.sites_domain').($site->requested_name && $site->name ? " (changing from {$site->name})" : ''),
+                $first ? null : 'The approved version stays live until you decide.',
+            ])),
+            'Review it',
+            self::adminUrl('/sites?status=review'),
+        ));
+    }
+
+    public static function siteApproved(\App\Models\Site $site, bool $wasPublished): void
+    {
+        $shop = $site->shop;
+        $live = $site->isLive();
+        self::send($shop->user, new RezlifyEmail(
+            'site_approved',
+            $live ? 'Your webpage changes are live' : 'Your webpage is approved',
+            $live ? 'Your changes are live' : 'Approved: one step to go live',
+            $live
+                ? ["We checked your changes and they're now live at {$site->url()}."]
+                : [
+                    "Good news: we've approved your webpage, {$site->url()}.",
+                    'Pay ₦'.number_format((int) AppSettings::get('site_fee_naira')).' for '.AppSettings::get('site_period_months').' months and it goes live as soon as we confirm the payment. Your own domain can be connected at no extra cost.',
+                ],
+            $live ? 'See your page' : 'Pay and go live',
+            $live ? $site->url() : '/account/website',
+        ));
+    }
+
+    public static function siteRejected(\App\Models\Site $site): void
+    {
+        $shop = $site->shop;
+        self::send($shop->user, new RezlifyEmail(
+            'site_rejected',
+            'Your webpage needs a few changes',
+            'A few changes, please',
+            array_values(array_filter([
+                "We looked at your webpage ({$shop->name}) and need a few changes before it can go live.",
+                "What to change: \"{$site->review_note}\"",
+                $site->isLive() ? 'Your current page stays live as it is.' : null,
+                'Make the changes, then send it for review again.',
+            ])),
+            'Open your webpage',
+            '/account/website',
+        ));
+    }
+
+    public static function sitePaymentRequested(\App\Models\Site $site, \App\Models\SitePayment $payment): void
+    {
+        self::toAdmins(new RezlifyEmail(
+            'site_payment_requested_admin',
+            "Webpage payment to confirm: {$site->shop->name}",
+            'A business says they have paid for their webpage',
+            array_values(array_filter([
+                "{$site->shop->name} says they've paid ₦".number_format($payment->amount_naira)." for {$payment->months} months of their webpage.",
+                'Look for a transfer with the reference '.$site->paymentReference().($payment->payer_name ? " or from {$payment->payer_name}" : '').'.',
+                $payment->note ? 'Their note: '.$payment->note : null,
+            ])),
+            'Confirm the payment',
+            self::adminUrl('/sites?status=payments'),
+        ));
+    }
+
+    public static function sitePaid(\App\Models\Site $site): void
+    {
+        self::send($site->shop->user, new RezlifyEmail(
+            'site_paid',
+            'Your webpage is live',
+            'You\'re live!',
+            [
+                "We've confirmed your payment. {$site->url()} is live until ".$site->paid_until->format('j F Y').'.',
+                'Share it on WhatsApp and your social pages. Products, services and reviews update on it by themselves.',
+            ],
+            'See your page',
+            $site->url(),
+        ));
+    }
+
+    public static function sitePaymentDeclined(\App\Models\Site $site, string $reason): void
+    {
+        self::send($site->shop->user, new RezlifyEmail(
+            'site_payment_declined',
+            'We couldn\'t confirm your webpage payment',
+            'Payment not confirmed',
+            [
+                'We couldn\'t match your payment for your webpage.',
+                "Why: \"{$reason}\"",
+                'Please check, then tell us again from your webpage settings.',
+            ],
+            'Open your webpage',
+            '/account/website',
+        ));
+    }
+
+    public static function siteSuspended(\App\Models\Site $site): void
+    {
+        self::send($site->shop->user, new RezlifyEmail(
+            'site_suspended',
+            'Your webpage has been taken down',
+            'Webpage suspended',
+            ["We've taken down {$site->url()}.", "Why: \"{$site->suspended_reason}\"", 'Reply to this email if you think this is a mistake.'],
+        ));
+    }
+
+    /** $days: 7 or 1 before it ends. */
+    public static function siteEndingSoon(\App\Models\Site $site, int $days): void
+    {
+        self::send($site->shop->user, new RezlifyEmail(
+            'site_ending_'.$days,
+            $days <= 1 ? 'Your webpage goes offline tomorrow' : "Your webpage ends in {$days} days",
+            'Keep your webpage live',
+            [
+                "{$site->url()} is paid until ".$site->paid_until->format('j F Y').'.',
+                'Pay ₦'.number_format((int) AppSettings::get('site_fee_naira')).' for another '.AppSettings::get('site_period_months').' months to keep it live. If it lapses, nothing is deleted, and paying brings it straight back.',
+            ],
+            'Renew now',
+            '/account/website',
+        ));
+    }
+
     /* ------------------------------ meetings ------------------------------ */
 
     /** A meeting was scheduled with you (from a booking or its chat): the link, straight away. */

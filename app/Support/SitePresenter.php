@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Site;
+use App\Models\SitePayment;
+use App\Models\Shop;
+
+/**
+ * Business webpages as the owner's builder, the public page and the admin review see them.
+ * The page's live content (products, services, portfolio, reviews…) comes from the existing
+ * shop endpoint (GET /api/shops/{slug}); this only carries the webpage's own settings.
+ */
+class SitePresenter
+{
+    /** The builder: everything the owner needs, including what to pay and where. */
+    public static function mine(Site $site): array
+    {
+        $shop = $site->shop;
+        $pending = $site->pendingPayment;
+        $lastPayment = $site->payments->first();
+        $bank = config('rezlify.business_bank');
+
+        return [
+            'id' => $site->id,
+            'state' => $site->state(),
+            'name' => $site->name,
+            'url' => $site->name ? $site->url() : null,
+            // A name chosen but not submitted yet is held until then.
+            'nameHeldUntil' => $site->submitted_at === null && $site->published_at === null ? $site->name_held_until?->toIso8601String() : null,
+            'requestedName' => $site->requested_name,
+            'previousName' => $site->previous_name_until?->isFuture() ? $site->previous_name : null,
+            'draft' => SiteContent::present($site->draft, $shop),
+            'published' => SiteContent::present($site->published, $shop),
+            'hasUnsubmittedChanges' => $site->hasUnsubmittedChanges(),
+            'review' => [
+                'status' => $site->review_status,
+                'note' => $site->review_note,
+                'submittedAt' => $site->submitted_at?->toIso8601String(),
+                'reviewedAt' => $site->reviewed_at?->toIso8601String(),
+            ],
+            'live' => $site->isLive(),
+            'publishedAt' => $site->published_at?->toIso8601String(),
+            'paidUntil' => $site->paid_until?->toDateString(),
+            'suspended' => $site->suspended_at ? ['reason' => $site->suspended_reason] : null,
+            'payment' => [
+                'feeNaira' => (int) AppSettings::get('site_fee_naira'),
+                'periodMonths' => (int) AppSettings::get('site_period_months'),
+                'reference' => $site->paymentReference(),
+                'bank' => ($bank['account_number'] ?? null) ? [
+                    'name' => $bank['name'],
+                    'accountNumber' => $bank['account_number'],
+                    'accountName' => $bank['account_name'],
+                ] : null,
+                // Paying opens once the page has been approved.
+                'canPay' => $site->published !== null && ! $pending && $site->suspended_at === null,
+                'pending' => $pending ? [
+                    'requestedAt' => $pending->created_at->toIso8601String(),
+                    'payerName' => $pending->payer_name,
+                    'amountNaira' => $pending->amount_naira,
+                ] : null,
+                'lastDeclined' => ! $pending && $lastPayment?->status === SitePayment::DECLINED ? ['reason' => $lastPayment->note] : null,
+            ],
+            'options' => self::options($shop),
+        ];
+    }
+
+    /** The choices the builder offers. */
+    public static function options(Shop $shop): array
+    {
+        return [
+            'colors' => collect(SiteContent::COLORS)->map(fn ($hex, $key) => ['key' => $key, 'hex' => $hex])->values(),
+            'modes' => SiteContent::MODES,
+            'layouts' => SiteContent::LAYOUTS,
+            'sections' => SiteContent::sectionsFor($shop),
+            'socials' => array_keys(SiteContent::SOCIALS),
+            'photos' => $shop->photos->map(fn ($p) => ['id' => $p->id, 'url' => $p->url()])->values(),
+            'nameRules' => ['min' => SiteNames::MIN, 'max' => SiteNames::MAX, 'holdHours' => SiteNames::HOLD_HOURS],
+            'domain' => config('rezlify.sites_domain'),
+        ];
+    }
+
+    /** The public page (or a preview of the draft). */
+    public static function page(Site $site, bool $preview): array
+    {
+        $shop = $site->shop;
+
+        return [
+            'name' => $site->name,
+            'mode' => $preview ? 'preview' : 'live',
+            // In a preview: whether the approved version is already public.
+            'isLive' => $site->isLive(),
+            'content' => SiteContent::present($preview ? $site->draft : $site->published, $shop),
+            'shop' => [
+                'slug' => $shop->slug,
+                'name' => $shop->name,
+                'kind' => $shop->kind,
+                'logoUrl' => $shop->logo_path ? ImageStore::url($shop->logo_path) : null,
+                'place' => trim(($shop->city?->name ?? '').', '.($shop->state?->name ?? ''), ', '),
+                'address' => ($preview ? $site->draft : $site->published)['contact']['showAddress'] ?? false ? $shop->address : null,
+                'isVerified' => (bool) $shop->user?->isVerified(),
+                'isBusinessVerified' => $shop->isBusinessVerified(),
+            ],
+            'rezlifyUrl' => config('rezlify.web_url')."/shops/{$shop->slug}",
+        ];
+    }
+
+    /** What staff check: the version waiting, next to what's live now. */
+    public static function admin(Site $site): array
+    {
+        $shop = $site->shop;
+        $pending = $site->pendingPayment;
+
+        return [
+            'id' => $site->id,
+            'state' => $site->state(),
+            'name' => $site->name,
+            'url' => $site->name ? $site->url() : null,
+            'requestedName' => $site->requested_name,
+            'shop' => [
+                'id' => $shop->id,
+                'name' => $shop->name,
+                'slug' => $shop->slug,
+                'kind' => $shop->kind,
+                'owner' => ['id' => $shop->user?->id, 'name' => $shop->user?->name, 'email' => $shop->user?->email],
+            ],
+            'submitted' => SiteContent::present($site->submitted, $shop),
+            'published' => SiteContent::present($site->published, $shop),
+            'submittedAt' => $site->submitted_at?->toIso8601String(),
+            'review' => ['status' => $site->review_status, 'note' => $site->review_note, 'reviewedAt' => $site->reviewed_at?->toIso8601String()],
+            'paidUntil' => $site->paid_until?->toDateString(),
+            'reference' => $site->paymentReference(),
+            'pendingPayment' => $pending ? [
+                'amountNaira' => $pending->amount_naira,
+                'months' => $pending->months,
+                'payerName' => $pending->payer_name,
+                'note' => $pending->note,
+                'requestedAt' => $pending->created_at->toIso8601String(),
+            ] : null,
+            'suspended' => $site->suspended_at ? ['reason' => $site->suspended_reason, 'at' => $site->suspended_at->toIso8601String()] : null,
+        ];
+    }
+}

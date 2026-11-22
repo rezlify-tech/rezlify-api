@@ -112,6 +112,9 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/shops/{slug}/portfolio', [PortfolioController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/shops/{slug}/packages', [\App\Http\Controllers\Api\PackageController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/lawyers', [LawyerController::class, 'index']);
+    // Business webpages (name.rezlify.com): the public page and the name check
+    Route::get('/sites/name-check', [\App\Http\Controllers\Api\SiteController::class, 'nameCheck'])->middleware('throttle:60,1');
+    Route::get('/sites/{name}', [\App\Http\Controllers\Api\SiteController::class, 'show'])->where('name', '[A-Za-z0-9-]{1,40}');
     // The feed: only while staff have it switched on (Settings → Feed).
     Route::middleware(EnsureFeedOn::class)->group(function () {
         Route::get('/feed', [PostController::class, 'feed']);
@@ -157,6 +160,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/business/services', [BusinessController::class, 'addServices'])->middleware('throttle:5,60');
     // Editing an approved business: small things straight away, bigger ones checked by staff.
     Route::patch('/me/business', [BusinessEditController::class, 'update']);
+    Route::get('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'mine']);
+    Route::post('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'store'])->middleware('throttle:10,60');
+    Route::put('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'update'])->middleware('throttle:120,60');
+    Route::patch('/me/site/name', [\App\Http\Controllers\Api\SiteController::class, 'rename'])->middleware('throttle:20,60');
+    Route::post('/me/site/submit', [\App\Http\Controllers\Api\SiteController::class, 'submit'])->middleware('throttle:10,60');
+    Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SiteController::class, 'previewLink'])->middleware('throttle:20,60');
+    Route::post('/me/site/payment', [\App\Http\Controllers\Api\SiteController::class, 'requestPayment'])->middleware('throttle:5,60');
     Route::get('/me/lawyer', [LawyerController::class, 'mine']);
     Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60');
     Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60');
@@ -360,6 +370,19 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
     Route::middleware($can('money.confirm'))->group(function () {
         Route::post('/lawyers/{id}/payment/confirm', [LawyerReviewController::class, 'confirmPayment'])->whereNumber('id');
         Route::post('/lawyers/{id}/payment/decline', [LawyerReviewController::class, 'declinePayment'])->whereNumber('id');
+    });
+
+    // Business webpages: review every version before it goes live, and confirm payments
+    Route::middleware($can('businesses.review', 'money.confirm'))->get('/sites', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'index']);
+    Route::middleware($can('businesses.review'))->group(function () {
+        Route::post('/sites/{id}/approve', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'approve'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/sites/{id}/reject', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'reject'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/sites/{id}/suspend', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'suspend'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/sites/{id}/reinstate', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'reinstate'])->where('id', '[0-9A-Za-z]{26}');
+    });
+    Route::middleware($can('money.confirm'))->group(function () {
+        Route::post('/sites/{id}/payment/confirm', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'confirmPayment'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/sites/{id}/payment/decline', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'declinePayment'])->where('id', '[0-9A-Za-z]{26}');
     });
 
     Route::middleware($can('verifications.review'))->group(function () {

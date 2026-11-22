@@ -24,6 +24,9 @@ return [
     // website forwards to the meet address anyway.
     'meet_url' => rtrim((string) env('MEET_URL', ''), '/'),
 
+    // Business webpages live at {name}.{sites_domain}.
+    'sites_domain' => env('SITES_DOMAIN', 'rezlify.com'),
+
     // Who gets admin emails (new business account requests, …). Comma-separated in .env to add more:
     // ADMIN_EMAILS=myrezlify@gmail.com,someone@rezlify.com
     // Where businesses send renewal payments by bank transfer (until online payments are live).
