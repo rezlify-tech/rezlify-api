@@ -131,6 +131,20 @@ class Booking extends Model
         return $this->hasOne(Review::class);
     }
 
+    /** Work handed over online, newest last. */
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(BookingDelivery::class)->orderBy('number');
+    }
+
+    /** Rounds of changes the customer can ask for: the agreed number, or the default. */
+    public function revisionsAllowed(): int
+    {
+        $agreed = $this->terms['revisions'] ?? null;
+
+        return $agreed === null ? BookingDelivery::DEFAULT_REVISIONS : (int) $agreed;
+    }
+
     public function dispute(): HasOne
     {
         return $this->hasOne(BookingDispute::class);

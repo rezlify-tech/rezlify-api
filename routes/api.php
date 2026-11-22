@@ -119,6 +119,11 @@ Route::middleware('throttle:api')->group(function () {
         Route::get('/posts/{id}', [PostController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
         Route::get('/posts/{id}/comments', [PostReactionController::class, 'comments'])->where('id', '[0-9A-Za-z]{26}');
     });
+    // Delivery files go from the browser straight to the API with a signed link (see BookingDeliveryController).
+    Route::post('/delivery-uploads/{booking}/{user}', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'upload'])
+        ->where(['booking' => '[0-9A-Za-z]{26}', 'user' => '[0-9A-Za-z]{26}'])
+        ->middleware(['signed:relative', 'throttle:60,10'])
+        ->name('delivery-upload');
     Route::get('/receipts/{code}', ReceiptVerifyController::class)->where('code', '[0-9A-Za-z-]{8,40}')->middleware('throttle:30,1');
     Route::get('/shops/{slug}/reviews', [BookingReviewController::class, 'shop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/rankings/leaders', [RankingController::class, 'leaders']);
@@ -177,6 +182,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/bookings/{id}/refund', [BookingMoneyController::class, 'refund'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/bookings/{id}/receipt', [BookingMoneyController::class, 'receipt'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/bookings/{id}/contract', [BookingMoneyController::class, 'contract'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/bookings/{id}/deliveries', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,60');
+    Route::post('/bookings/{id}/changes', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'changes'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,60');
+    Route::get('/bookings/{id}/deliveries/{delivery}/files/{file}', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'file'])->where('id', '[0-9A-Za-z]{26}')->whereNumber(['delivery', 'file']);
+    Route::post('/bookings/{id}/upload-url', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'uploadUrl'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60');
+    Route::delete('/bookings/{id}/uploads/{file}', [\App\Http\Controllers\Api\BookingDeliveryController::class, 'removeUpload'])->where('id', '[0-9A-Za-z]{26}')->whereNumber('file');
     Route::post('/bookings/{id}/review', [BookingReviewController::class, 'store'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:20,1');
 
     Route::get('/me/listings', [MyListingController::class, 'index']);

@@ -258,7 +258,7 @@ class BookingController extends Controller
     /** The booking, if the signed-in person is its customer or its artisan. */
     public function findFor(User $me, string $id): Booking
     {
-        $booking = Booking::with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'payout', 'review.photos'])->find($id);
+        $booking = Booking::with(['shop.photos', 'shop.city', 'shop.state', 'shop.user', 'customer', 'photos', 'payments', 'dispute', 'payout', 'review.photos', 'deliveries.files'])->find($id);
         abort_unless($booking && ($booking->customer_id === $me->id || $booking->shop?->user_id === $me->id), 404);
 
         return $booking;
@@ -277,6 +277,7 @@ class BookingController extends Controller
         $customer = $b->customer;
         $waiting = $b->status === Booking::REQUESTED && ! $b->expires_at?->isPast();
         $review = $b->relationLoaded('review') ? $b->review : $b->review()->with('photos')->first();
+        $changesUsed = \App\Services\Bookings\BookingDeliveries::changesUsed($b);
 
         return [
             'id' => $b->id,
@@ -326,6 +327,24 @@ class BookingController extends Controller
             // What the quote covers, by when (a contract once the customer agrees by paying).
             'terms' => \App\Support\BookingTerms::present($b),
             'termsRequired' => \App\Support\BookingTerms::required($b),
+            // Work handed over online, oldest first, and the rounds of changes used.
+            'deliveries' => $b->deliveries->map(fn ($d) => [
+                'id' => $d->id,
+                'number' => $d->number,
+                'message' => $d->message,
+                'links' => array_values($d->links ?? []),
+                'files' => $d->files->map(fn ($f) => [
+                    'id' => $f->id,
+                    'name' => $f->name,
+                    'size' => $f->size,
+                    'url' => "/api/bookings/{$b->id}/deliveries/{$d->id}/files/{$f->id}",
+                ])->values(),
+                'status' => $d->status,
+                'response' => $d->response,
+                'respondedAt' => $d->responded_at?->toIso8601String(),
+                'createdAt' => $d->created_at?->toIso8601String(),
+            ])->values(),
+            'changes' => ['used' => $changesUsed, 'allowed' => $b->revisionsAllowed()],
             // Where the customer transfers to (while the invoice is waiting to be paid).
             'payment' => ! $isArtisan && $b->status === Booking::QUOTED && ($p = $b->payments->where('status', \App\Models\BookingPayment::PENDING)->sortByDesc('id')->first()) && $p->isUsable() ? [
                 'accountNumber' => $p->account_number,
@@ -366,6 +385,11 @@ class BookingController extends Controller
                 'dispute' => ! $isArtisan && $b->status === Booking::PAID,
                 'refund' => $isArtisan && $b->status === Booking::PAID,
                 'receipt' => $b->paid_at !== null,
+                // Hand over online (files and links); the same as "done" for in-person work.
+                'deliver' => $isArtisan && $b->status === Booking::PAID && $b->done_at === null,
+                'requestChanges' => ! $isArtisan && $b->status === Booking::PAID && $b->done_at !== null
+                    && $b->deliveries->last()?->status === \App\Models\BookingDelivery::SUBMITTED
+                    && $changesUsed < $b->revisionsAllowed(),
                 'contract' => $b->terms !== null && $b->terms_accepted_at !== null && $b->paid_at !== null,
                 'review' => ! $isArtisan && $b->status === Booking::COMPLETED
                     && (! $review || $review->created_at?->gt(now()->subDays(BookingReviewController::EDIT_DAYS))),

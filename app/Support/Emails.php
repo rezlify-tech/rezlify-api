@@ -558,6 +558,45 @@ class Emails
         ));
     }
 
+    /** Work handed over online: the customer checks it, accepts or asks for a change. */
+    public static function bookingDelivered(\App\Models\Booking $booking, \App\Models\BookingDelivery $delivery, int $hours): void
+    {
+        $shop = $booking->shop;
+        $files = $delivery->files()->count();
+        $links = count($delivery->links ?? []);
+        $what = trim(($files ? $files.' file'.($files === 1 ? '' : 's') : '').($files && $links ? ' and ' : '').($links ? $links.' link'.($links === 1 ? '' : 's') : ''));
+
+        self::send($booking->customer, new RezlifyEmail(
+            'booking_delivered',
+            "{$shop?->name} has handed over your work",
+            'Your work is ready',
+            [
+                "{$shop?->name} handed over {$what} for your {$booking->tradeName()} job (booking {$booking->reference}).",
+                "Check it, then accept it so they're paid, or ask for a change. If you don't answer within {$hours} hours, they're paid automatically.",
+            ],
+            'See the work',
+            '/account/bookings',
+        ));
+    }
+
+    /** The customer asked for a change: back to the provider. */
+    public static function bookingChangesRequested(\App\Models\Booking $booking, \App\Models\BookingDelivery $delivery, int $round, int $allowed): void
+    {
+        $customer = $booking->customer;
+        self::send($booking->shop?->user, new RezlifyEmail(
+            'booking_changes_requested',
+            "{$customer?->name} asked for a change",
+            'A change is needed',
+            [
+                "{$customer?->name} asked for a change to booking {$booking->reference} (round {$round} of {$allowed}):",
+                '"'.\Illuminate\Support\Str::limit((string) $delivery->response, 400).'"',
+                'Make the change and hand over again. The money stays held until they accept.',
+            ],
+            'See the booking',
+            '/account/bookings?tab=requests',
+        ));
+    }
+
     public static function bookingCompleted(\App\Models\Booking $booking): void
     {
         $shop = $booking->shop;

@@ -35,9 +35,9 @@ if ! command -v composer >/dev/null; then
   curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
 fi
 
-echo "==> PHP settings (photo uploads, memory)"
+echo "==> PHP settings (photo and delivery uploads, memory)"
 cat > /etc/php/${PHP}/fpm/conf.d/99-rezlify.ini <<INI
-upload_max_filesize = 12M
+upload_max_filesize = 26M
 post_max_size = 110M
 memory_limit = 256M
 max_execution_time = 60

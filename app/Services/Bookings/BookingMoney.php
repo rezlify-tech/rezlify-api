@@ -283,6 +283,8 @@ class BookingMoney
             }
             $this->ledger($booking, 'artisan_payable', 'credit', (int) $booking->artisan_amount, 'Owed to artisan');
             $booking->forceFill(['status' => Booking::COMPLETED, 'completed_at' => now(), 'release_at' => null])->save();
+            // The work handed over is now accepted.
+            $booking->deliveries()->where('status', \App\Models\BookingDelivery::SUBMITTED)->update(['status' => \App\Models\BookingDelivery::ACCEPTED, 'responded_at' => now()]);
         });
 
         $this->sendPayout($booking->refresh());
