@@ -459,7 +459,7 @@ class Emails
                 'There are other artisans near you on Rezlify.',
             ],
             'Find another '.mb_strtolower($booking->tradeName()),
-            "/artisans/{$booking->trade}",
+            "/hire/{$booking->trade}",
         ));
     }
 
@@ -490,7 +490,7 @@ class Emails
                 'You can try them again, or book someone else near you.',
             ],
             'Find another '.mb_strtolower($booking->tradeName()),
-            "/artisans/{$booking->trade}",
+            "/hire/{$booking->trade}",
         ));
     }
 
