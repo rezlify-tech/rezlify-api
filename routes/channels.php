@@ -2,6 +2,7 @@
 
 use App\Models\Call;
 use App\Models\Conversation;
+use App\Models\Meeting;
 use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 
@@ -24,4 +25,15 @@ Broadcast::channel('call.{id}', function (User $user, int $id) {
     $call = Call::find($id);
 
     return $call !== null && $call->isParticipant($user);
+});
+
+// One video meeting (presence: everyone sees who's in). Only people who joined, while it's running.
+// The browsers set up the video between each pair here.
+Broadcast::channel('meeting.{code}', function (User $user, string $code) {
+    $meeting = Meeting::where('code', strtoupper($code))->first();
+    if (! $meeting || ! $meeting->isLive() || ! $meeting->present()->where('user_id', $user->id)->exists()) {
+        return false;
+    }
+
+    return ['id' => $user->id, 'name' => $user->name, 'avatarUrl' => $user->avatar_url];
 });

@@ -25,6 +25,7 @@ Schedule::command('lawyers:remind')->dailyAt('09:10')->timezone('Africa/Lagos')-
 Schedule::command('bookings:expire')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('bookings:release-due')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('bookings:clear-uploads')->hourly()->withoutOverlapping();
+Schedule::command('meetings:close')->everyMinute()->withoutOverlapping();
 
 // Rankings: lock in last month's No. 1 artisans (and last year's in January). Daily, so a missed run catches up.
 Schedule::command('rankings:award')->dailyAt('00:20')->timezone('Africa/Lagos')->withoutOverlapping();

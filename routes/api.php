@@ -264,6 +264,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/verification/account/lookup', [VerificationController::class, 'lookup'])->middleware('throttle:verify-lookup');
     Route::post('/verification/account', [VerificationController::class, 'account'])->middleware('throttle:verify');
 
+    // Video meetings (up to 4 people, 35 minutes, one start a day)
+    Route::get('/meetings/today', [\App\Http\Controllers\Api\MeetingController::class, 'today']);
+    Route::post('/meetings', [\App\Http\Controllers\Api\MeetingController::class, 'start'])->middleware('throttle:10,60');
+    Route::get('/meetings/{code}', [\App\Http\Controllers\Api\MeetingController::class, 'show'])->where('code', '[A-Za-z0-9]{6,12}');
+    Route::post('/meetings/{code}/join', [\App\Http\Controllers\Api\MeetingController::class, 'join'])->where('code', '[A-Za-z0-9]{6,12}')->middleware('throttle:30,10');
+    Route::post('/meetings/{code}/leave', [\App\Http\Controllers\Api\MeetingController::class, 'leave'])->where('code', '[A-Za-z0-9]{6,12}');
+    Route::post('/meetings/{code}/end', [\App\Http\Controllers\Api\MeetingController::class, 'end'])->where('code', '[A-Za-z0-9]{6,12}');
+
     // Voice calls
     Route::get('/calls/ice', [CallController::class, 'ice']);
     Route::get('/calls/{id}', [CallController::class, 'show'])->whereNumber('id');

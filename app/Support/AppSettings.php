@@ -172,6 +172,27 @@ class AppSettings
                 ],
                 'default' => 'off',
             ],
+            'meeting_minutes' => [
+                'group' => 'Meetings',
+                'label' => 'Longest meeting (minutes)',
+                'hint' => 'A video meeting ends for everyone after this. The clock starts when the second person joins.',
+                'type' => 'integer', 'min' => 10, 'max' => 60,
+                'default' => 35,
+            ],
+            'meeting_max_people' => [
+                'group' => 'Meetings',
+                'label' => 'People per meeting',
+                'hint' => 'Including the person who starts it. Video goes browser to browser, so more than 4 gets slow on mobile data.',
+                'type' => 'integer', 'min' => 2, 'max' => 6,
+                'default' => 4,
+            ],
+            'meetings_per_day' => [
+                'group' => 'Meetings',
+                'label' => 'Meetings each account can start per day',
+                'hint' => 'A start counts once someone else joins. Joining other people\'s meetings doesn\'t count. 0 turns starting meetings off.',
+                'type' => 'integer', 'min' => 0, 'max' => 10,
+                'default' => 1,
+            ],
         ];
     }
 
