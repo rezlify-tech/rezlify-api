@@ -46,6 +46,8 @@ it('starts the clock when the second person joins', function () {
 });
 
 it('gives each account 35 minutes of meetings a day, so an early end leaves time for another', function () {
+    // Mid-morning, so moving the clock on never crosses midnight (when the daily time resets).
+    $this->travelTo(now('Africa/Lagos')->setTime(10, 0)->utc());
     $code = meetingStart();
     Sanctum::actingAs($this->guest);
     $this->postJson("/api/meetings/{$code}/join")->assertOk();
