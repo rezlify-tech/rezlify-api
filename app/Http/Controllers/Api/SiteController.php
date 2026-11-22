@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
  *   PATCH /api/me/site/name   { name }       change the name (before the first submission: straight away;
  *                                            after: with the next submission, and the old one forwards for 30 days)
  *   PUT   /api/me/site        { theme, headline, about, … }   save the draft (nothing goes live)
+ *   POST  /api/me/site/photos multipart { photo }   a photo for the page (testimonials) → { path, url }
  *   POST  /api/me/site/submit                send the draft (and any new name) for review
  *   POST  /api/me/site/preview-link          a private link to the draft, for 15 minutes
  *   POST  /api/me/site/payment { payer_name?, note? }   "I've paid": our team confirms and it goes live
@@ -124,9 +125,27 @@ class SiteController extends Controller
         abort_if($site->suspended_at !== null, 403, 'This webpage is suspended. Contact support.');
 
         $data = $request->validate(SiteContent::rules());
-        $site->forceFill(['draft' => SiteContent::merge($site->draft, $data, $shop)])->save();
+        $site->forceFill(['draft' => SiteContent::merge($site->draft, $data, $shop, $site)])->save();
 
         return response()->json(['data' => $this->mineFresh($site, $shop), 'message' => 'Saved. Send it for review when you\'re ready.']);
+    }
+
+    /**
+     * POST /api/me/site/photos  multipart { photo }: a photo for the page (a testimonial's face).
+     * Returns its path to put in the draft; like everything else, it's checked with the next review.
+     */
+    public function uploadPhoto(Request $request): JsonResponse
+    {
+        [, $site] = $this->mySite($request);
+        abort_if($site->suspended_at !== null, 403, 'This webpage is suspended. Contact support.');
+        $request->validate(
+            ['photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']],
+            ['photo.max' => 'Photos must be 5MB or smaller.', 'photo.image' => 'Choose a photo (JPG, PNG or WebP).'],
+        );
+
+        $stored = \App\Support\ImageStore::store($request->file('photo'), "sites/{$site->id}", 800);
+
+        return response()->json(['path' => $stored['path'], 'url' => \App\Support\ImageStore::url($stored['path'])], 201);
     }
 
     public function submit(Request $request): JsonResponse

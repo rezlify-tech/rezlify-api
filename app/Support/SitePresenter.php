@@ -76,6 +76,8 @@ class SitePresenter
             'socials' => array_keys(SiteContent::SOCIALS),
             'photos' => $shop->photos->map(fn ($p) => ['id' => $p->id, 'url' => $p->url()])->values(),
             'nameRules' => ['min' => SiteNames::MIN, 'max' => SiteNames::MAX, 'holdHours' => SiteNames::HOLD_HOURS],
+            'limits' => SiteContent::MAX,
+            'ctaButtons' => SiteContent::CTA_BUTTONS,
             'domain' => config('rezlify.sites_domain'),
         ];
     }

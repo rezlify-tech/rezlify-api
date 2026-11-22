@@ -245,3 +245,63 @@ it('reminds before it ends, and goes offline when it lapses', function () {
     $this->app['auth']->forgetGuards();
     $this->getJson('/api/sites/adadesigns')->assertNotFound();
 });
+
+it('takes testimonials with a photo and social link, highlights, offers, a gallery, FAQ and a closing band', function () {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    config(['rezlify.listings.disk' => 'public']);
+    $photo = new \App\Models\ShopPhoto(['shop_id' => $this->shop->id, 'path' => 'shops/1/a.jpg', 'width' => 800, 'height' => 600, 'is_cover' => true, 'sort_order' => 0]);
+    $photo->save();
+
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+
+    $path = $this->post('/api/me/site/photos', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('bisi.jpg', 400, 400)], ['Accept' => 'application/json'])
+        ->assertCreated()->json('path');
+    expect($path)->toStartWith('sites/'.Site::first()->id.'/');
+
+    $this->putJson('/api/me/site', [
+        'highlights' => [['value' => '6+', 'label' => 'years in business'], ['value' => '500+', 'label' => 'happy clients']],
+        'offerings' => [['title' => 'Logo design', 'description' => 'Three ideas, two rounds of changes.', 'price' => 25000, 'from' => true]],
+        'gallery' => [$photo->id],
+        'testimonials' => [[
+            'name' => 'Bisi Bello', 'role' => 'Owner, Sweet Crumbs', 'quote' => 'Quick, clear and the logo is perfect.',
+            'photo' => $path, 'rating' => 5, 'social' => ['network' => 'instagram', 'handle' => '@sweetcrumbs'],
+        ]],
+        'faq' => [['q' => 'How long does a logo take?', 'a' => 'About five working days.']],
+        'cta' => ['title' => 'Ready to look the part?', 'text' => 'Tell us about your business.', 'button' => 'whatsapp'],
+    ])->assertOk()
+        ->assertJsonPath('data.draft.highlights.1.value', '500+')
+        ->assertJsonPath('data.draft.offerings.0.price', 25000)
+        ->assertJsonPath('data.draft.galleryPhotos.0.id', $photo->id)
+        ->assertJsonPath('data.draft.testimonials.0.social.url', 'https://instagram.com/sweetcrumbs')
+        ->assertJsonPath('data.draft.testimonials.0.rating', 5)
+        ->assertJsonPath('data.draft.faq.0.a', 'About five working days.')
+        ->assertJsonPath('data.draft.cta.button', 'whatsapp');
+
+    expect(Site::first()->draft['testimonials'][0]['photo'])->toBe($path);
+
+    // Only this page's own uploads, only their own photos, and within the limits.
+    $this->putJson('/api/me/site', ['testimonials' => [['name' => 'X', 'quote' => 'Someone else\'s photo here.', 'photo' => 'sites/other/x.jpg']]])
+        ->assertJsonValidationErrors('testimonials.0.photo');
+    $this->putJson('/api/me/site', ['gallery' => [999999]])->assertJsonValidationErrors('gallery');
+    $this->putJson('/api/me/site', ['highlights' => array_fill(0, 5, ['value' => '1', 'label' => 'x'])])->assertJsonValidationErrors('highlights');
+    $this->putJson('/api/me/site', ['testimonials' => [['name' => 'Ada', 'quote' => 'Short']]])->assertJsonValidationErrors('testimonials.0.quote');
+});
+
+it('adds the new sections to pages made before them', function () {
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+
+    // An older draft: only the first sections, none of the new fields.
+    $site = Site::first();
+    $old = $site->draft;
+    $old['sections'] = [['key' => 'about', 'on' => true], ['key' => 'products', 'on' => true], ['key' => 'contact', 'on' => true]];
+    unset($old['testimonials'], $old['faq'], $old['highlights'], $old['offerings'], $old['gallery'], $old['cta']);
+    $site->forceFill(['draft' => $old])->save();
+
+    $keys = collect($this->getJson('/api/me/site')->assertOk()->json('data.draft.sections'))->pluck('key');
+    expect($keys)->toContain('testimonials', 'faq', 'highlights', 'cta')
+        ->and($keys->first())->toBe('about')
+        ->and($keys->last())->toBe('contact');
+    $this->getJson('/api/me/site')->assertJsonPath('data.draft.testimonials', []);
+});

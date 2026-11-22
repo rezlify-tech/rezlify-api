@@ -3,20 +3,28 @@
 namespace App\Support;
 
 use App\Models\Shop;
+use App\Models\Site;
 use Illuminate\Validation\ValidationException;
 
 /**
  * What a business webpage is made of, apart from what comes live from Rezlify
  * (products, services, packages, portfolio, reviews, lawyer details).
  *
- *   theme     color (a calm palette), mode (light/dark), layout (classic/bold/minimal)
- *   headline  the big line at the top (empty: the business name)
- *   about     a few paragraphs
- *   heroPhotoId  one of the business's own photos (no new uploads to check)
- *   sections  the order of the page and which parts are shown
- *   contact   WhatsApp, phone, email, opening hours, whether to show the address
- *   socials   Instagram, TikTok, Facebook, X, YouTube, LinkedIn (stored as full links)
- *   seo       the title and description Google and link previews show
+ *   theme        color (a calm palette), mode (light/dark), layout (classic/bold/minimal)
+ *   headline     the big line at the top (empty: the business name)
+ *   about        a few paragraphs
+ *   heroPhotoId  one of the business's own photos
+ *   sections     the order of the page and which parts are shown
+ *   highlights   up to 4 big numbers ("6+" "years in business")
+ *   offerings    up to 9 of their own offer cards (title, description, optional "from ₦" price)
+ *   gallery      up to 12 of their business photos
+ *   testimonials up to 12: name, role, quote, photo (uploaded), rating, social link
+ *   faq          up to 10 questions and answers
+ *   cta          the closing band: title, text and which button
+ *   contact      WhatsApp, phone, email, opening hours, whether to show the address
+ *   socials      Instagram, TikTok, Facebook, X, YouTube, LinkedIn (stored as full links)
+ *   seo          the title and description Google and link previews show
+ * Everything is checked by our team before it goes live.
  */
 class SiteContent
 {
@@ -37,7 +45,11 @@ class SiteContent
     public const LAYOUTS = ['classic', 'bold', 'minimal'];
 
     /** Every section a page can have; which ones a business gets depends on what it does. */
-    public const SECTIONS = ['about', 'products', 'services', 'packages', 'portfolio', 'lawyer', 'reviews', 'contact'];
+    public const SECTIONS = ['about', 'highlights', 'products', 'services', 'packages', 'offerings', 'portfolio', 'gallery', 'lawyer', 'testimonials', 'reviews', 'faq', 'cta', 'contact'];
+
+    public const MAX = ['highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10];
+
+    public const CTA_BUTTONS = ['whatsapp', 'book', 'shop', 'call'];
 
     /** Social links: the sites allowed for each, and how a bare handle becomes a link. */
     public const SOCIALS = [
@@ -53,16 +65,13 @@ class SiteContent
     public static function sectionsFor(Shop $shop): array
     {
         $isLawyer = $shop->relationLoaded('lawyer') ? $shop->lawyer !== null : $shop->lawyer()->exists();
-        if ($isLawyer) {
-            return ['about', 'lawyer', 'reviews', 'contact'];
-        }
-        if ($shop->offersServices()) {
-            return array_values(array_filter(
-                ['about', 'services', $shop->sellsPackages() ? 'packages' : null, 'portfolio', 'products', 'reviews', 'contact'],
-            ));
-        }
+        $middle = match (true) {
+            $isLawyer => ['lawyer'],
+            $shop->offersServices() => array_values(array_filter(['services', $shop->sellsPackages() ? 'packages' : null, 'offerings', 'portfolio', 'products'])),
+            default => ['products', 'offerings'],
+        };
 
-        return ['about', 'products', 'reviews', 'contact'];
+        return ['about', 'highlights', ...$middle, 'gallery', 'testimonials', ...($isLawyer ? [] : ['reviews']), 'faq', 'cta', 'contact'];
     }
 
     /** A new page, filled in from the business page. */
@@ -79,15 +88,51 @@ class SiteContent
             'about' => $shop->description ? mb_substr($shop->description, 0, 1500) : null,
             'heroPhotoId' => $shop->photos()->orderByDesc('is_cover')->orderBy('sort_order')->value('id'),
             'sections' => array_map(fn ($k) => ['key' => $k, 'on' => true], self::sectionsFor($shop)),
+            'highlights' => [],
+            'offerings' => [],
+            'gallery' => [],
+            'testimonials' => [],
+            'faq' => [],
+            'cta' => null,
             'contact' => ['whatsapp' => $phone, 'phone' => $phone, 'email' => null, 'hours' => null, 'showAddress' => (bool) $shop->address],
             'socials' => array_fill_keys(array_keys(self::SOCIALS), null),
             'seo' => ['title' => null, 'description' => null],
         ];
     }
 
+    /**
+     * Pages made before a field existed: fill in the missing parts, and add new sections
+     * (switched on; empty ones never show on the page).
+     */
+    public static function normalize(?array $content, Shop $shop): ?array
+    {
+        if ($content === null) {
+            return null;
+        }
+        foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq'] as $list) {
+            $content[$list] ??= [];
+        }
+        $content['cta'] ??= null;
+
+        $allowed = self::sectionsFor($shop);
+        $have = array_column($content['sections'] ?? [], 'key');
+        $sections = array_values(array_filter($content['sections'] ?? [], fn ($s) => in_array($s['key'], $allowed, true)));
+        foreach ($allowed as $i => $key) {
+            if (! in_array($key, $have, true)) {
+                // Slot a new section in near where it belongs by default.
+                array_splice($sections, min($i, count($sections)), 0, [['key' => $key, 'on' => true]]);
+            }
+        }
+        $content['sections'] = $sections;
+
+        return $content;
+    }
+
     /** Validation rules for saving the draft. */
     public static function rules(): array
     {
+        $networks = 'in:'.implode(',', array_keys(self::SOCIALS));
+
         return [
             'theme' => ['sometimes', 'array'],
             'theme.color' => ['sometimes', 'string', 'in:'.implode(',', array_keys(self::COLORS))],
@@ -99,6 +144,39 @@ class SiteContent
             'sections' => ['sometimes', 'array', 'max:'.count(self::SECTIONS)],
             'sections.*.key' => ['required_with:sections', 'string', 'in:'.implode(',', self::SECTIONS)],
             'sections.*.on' => ['required_with:sections', 'boolean'],
+
+            'highlights' => ['sometimes', 'array', 'max:'.self::MAX['highlights']],
+            'highlights.*.value' => ['required', 'string', 'max:12'],
+            'highlights.*.label' => ['required', 'string', 'max:40'],
+
+            'offerings' => ['sometimes', 'array', 'max:'.self::MAX['offerings']],
+            'offerings.*.title' => ['required', 'string', 'max:60'],
+            'offerings.*.description' => ['nullable', 'string', 'max:240'],
+            'offerings.*.price' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'offerings.*.from' => ['sometimes', 'boolean'],
+
+            'gallery' => ['sometimes', 'array', 'max:'.self::MAX['gallery']],
+            'gallery.*' => ['integer'],
+
+            'testimonials' => ['sometimes', 'array', 'max:'.self::MAX['testimonials']],
+            'testimonials.*.name' => ['required', 'string', 'max:60'],
+            'testimonials.*.role' => ['nullable', 'string', 'max:60'],
+            'testimonials.*.quote' => ['required', 'string', 'min:10', 'max:400'],
+            'testimonials.*.photo' => ['nullable', 'string', 'max:255'],
+            'testimonials.*.rating' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'testimonials.*.social' => ['nullable', 'array'],
+            'testimonials.*.social.network' => ['required_with:testimonials.*.social', 'string', $networks],
+            'testimonials.*.social.handle' => ['nullable', 'string', 'max:200'],
+
+            'faq' => ['sometimes', 'array', 'max:'.self::MAX['faq']],
+            'faq.*.q' => ['required', 'string', 'max:120'],
+            'faq.*.a' => ['required', 'string', 'max:600'],
+
+            'cta' => ['sometimes', 'nullable', 'array'],
+            'cta.title' => ['required_with:cta', 'string', 'max:80'],
+            'cta.text' => ['nullable', 'string', 'max:160'],
+            'cta.button' => ['required_with:cta', 'string', 'in:'.implode(',', self::CTA_BUTTONS)],
+
             'contact' => ['sometimes', 'array'],
             'contact.whatsapp' => ['nullable', 'string', 'max:20'],
             'contact.phone' => ['nullable', 'string', 'max:20'],
@@ -117,8 +195,9 @@ class SiteContent
      * Merges the changes into the current draft and tidies them: only this business's sections
      * and photos, phone numbers in one format, social handles turned into links.
      */
-    public static function merge(array $current, array $input, Shop $shop): array
+    public static function merge(array $current, array $input, Shop $shop, ?Site $site = null): array
     {
+        $current = self::normalize($current, $shop);
         $next = $current;
 
         if (isset($input['theme'])) {
@@ -126,8 +205,7 @@ class SiteContent
         }
         foreach (['headline', 'about'] as $text) {
             if (array_key_exists($text, $input)) {
-                $value = is_string($input[$text]) ? trim($input[$text]) : null;
-                $next[$text] = $value === '' ? null : $value;
+                $next[$text] = self::text($input[$text]);
             }
         }
         if (array_key_exists('heroPhotoId', $input)) {
@@ -155,6 +233,55 @@ class SiteContent
             }
             $next['sections'] = $sections;
         }
+
+        if (array_key_exists('highlights', $input)) {
+            $next['highlights'] = array_values(array_map(fn ($h) => ['value' => trim($h['value']), 'label' => trim($h['label'])], $input['highlights']));
+        }
+        if (array_key_exists('offerings', $input)) {
+            $next['offerings'] = array_values(array_map(fn ($o) => [
+                'title' => trim($o['title']),
+                'description' => self::text($o['description'] ?? null),
+                'price' => isset($o['price']) ? (int) $o['price'] : null,
+                'from' => (bool) ($o['from'] ?? false),
+            ], $input['offerings']));
+        }
+        if (array_key_exists('gallery', $input)) {
+            $ids = array_values(array_unique(array_map('intval', $input['gallery'])));
+            $mine = $shop->photos()->whereIn('id', $ids)->pluck('id')->all();
+            if (count($mine) !== count($ids)) {
+                throw ValidationException::withMessages(['gallery' => 'Choose from your business photos.']);
+            }
+            $next['gallery'] = $ids;
+        }
+        if (array_key_exists('testimonials', $input)) {
+            $next['testimonials'] = array_values(array_map(function ($t, $i) use ($site) {
+                $photo = $t['photo'] ?? null;
+                // Only photos uploaded for this page.
+                if ($photo !== null && (! $site || ! str_starts_with($photo, "sites/{$site->id}/"))) {
+                    throw ValidationException::withMessages(["testimonials.{$i}.photo" => 'Upload the photo again.']);
+                }
+                $social = null;
+                if (! empty($t['social']['handle'])) {
+                    $social = ['network' => $t['social']['network'], 'url' => self::social($t['social']['network'], $t['social']['handle'], "testimonials.{$i}.social.handle")];
+                }
+
+                return [
+                    'name' => trim($t['name']),
+                    'role' => self::text($t['role'] ?? null),
+                    'quote' => trim($t['quote']),
+                    'photo' => $photo,
+                    'rating' => isset($t['rating']) ? (int) $t['rating'] : null,
+                    'social' => $social,
+                ];
+            }, $input['testimonials'], array_keys($input['testimonials'])));
+        }
+        if (array_key_exists('faq', $input)) {
+            $next['faq'] = array_values(array_map(fn ($f) => ['q' => trim($f['q']), 'a' => trim($f['a'])], $input['faq']));
+        }
+        if (array_key_exists('cta', $input)) {
+            $next['cta'] = $input['cta'] ? ['title' => trim($input['cta']['title']), 'text' => self::text($input['cta']['text'] ?? null), 'button' => $input['cta']['button']] : null;
+        }
+
         if (isset($input['contact'])) {
             $c = array_merge($current['contact'] ?? [], $input['contact']);
             // Only check what they changed (a number copied from their account may be in another format).
@@ -164,7 +291,7 @@ class SiteContent
                 }
             }
             $c['email'] = isset($c['email']) && trim((string) $c['email']) !== '' ? mb_strtolower(trim($c['email'])) : null;
-            $c['hours'] = isset($c['hours']) && trim((string) $c['hours']) !== '' ? trim($c['hours']) : null;
+            $c['hours'] = self::text($c['hours'] ?? null);
             $c['showAddress'] = (bool) ($c['showAddress'] ?? false);
             $next['contact'] = array_intersect_key($c, array_flip(['whatsapp', 'phone', 'email', 'hours', 'showAddress']));
         }
@@ -172,31 +299,43 @@ class SiteContent
             $socials = $current['socials'] ?? [];
             foreach (self::SOCIALS as $key => $_) {
                 if (array_key_exists($key, $input['socials'])) {
-                    $socials[$key] = self::social($key, $input['socials'][$key]);
+                    $socials[$key] = self::social($key, $input['socials'][$key], "socials.{$key}");
                 }
             }
             $next['socials'] = $socials;
         }
         if (isset($input['seo'])) {
             $seo = array_merge($current['seo'] ?? [], array_intersect_key($input['seo'], array_flip(['title', 'description'])));
-            $next['seo'] = array_map(fn ($v) => is_string($v) && trim($v) !== '' ? trim($v) : null, $seo);
+            $next['seo'] = array_map(fn ($v) => self::text($v), $seo);
         }
 
         return $next;
     }
 
-    /** What the website needs to draw the page (photo IDs become links). */
+    /** What the website needs to draw the page (photo IDs and paths become links). */
     public static function present(?array $content, Shop $shop): ?array
     {
+        $content = self::normalize($content, $shop);
         if ($content === null) {
             return null;
         }
-        $photo = ! empty($content['heroPhotoId']) ? $shop->photos->firstWhere('id', $content['heroPhotoId']) : null;
+        $photos = $shop->photos->keyBy('id');
+        $hero = ! empty($content['heroPhotoId']) ? $photos->get($content['heroPhotoId']) : null;
 
         return array_merge($content, [
             'theme' => array_merge($content['theme'], ['accent' => self::COLORS[$content['theme']['color'] ?? 'green'] ?? self::COLORS['green']]),
-            'heroPhotoUrl' => $photo?->url(),
+            'heroPhotoUrl' => $hero?->url(),
+            'galleryPhotos' => collect($content['gallery'])->map(fn ($id) => $photos->get($id))->filter()
+                ->map(fn ($p) => ['id' => $p->id, 'url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values()->all(),
+            'testimonials' => array_map(fn ($t) => $t + ['photoUrl' => ImageStore::url($t['photo'] ?? null)], $content['testimonials']),
         ]);
+    }
+
+    private static function text(mixed $value): ?string
+    {
+        $value = is_string($value) ? trim($value) : null;
+
+        return $value === '' ? null : $value;
     }
 
     /** 0803 123 4567, +234 803 123 4567 → 08031234567. */
@@ -217,19 +356,20 @@ class SiteContent
     }
 
     /** "@adadesigns", "adadesigns" or a full link on the right site → a full https link. */
-    private static function social(string $key, ?string $value): ?string
+    private static function social(string $key, ?string $value, string $field): ?string
     {
         $value = trim((string) $value);
         if ($value === '') {
             return null;
         }
         $spec = self::SOCIALS[$key];
+        $name = $key === 'x' ? 'X' : ucfirst($key);
 
         if (preg_match('#^(https?://)?(www\.|m\.)?([a-z0-9.-]+)(/.*)?$#i', $value, $m) && str_contains($m[3], '.')) {
             $host = mb_strtolower($m[3]);
             $ok = collect($spec['hosts'])->contains(fn ($h) => $host === $h || str_ends_with($host, ".{$h}"));
             if (! $ok) {
-                throw ValidationException::withMessages(["socials.{$key}" => 'That link isn\'t a '.ucfirst($key).' link.']);
+                throw ValidationException::withMessages([$field => "That link isn't a {$name} link."]);
             }
 
             return 'https://'.preg_replace('#^https?://#i', '', $value);
@@ -237,7 +377,7 @@ class SiteContent
 
         $handle = ltrim($value, '@');
         if (! preg_match('/^[A-Za-z0-9._-]{1,60}$/', $handle)) {
-            throw ValidationException::withMessages(["socials.{$key}" => 'Enter your '.ucfirst($key).' username or a link to your page.']);
+            throw ValidationException::withMessages([$field => "Enter a {$name} username or a link to the page."]);
         }
 
         return $spec['base'].$handle;
