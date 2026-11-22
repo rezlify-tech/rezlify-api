@@ -39,6 +39,8 @@ class ScanMessageForScams implements ShouldQueue
         return $message->type === MessageType::Image || ScamPatterns::mentionsMoney((string) $message->body);
     }
 
+    // scsc
+
     public function handle(AiClient $ai): void
     {
         $message = $this->message->fresh();
