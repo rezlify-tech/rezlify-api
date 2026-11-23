@@ -90,7 +90,8 @@ it('features only the owner\'s products on sale, up to 8, and sets the Under ₦
         ->assertJsonPath('data.draft.featured', $ids)
         ->assertJsonPath('data.draft.dealsUnder', 50000);
 
-    $someoneElses = Listing::where('status', ListingStatus::Active)->where('shop_id', '!=', $this->storeShop->id)->orWhereNull('shop_id')->value('id');
+    $someoneElses = Listing::where('status', ListingStatus::Active)->whereNotIn('id', $this->items->pluck('id'))->value('id');
+    expect($someoneElses)->not->toBeNull();
     $this->putJson('/api/me/site', ['featured' => [$someoneElses]])->assertJsonValidationErrors('featured');
     $this->putJson('/api/me/site', ['featured' => array_fill(0, 9, $ids[0])])->assertJsonValidationErrors('featured');
     $this->putJson('/api/me/site', ['dealsUnder' => 100])->assertJsonValidationErrors('dealsUnder');
@@ -169,8 +170,8 @@ it('takes a custom website request, tells our team and the customer, and staff f
     Notification::assertSentOnDemand(RezlifyEmail::class, fn ($n, $channels, $notifiable) => $n->kind === 'site_request_admin' && $notifiable->routes['mail'] === 'myrezlify@gmail.com');
     Notification::assertSentOnDemand(RezlifyEmail::class, fn ($n, $channels, $notifiable) => $n->kind === 'site_request_received' && $notifiable->routes['mail'] === 'bisi@example.com');
 
-    // Only staff who review businesses.
-    $this->getJson('/api/admin/site-requests')->assertForbidden();
+    // Only staff who review businesses (staff pages don't exist for everyone else).
+    $this->getJson('/api/admin/site-requests')->assertNotFound();
     $moderator = User::factory()->create();
     $moderator->forceFill(['role' => UserRole::Moderator])->save();
     Sanctum::actingAs($moderator->fresh());
