@@ -30,6 +30,9 @@ use Illuminate\Support\Str;
  *   GET   /api/sites/{name}?preview=         the public page (or a preview: owner signed in, or a 15-minute link)
  *   GET   /api/sites/{name}/store?preview=   a store's shelves: featured, new, hot, deals, Buy now, most viewed, categories
  *   GET   /api/sites/{name}/products?q=&category=&sort=&page=   all its products, 24 a page
+ *   GET   /api/sites/{name}/products/{id}    one product (photos, description, details) and more from the store
+ *   GET   /api/sites/{name}/orders           signed in: my orders from this store (newest first)
+ *   GET   /api/sites/{name}/orders/{reference}   signed in: one of my orders from this store, to track it
  *
  *   GET   /api/me/site                       my webpage (null if none yet) + the builder's choices
  *   POST  /api/me/site        { name }       start one: the name is held for 12 hours until submitted
@@ -129,6 +132,76 @@ class SiteController extends Controller
             'categories' => in_array('categories', $on, true) ? $this->categories($site, $isOwner) : [],
             'total' => $this->visibleListings($site, $isOwner)->count(),
         ]);
+    }
+
+    /** One product on a store: everything for its page, and more from the same store. Sold ones show as sold out. */
+    public function product(Request $request, string $name, string $id): JsonResponse
+    {
+        [$site, , $isOwner, $viewer] = $this->visibleSite($request, $name);
+
+        $listing = Listing::query()
+            ->with(Listing::DETAIL_RELATIONS)
+            ->withCount('photos')
+            ->when($viewer, fn ($q) => $q->withExists(['favoritedBy as is_saved' => fn ($f) => $f->where('users.id', $viewer->id)]))
+            ->where('shop_id', $site->shop_id)
+            ->whereIn('status', [ListingStatus::Active, ListingStatus::Sold])
+            ->whereNotNull('published_at')
+            ->when(! $isOwner, fn ($q) => $q->visibleToPublic())
+            ->find($id);
+        abort_unless($listing, 404, 'This product is no longer available.');
+
+        // One view per visitor per product per hour (the owner doesn't count).
+        if (! $isOwner && \Illuminate\Support\Facades\Cache::add('viewed:'.$listing->id.':'.($viewer?->id ?? $request->ip()), true, now()->addHour())) {
+            $listing->increment('views_count');
+        }
+
+        $base = $this->visibleListings($site, $isOwner)->whereKeyNot($listing->id)->with(Listing::SUMMARY_RELATIONS)->withCount('photos');
+        $related = (clone $base)->where('category_id', $listing->category_id)->latest('published_at')->limit(8)->get();
+        if ($related->count() < 8) {
+            $related = $related->concat((clone $base)->whereNotIn('id', $related->pluck('id'))->latest('published_at')->limit(8 - $related->count())->get());
+        }
+
+        return response()->json([
+            'data' => new \App\Http\Resources\ListingDetailResource($listing),
+            'soldOut' => $listing->status === ListingStatus::Sold || (int) $listing->quantity <= 0,
+            'related' => ListingSummaryResource::collection($related),
+        ]);
+    }
+
+    /** Signed in: my orders from this store, newest first. */
+    public function myOrders(Request $request, string $name): JsonResponse
+    {
+        [$site] = $this->visibleSite($request, $name);
+        $me = $request->user('sanctum');
+        abort_unless($me, 401, 'Sign in to see your orders.');
+
+        $orders = \App\Models\Order::query()
+            ->where('buyer_id', $me->id)
+            ->where('seller_id', $site->shop->user_id)
+            ->with(OrderController::RELATIONS)
+            ->latest()
+            ->limit(30)
+            ->get();
+
+        return response()->json(['data' => \App\Http\Resources\OrderResource::collection($orders)->resolve($request)]);
+    }
+
+    /** Signed in: one of my orders from this store, by its reference (RZ-…), to track it. */
+    public function trackOrder(Request $request, string $name, string $reference): JsonResponse
+    {
+        [$site] = $this->visibleSite($request, $name);
+        $me = $request->user('sanctum');
+        abort_unless($me, 401, 'Sign in to track your order.');
+
+        $order = \App\Models\Order::query()
+            ->where('reference', mb_strtoupper(trim($reference)))
+            ->where('buyer_id', $me->id)
+            ->where('seller_id', $site->shop->user_id)
+            ->with(OrderController::RELATIONS)
+            ->first();
+        abort_unless($order, 404, "We couldn't find that order on your account. Check the reference.");
+
+        return response()->json(['data' => (new \App\Http\Resources\OrderResource($order))->resolve($request)]);
     }
 
     /** Every product on the page, with search, a category, a sort and pages of 24. */

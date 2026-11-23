@@ -29,6 +29,9 @@ use Illuminate\Validation\ValidationException;
  *   contact      WhatsApp, phone, email, opening hours, whether to show the address
  *   socials      Instagram, TikTok, Facebook, X, YouTube, LinkedIn (stored as full links)
  *   seo          the title and description Google and link previews show
+ *   store        a store's own settings: look (boutique, mega, minimal), the announcement bar,
+ *                up to 5 banners (photo, words, button, where it goes) and policy pages
+ *                (shipping, returns, privacy, terms; empty: starter text built from the business)
  * Everything is checked by our team before it goes live.
  */
 class SiteContent
@@ -64,7 +67,25 @@ class SiteContent
     /** Sections that start switched off (the owner turns them on). */
     public const OFF_BY_DEFAULT = ['deals'];
 
-    public const MAX = ['highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10, 'featured' => 8];
+    public const MAX = ['highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10, 'featured' => 8, 'banners' => 5];
+
+    /** A store's looks: boutique (elegant serif, warm), mega (busy, Jumia-style), minimal (clean, big photos). */
+    public const STORE_LOOKS = ['boutique', 'mega', 'minimal'];
+
+    public const POLICIES = ['shipping', 'returns', 'privacy', 'terms'];
+
+    /** Where a banner's button goes. */
+    private const BANNER_LINK = '/^(products|buynow|deals|category:[a-z0-9-]{1,120}|product:[0-9A-Za-z]{26})$/';
+
+    private static function storeDefaults(): array
+    {
+        return [
+            'look' => 'minimal',
+            'announcement' => null,
+            'banners' => [],
+            'policies' => array_fill_keys(self::POLICIES, null),
+        ];
+    }
 
     public const CTA_BUTTONS = ['whatsapp', 'book', 'shop', 'call'];
 
@@ -150,6 +171,7 @@ class SiteContent
             'contact' => ['whatsapp' => $phone, 'phone' => $phone, 'email' => null, 'hours' => null, 'showAddress' => (bool) $shop->address],
             'socials' => array_fill_keys(array_keys(self::SOCIALS), null),
             'seo' => ['title' => null, 'description' => null],
+            'store' => self::storeDefaults(),
         ];
     }
 
@@ -170,6 +192,9 @@ class SiteContent
         }
         $content['cta'] ??= null;
         $content['dealsUnder'] ??= null;
+        $store = array_merge(self::storeDefaults(), $content['store'] ?? []);
+        $store['policies'] = array_merge(array_fill_keys(self::POLICIES, null), $store['policies'] ?? []);
+        $content['store'] = $store;
         $content['sections'] = self::fitSections($content['sections'] ?? [], $shop, $content['type']);
 
         return $content;
@@ -257,6 +282,20 @@ class SiteContent
             'seo' => ['sometimes', 'array'],
             'seo.title' => ['nullable', 'string', 'max:60'],
             'seo.description' => ['nullable', 'string', 'max:160'],
+
+            'store' => ['sometimes', 'array'],
+            'store.look' => ['sometimes', 'string', 'in:'.implode(',', self::STORE_LOOKS)],
+            'store.announcement' => ['sometimes', 'nullable', 'array'],
+            'store.announcement.text' => ['required_with:store.announcement', 'string', 'max:90'],
+            'store.announcement.link' => ['nullable', 'string', 'regex:'.self::BANNER_LINK],
+            'store.banners' => ['sometimes', 'array', 'max:'.self::MAX['banners']],
+            'store.banners.*.photo' => ['required', 'string', 'max:255'],
+            'store.banners.*.title' => ['nullable', 'string', 'max:60'],
+            'store.banners.*.text' => ['nullable', 'string', 'max:140'],
+            'store.banners.*.button' => ['nullable', 'string', 'max:24'],
+            'store.banners.*.link' => ['nullable', 'string', 'regex:'.self::BANNER_LINK],
+            'store.policies' => ['sometimes', 'array'],
+            ...collect(self::POLICIES)->mapWithKeys(fn ($k) => ["store.policies.{$k}" => ['nullable', 'string', 'max:6000']])->all(),
         ];
     }
 
@@ -398,6 +437,9 @@ class SiteContent
             }
             $next['socials'] = $socials;
         }
+        if (isset($input['store'])) {
+            $next['store'] = self::mergeStore($current['store'], $input['store'], $shop, $site);
+        }
         if (isset($input['seo'])) {
             $seo = array_merge($current['seo'] ?? [], array_intersect_key($input['seo'], array_flip(['title', 'description'])));
             $next['seo'] = array_map(fn ($v) => self::text($v), $seo);
@@ -422,7 +464,92 @@ class SiteContent
             'galleryPhotos' => collect($content['gallery'])->map(fn ($id) => $photos->get($id))->filter()
                 ->map(fn ($p) => ['id' => $p->id, 'url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values()->all(),
             'testimonials' => array_map(fn ($t) => $t + ['photoUrl' => ImageStore::url($t['photo'] ?? null)], $content['testimonials']),
+            'store' => array_merge($content['store'], [
+                'banners' => array_map(fn ($b) => $b + ['photoUrl' => ImageStore::url($b['photo'])], $content['store']['banners']),
+                // What the policy pages show: their own words, or the starter text.
+                'policyText' => collect(self::starterPolicies($shop))
+                    ->map(fn ($starter, $k) => $content['store']['policies'][$k] ?? $starter)->all(),
+            ]),
         ]);
+    }
+
+    /** A store's settings: only this page's own uploads and this business's products and categories. */
+    private static function mergeStore(array $current, array $input, Shop $shop, ?Site $site): array
+    {
+        $next = $current;
+        if (isset($input['look'])) {
+            $next['look'] = $input['look'];
+        }
+        if (array_key_exists('announcement', $input)) {
+            $a = $input['announcement'];
+            $next['announcement'] = $a && trim((string) ($a['text'] ?? '')) !== ''
+                ? ['text' => trim($a['text']), 'link' => self::bannerLink($a['link'] ?? null, $shop, 'store.announcement.link')]
+                : null;
+        }
+        if (array_key_exists('banners', $input)) {
+            $next['banners'] = array_values(array_map(function ($b, $i) use ($site, $shop) {
+                if (! $site || ! str_starts_with((string) $b['photo'], "sites/{$site->id}/")) {
+                    throw ValidationException::withMessages(["store.banners.{$i}.photo" => 'Upload the banner photo again.']);
+                }
+
+                return [
+                    'photo' => $b['photo'],
+                    'title' => self::text($b['title'] ?? null),
+                    'text' => self::text($b['text'] ?? null),
+                    'button' => self::text($b['button'] ?? null),
+                    'link' => self::bannerLink($b['link'] ?? null, $shop, "store.banners.{$i}.link"),
+                ];
+            }, $input['banners'], array_keys($input['banners'])));
+        }
+        if (isset($input['policies'])) {
+            foreach (self::POLICIES as $k) {
+                if (array_key_exists($k, $input['policies'])) {
+                    $next['policies'][$k] = self::text($input['policies'][$k]);
+                }
+            }
+        }
+
+        return $next;
+    }
+
+    /** "product:ID" must be one of their products on sale; "category:slug" a category they sell in. */
+    private static function bannerLink(?string $link, Shop $shop, string $field): ?string
+    {
+        if ($link === null || $link === '') {
+            return null;
+        }
+        if (str_starts_with($link, 'product:')) {
+            $ok = $shop->listings()->whereKey(substr($link, 8))->where('status', ListingStatus::Active)->exists();
+            if (! $ok) {
+                throw ValidationException::withMessages([$field => 'Choose one of your products that is on sale now.']);
+            }
+        }
+        if (str_starts_with($link, 'category:')) {
+            $ok = $shop->listings()->where('status', ListingStatus::Active)
+                ->whereHas('category', fn ($q) => $q->where('slug', substr($link, 9)))->exists();
+            if (! $ok) {
+                throw ValidationException::withMessages([$field => 'Choose a category you sell in.']);
+            }
+        }
+
+        return $link;
+    }
+
+    /**
+     * Starter policy text for a store that hasn't written its own: honest, built from how Rezlify works.
+     *
+     * @return array<string, string>
+     */
+    public static function starterPolicies(Shop $shop): array
+    {
+        $name = $shop->name;
+
+        return [
+            'shipping' => "{$name} delivers or arranges pick-up for every order, as agreed with you at checkout. Choose \"Seller delivers\" or \"Meet in person\" when you pay.\n\nDelivery times and costs depend on where you are. If you need your order by a certain date, add a note at checkout or message us before you pay.\n\nYour payment is held safely by Rezlify until you confirm you've received your order.",
+            'returns' => "Check your order when it arrives. If something is wrong, damaged or not as described, don't confirm receipt: report a problem on your order page within the time shown there.\n\nWhile a problem is open, Rezlify holds the money. Our team looks at both sides and can refund you if the item isn't what you paid for.\n\nFor anything else, message {$name} before you confirm receipt.",
+            'privacy' => "{$name} uses your name, phone number and delivery details only to process and deliver your order.\n\nPayments are handled by Rezlify. {$name} never sees your card or bank details.\n\nWe don't sell your details. To ask about your data, contact us using the details on this website.",
+            'terms' => "By ordering from {$name} you agree to pay the price shown at checkout through Rezlify. Your money is held by Rezlify and only released to {$name} when you confirm you've received your order, or after the time allowed for reporting a problem.\n\nPrices and stock can change without notice. If an item becomes unavailable after you've paid, you'll get a full refund.\n\nRezlify's own terms also apply to every order.",
+        ];
     }
 
     private static function text(mixed $value): ?string

@@ -86,6 +86,11 @@ class SitePresenter
             'photos' => $shop->photos->map(fn ($p) => ['id' => $p->id, 'url' => $p->url()])->values(),
             'nameRules' => ['min' => SiteNames::MIN, 'max' => SiteNames::MAX, 'holdHours' => SiteNames::HOLD_HOURS],
             'limits' => SiteContent::MAX,
+            'storeLooks' => SiteContent::STORE_LOOKS,
+            // Categories they sell in, for banners that open one.
+            'categories' => \App\Models\Category::query()
+                ->whereIn('id', $shop->listings()->where('status', \App\Enums\ListingStatus::Active)->select('category_id'))
+                ->orderBy('name')->get(['slug', 'name'])->map(fn ($c) => ['slug' => $c->slug, 'name' => $c->name])->values(),
             'ctaButtons' => SiteContent::CTA_BUTTONS,
             'domain' => config('rezlify.sites_domain'),
         ];

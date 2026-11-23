@@ -188,3 +188,68 @@ it('takes a custom website request, tells our team and the customer, and staff f
     $this->getJson('/api/admin/site-requests?status=won')->assertOk()->assertJsonCount(0, 'data');
     $this->getJson('/api/admin/site-requests?q=bakes')->assertOk()->assertJsonCount(1, 'data');
 });
+
+it('keeps a store\'s look, announcement, banners and policies, with starter policy text', function () {
+    $site = storeSite();
+    $res = $this->getJson('/api/me/site')->assertOk()
+        ->assertJsonPath('data.draft.store.look', 'minimal')
+        ->assertJsonPath('data.draft.store.announcement', null)
+        ->assertJsonPath('data.options.storeLooks', ['boutique', 'mega', 'minimal']);
+    expect($res->json('data.draft.store.policyText.returns'))->toContain('Rezlify holds the money')
+        ->and($res->json('data.options.categories'))->not->toBeEmpty();
+
+    $category = $res->json('data.options.categories.0.slug');
+    $product = $this->items->first()->id;
+    $this->putJson('/api/me/site', ['store' => [
+        'look' => 'boutique',
+        'announcement' => ['text' => 'Free delivery in Ibadan this week', 'link' => 'products'],
+        'banners' => [
+            ['photo' => "sites/{$site->id}/banner.jpg", 'title' => 'New in', 'text' => 'Fresh stock every Friday', 'button' => 'Shop now', 'link' => "category:{$category}"],
+            ['photo' => "sites/{$site->id}/b2.jpg", 'link' => "product:{$product}"],
+        ],
+        'policies' => ['shipping' => 'We deliver across Oyo State within 2 days.'],
+    ]])->assertOk()
+        ->assertJsonPath('data.draft.store.look', 'boutique')
+        ->assertJsonPath('data.draft.store.announcement.text', 'Free delivery in Ibadan this week')
+        ->assertJsonPath('data.draft.store.banners.0.link', "category:{$category}")
+        ->assertJsonPath('data.draft.store.policyText.shipping', 'We deliver across Oyo State within 2 days.')
+        ->assertJsonPath('data.draft.store.policies.returns', null);
+
+    $this->putJson('/api/me/site', ['store' => ['banners' => [['photo' => 'sites/someone-else/x.jpg']]]])->assertJsonValidationErrors('store.banners.0.photo');
+    $this->putJson('/api/me/site', ['store' => ['banners' => [['photo' => "sites/{$site->id}/x.jpg", 'link' => 'category:not-sold-here']]]])->assertJsonValidationErrors('store.banners.0.link');
+    $this->putJson('/api/me/site', ['store' => ['look' => 'neon']])->assertJsonValidationErrors('store.look');
+});
+
+it('shows one product of the store with more from the same store, and only the store\'s own', function () {
+    storeSite();
+    $product = $this->items->first();
+    $res = $this->getJson("/api/sites/tundegadgets/products/{$product->id}")->assertOk()
+        ->assertJsonPath('data.id', $product->id)
+        ->assertJsonPath('soldOut', false);
+    expect($res->json('data.photos'))->toBeArray()
+        ->and(collect($res->json('related'))->pluck('id'))->not->toContain($product->id)
+        ->and($res->json('related'))->toHaveCount(5);
+
+    $someoneElses = Listing::where('status', ListingStatus::Active)->whereNotIn('id', $this->items->pluck('id'))->value('id');
+    if ($someoneElses) {
+        $this->getJson("/api/sites/tundegadgets/products/{$someoneElses}")->assertNotFound();
+    }
+});
+
+it('lets a signed-in buyer see and track their orders from this store only', function () {
+    storeSite();
+    // Not live: let the buyer see the page through a preview link.
+    $token = str($this->postJson('/api/me/site/preview-link')->json('url'))->after('preview=')->toString();
+
+    $buyer = User::factory()->create();
+    $order = new \App\Models\Order(['listing_id' => $this->items->first()->id, 'buyer_id' => $buyer->id, 'seller_id' => $this->storeOwner->id, 'quantity' => 1, 'delivery_method' => 'meetup', 'item_amount' => 100000, 'fee_amount' => 0, 'seller_amount' => 100000]);
+    $order->save();
+
+    $this->app['auth']->forgetGuards();
+    $this->getJson("/api/sites/tundegadgets/orders?preview={$token}")->assertUnauthorized();
+
+    Sanctum::actingAs($buyer);
+    $this->getJson("/api/sites/tundegadgets/orders?preview={$token}")->assertOk()->assertJsonPath('data.0.reference', $order->reference);
+    $this->getJson("/api/sites/tundegadgets/orders/".strtolower($order->reference)."?preview={$token}")->assertOk()->assertJsonPath('data.id', $order->id);
+    $this->getJson("/api/sites/tundegadgets/orders/RZ-NOPE00?preview={$token}")->assertNotFound();
+});

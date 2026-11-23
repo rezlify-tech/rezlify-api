@@ -119,6 +119,9 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/sites/by-domain/{domain}', [\App\Http\Controllers\Api\SiteController::class, 'byDomain'])->where('domain', '[A-Za-z0-9.-]{4,120}');
     Route::get('/sites/{name}/store', [\App\Http\Controllers\Api\SiteController::class, 'storeFeed'])->where('name', '[A-Za-z0-9-]{1,40}');
     Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteController::class, 'products'])->where('name', '[A-Za-z0-9-]{1,40}');
+    Route::get('/sites/{name}/products/{id}', [\App\Http\Controllers\Api\SiteController::class, 'product'])->where(['name' => '[A-Za-z0-9-]{1,40}', 'id' => '[0-9A-Za-z]{26}']);
+    Route::get('/sites/{name}/orders', [\App\Http\Controllers\Api\SiteController::class, 'myOrders'])->where('name', '[A-Za-z0-9-]{1,40}')->middleware('throttle:30,1,get-sites-name-orders');
+    Route::get('/sites/{name}/orders/{reference}', [\App\Http\Controllers\Api\SiteController::class, 'trackOrder'])->where(['name' => '[A-Za-z0-9-]{1,40}', 'reference' => '[A-Za-z0-9-]{4,20}'])->middleware('throttle:20,1,get-sites-name-orders-ref');
     // "Talk to our experts": a custom website built and hosted by our team
     Route::get('/site-requests/options', [\App\Http\Controllers\Api\SiteRequestController::class, 'options']);
     Route::post('/site-requests', [\App\Http\Controllers\Api\SiteRequestController::class, 'store'])->middleware('throttle:5,60,post-site-requests');
