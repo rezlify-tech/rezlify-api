@@ -207,7 +207,7 @@ class AppSettings
                 'label' => 'Webpage price (₦)',
                 'hint' => 'What a business pays to keep its webpage live for one period. The name.rezlify.com address and connecting their own domain are included.',
                 'type' => 'integer', 'min' => 0, 'max' => 5_000_000,
-                'default' => 20000,
+                'default' => 9800,
             ],
             'site_period_months' => [
                 'group' => 'Business webpages',

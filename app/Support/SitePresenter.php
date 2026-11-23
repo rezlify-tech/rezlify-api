@@ -8,8 +8,9 @@ use App\Models\Shop;
 
 /**
  * Business webpages as the owner's builder, the public page and the admin review see them.
- * The page's live content (products, services, portfolio, reviews…) comes from the existing
- * shop endpoint (GET /api/shops/{slug}); this only carries the webpage's own settings.
+ * The page's live content (services, portfolio, reviews…) comes from the existing shop endpoint
+ * (GET /api/shops/{slug}); a store's shelves from GET /api/sites/{name}/store. This only carries
+ * the webpage's own settings.
  */
 class SitePresenter
 {
@@ -72,7 +73,14 @@ class SitePresenter
             'colors' => collect(SiteContent::COLORS)->map(fn ($hex, $key) => ['key' => $key, 'hex' => $hex])->values(),
             'modes' => SiteContent::MODES,
             'layouts' => SiteContent::LAYOUTS,
-            'sections' => SiteContent::sectionsFor($shop),
+            'types' => SiteContent::TYPES,
+            'autoType' => SiteContent::autoType($shop),
+            'sections' => SiteContent::sectionsFor($shop, SiteContent::autoType($shop)),
+            'sectionsByType' => collect(SiteContent::TYPES)->mapWithKeys(fn ($t) => [$t => SiteContent::sectionsFor($shop, $t)]),
+            // Their products on sale now, to pick the featured ones from.
+            'listings' => $shop->listings()->where('status', \App\Enums\ListingStatus::Active)->whereNotNull('published_at')
+                ->with('coverPhoto')->latest('published_at')->limit(200)->get(['id', 'title', 'price', 'shop_id'])
+                ->map(fn ($l) => ['id' => $l->id, 'title' => $l->title, 'price' => (int) $l->price, 'photoUrl' => $l->coverPhoto?->url])->values(),
             'socials' => array_keys(SiteContent::SOCIALS),
             'photos' => $shop->photos->map(fn ($p) => ['id' => $p->id, 'url' => $p->url()])->values(),
             'nameRules' => ['min' => SiteNames::MIN, 'max' => SiteNames::MAX, 'holdHours' => SiteNames::HOLD_HOURS],

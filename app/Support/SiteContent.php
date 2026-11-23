@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\ListingStatus;
 use App\Models\Shop;
 use App\Models\Site;
 use Illuminate\Validation\ValidationException;
@@ -10,11 +11,15 @@ use Illuminate\Validation\ValidationException;
  * What a business webpage is made of, apart from what comes live from Rezlify
  * (products, services, packages, portfolio, reviews, lawyer details).
  *
- *   theme        color (a calm palette), mode (light/dark), layout (classic/bold/minimal)
+ *   type         store (an online shop), business (services and bookings) or portfolio (work first)
+ *   theme        color (a calm palette), mode (light/dark), layout (classic/bold/minimal),
+ *                grid (the hero's grid background), strip (the moving strip under the hero)
  *   headline     the big line at the top (empty: the business name)
  *   about        a few paragraphs
  *   heroPhotoId  one of the business's own photos
- *   sections     the order of the page and which parts are shown
+ *   sections     the order of the page and which parts are shown (depends on the type)
+ *   featured     store: up to 8 of their products, picked by hand
+ *   dealsUnder   store: the "Under ₦X" shelf (naira; null: no shelf)
  *   highlights   up to 4 big numbers ("6+" "years in business")
  *   offerings    up to 9 of their own offer cards (title, description, optional "from ₦" price)
  *   gallery      up to 12 of their business photos
@@ -28,6 +33,8 @@ use Illuminate\Validation\ValidationException;
  */
 class SiteContent
 {
+    public const TYPES = ['store', 'business', 'portfolio'];
+
     /** Calm colours only (the page's accent). Keys are what's stored; values are for the website. */
     public const COLORS = [
         'green' => '#0B6B45',
@@ -44,10 +51,20 @@ class SiteContent
 
     public const LAYOUTS = ['classic', 'bold', 'minimal'];
 
-    /** Every section a page can have; which ones a business gets depends on what it does. */
-    public const SECTIONS = ['about', 'highlights', 'products', 'services', 'packages', 'offerings', 'portfolio', 'gallery', 'lawyer', 'testimonials', 'reviews', 'faq', 'cta', 'contact'];
+    /** Store shelves, filled from the business's live products. */
+    public const STORE_SECTIONS = ['categories', 'featured', 'new', 'hot', 'deals', 'buynow', 'popular'];
 
-    public const MAX = ['highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10];
+    /** Every section a page can have; which ones a business gets depends on its type and what it does. */
+    public const SECTIONS = [
+        ...self::STORE_SECTIONS,
+        'about', 'highlights', 'products', 'services', 'packages', 'offerings', 'portfolio', 'gallery', 'lawyer',
+        'testimonials', 'reviews', 'faq', 'cta', 'contact',
+    ];
+
+    /** Sections that start switched off (the owner turns them on). */
+    public const OFF_BY_DEFAULT = ['deals'];
+
+    public const MAX = ['highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10, 'featured' => 8];
 
     public const CTA_BUTTONS = ['whatsapp', 'book', 'shop', 'call'];
 
@@ -61,17 +78,49 @@ class SiteContent
         'linkedin' => ['hosts' => ['linkedin.com'], 'base' => 'https://www.linkedin.com/in/'],
     ];
 
-    /** The sections this business can show, in a sensible default order. */
-    public static function sectionsFor(Shop $shop): array
+    private static function isLawyer(Shop $shop): bool
     {
-        $isLawyer = $shop->relationLoaded('lawyer') ? $shop->lawyer !== null : $shop->lawyer()->exists();
-        $middle = match (true) {
-            $isLawyer => ['lawyer'],
-            $shop->offersServices() => array_values(array_filter(['services', $shop->sellsPackages() ? 'packages' : null, 'offerings', 'portfolio', 'products'])),
-            default => ['products', 'offerings'],
-        };
+        return $shop->relationLoaded('lawyer') ? $shop->lawyer !== null : $shop->lawyer()->exists();
+    }
 
-        return ['about', 'highlights', ...$middle, 'gallery', 'testimonials', ...($isLawyer ? [] : ['reviews']), 'faq', 'cta', 'contact'];
+    /**
+     * The type that fits what the business does: shops get a store; artisans a business page;
+     * professionals with a portfolio get a portfolio. The owner can change it.
+     */
+    public static function autoType(Shop $shop): string
+    {
+        if (self::isLawyer($shop)) {
+            return 'business';
+        }
+        if (! $shop->offersServices()) {
+            return 'store';
+        }
+
+        return $shop->kind === Shop::KIND_PROFESSIONAL && $shop->portfolio()->exists() ? 'portfolio' : 'business';
+    }
+
+    /** The sections this business can show for a type, in a sensible default order. */
+    public static function sectionsFor(Shop $shop, string $type = 'business'): array
+    {
+        $services = $shop->offersServices();
+        $packages = $shop->sellsPackages() ? ['packages'] : [];
+        $common = ['gallery', 'testimonials', 'reviews', 'faq', 'cta', 'contact'];
+
+        if (self::isLawyer($shop)) {
+            return ['about', 'highlights', 'lawyer', 'offerings', 'gallery', 'testimonials', 'faq', 'cta', 'contact'];
+        }
+
+        return match ($type) {
+            'store' => [...self::STORE_SECTIONS, 'about', 'highlights', ...($services ? ['services'] : []), ...$common],
+            'portfolio' => ['about', 'portfolio', 'highlights', ...($services ? ['services', ...$packages] : []), 'offerings', ...$common],
+            default => ['about', 'highlights', ...($services ? ['services', ...$packages] : []), 'offerings', 'portfolio', 'products', ...$common],
+        };
+    }
+
+    /** Default on/off for a list of sections. */
+    private static function sectionList(array $keys): array
+    {
+        return array_map(fn ($k) => ['key' => $k, 'on' => ! in_array($k, self::OFF_BY_DEFAULT, true)], $keys);
     }
 
     /** A new page, filled in from the business page. */
@@ -81,13 +130,17 @@ class SiteContent
         $digits = preg_replace('/\D/', '', (string) $shop->user?->phone);
         $digits = str_starts_with($digits, '234') && strlen($digits) === 13 ? '0'.substr($digits, 3) : $digits;
         $phone = preg_match('/^0[789][01]\d{8}$/', $digits) ? $digits : null;
+        $type = self::autoType($shop);
 
         return [
-            'theme' => ['color' => 'green', 'mode' => 'light', 'layout' => 'classic'],
+            'type' => $type,
+            'theme' => ['color' => 'green', 'mode' => 'light', 'layout' => 'classic', 'grid' => true, 'strip' => true],
             'headline' => null,
             'about' => $shop->description ? mb_substr($shop->description, 0, 1500) : null,
             'heroPhotoId' => $shop->photos()->orderByDesc('is_cover')->orderBy('sort_order')->value('id'),
-            'sections' => array_map(fn ($k) => ['key' => $k, 'on' => true], self::sectionsFor($shop)),
+            'sections' => self::sectionList(self::sectionsFor($shop, $type)),
+            'featured' => [],
+            'dealsUnder' => null,
             'highlights' => [],
             'offerings' => [],
             'gallery' => [],
@@ -101,31 +154,40 @@ class SiteContent
     }
 
     /**
-     * Pages made before a field existed: fill in the missing parts, and add new sections
-     * (switched on; empty ones never show on the page).
+     * Pages made before a field existed: fill in the missing parts, and fit the sections to the type
+     * (new ones are added near where they belong; empty ones never show on the page).
      */
     public static function normalize(?array $content, Shop $shop): ?array
     {
         if ($content === null) {
             return null;
         }
-        foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq'] as $list) {
+        // Pages made before there were types keep the layout they had (the owner can switch).
+        $content['type'] = in_array($content['type'] ?? null, self::TYPES, true) ? $content['type'] : 'business';
+        $content['theme'] = array_merge(['grid' => true, 'strip' => true], $content['theme'] ?? []);
+        foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured'] as $list) {
             $content[$list] ??= [];
         }
         $content['cta'] ??= null;
-
-        $allowed = self::sectionsFor($shop);
-        $have = array_column($content['sections'] ?? [], 'key');
-        $sections = array_values(array_filter($content['sections'] ?? [], fn ($s) => in_array($s['key'], $allowed, true)));
-        foreach ($allowed as $i => $key) {
-            if (! in_array($key, $have, true)) {
-                // Slot a new section in near where it belongs by default.
-                array_splice($sections, min($i, count($sections)), 0, [['key' => $key, 'on' => true]]);
-            }
-        }
-        $content['sections'] = $sections;
+        $content['dealsUnder'] ??= null;
+        $content['sections'] = self::fitSections($content['sections'] ?? [], $shop, $content['type']);
 
         return $content;
+    }
+
+    /** Keeps the owner's order and on/off choices, drops sections the type doesn't have, adds the missing ones. */
+    private static function fitSections(array $current, Shop $shop, string $type): array
+    {
+        $allowed = self::sectionsFor($shop, $type);
+        $have = array_column($current, 'key');
+        $sections = array_values(array_filter($current, fn ($s) => in_array($s['key'], $allowed, true)));
+        foreach ($allowed as $i => $key) {
+            if (! in_array($key, $have, true)) {
+                array_splice($sections, min($i, count($sections)), 0, [['key' => $key, 'on' => ! in_array($key, self::OFF_BY_DEFAULT, true)]]);
+            }
+        }
+
+        return $sections;
     }
 
     /** Validation rules for saving the draft. */
@@ -134,16 +196,23 @@ class SiteContent
         $networks = 'in:'.implode(',', array_keys(self::SOCIALS));
 
         return [
+            'type' => ['sometimes', 'string', 'in:'.implode(',', self::TYPES)],
             'theme' => ['sometimes', 'array'],
             'theme.color' => ['sometimes', 'string', 'in:'.implode(',', array_keys(self::COLORS))],
             'theme.mode' => ['sometimes', 'string', 'in:'.implode(',', self::MODES)],
             'theme.layout' => ['sometimes', 'string', 'in:'.implode(',', self::LAYOUTS)],
+            'theme.grid' => ['sometimes', 'boolean'],
+            'theme.strip' => ['sometimes', 'boolean'],
             'headline' => ['sometimes', 'nullable', 'string', 'max:80'],
             'about' => ['sometimes', 'nullable', 'string', 'max:1500'],
             'heroPhotoId' => ['sometimes', 'nullable', 'integer'],
             'sections' => ['sometimes', 'array', 'max:'.count(self::SECTIONS)],
             'sections.*.key' => ['required_with:sections', 'string', 'in:'.implode(',', self::SECTIONS)],
             'sections.*.on' => ['required_with:sections', 'boolean'],
+
+            'featured' => ['sometimes', 'array', 'max:'.self::MAX['featured']],
+            'featured.*' => ['string', 'size:26'],
+            'dealsUnder' => ['sometimes', 'nullable', 'integer', 'min:500', 'max:10000000'],
 
             'highlights' => ['sometimes', 'array', 'max:'.self::MAX['highlights']],
             'highlights.*.value' => ['required', 'string', 'max:12'],
@@ -192,16 +261,29 @@ class SiteContent
     }
 
     /**
-     * Merges the changes into the current draft and tidies them: only this business's sections
-     * and photos, phone numbers in one format, social handles turned into links.
+     * Merges the changes into the current draft and tidies them: only this business's sections,
+     * photos and products, phone numbers in one format, social handles turned into links.
      */
     public static function merge(array $current, array $input, Shop $shop, ?Site $site = null): array
     {
         $current = self::normalize($current, $shop);
         $next = $current;
 
+        if (isset($input['type']) && $input['type'] !== $current['type']) {
+            // A new type: its own sections, keeping the owner's on/off choices for ones they had.
+            $next['type'] = $input['type'];
+            $next['sections'] = self::fitSections([], $shop, $input['type']);
+            $was = collect($current['sections'])->keyBy('key');
+            $next['sections'] = array_map(fn ($s) => $was->has($s['key']) ? ['key' => $s['key'], 'on' => (bool) $was[$s['key']]['on']] : $s, $next['sections']);
+        }
         if (isset($input['theme'])) {
-            $next['theme'] = array_merge($current['theme'] ?? [], array_intersect_key($input['theme'], array_flip(['color', 'mode', 'layout'])));
+            $theme = array_intersect_key($input['theme'], array_flip(['color', 'mode', 'layout', 'grid', 'strip']));
+            foreach (['grid', 'strip'] as $flag) {
+                if (array_key_exists($flag, $theme)) {
+                    $theme[$flag] = (bool) $theme[$flag];
+                }
+            }
+            $next['theme'] = array_merge($current['theme'] ?? [], $theme);
         }
         foreach (['headline', 'about'] as $text) {
             if (array_key_exists($text, $input)) {
@@ -216,7 +298,7 @@ class SiteContent
             $next['heroPhotoId'] = $id;
         }
         if (isset($input['sections'])) {
-            $allowed = self::sectionsFor($shop);
+            $allowed = self::sectionsFor($shop, $next['type']);
             $seen = [];
             $sections = [];
             foreach ($input['sections'] as $s) {
@@ -232,6 +314,18 @@ class SiteContent
                 }
             }
             $next['sections'] = $sections;
+        }
+
+        if (array_key_exists('featured', $input)) {
+            $ids = array_values(array_unique($input['featured']));
+            $mine = $shop->listings()->whereIn('id', $ids)->where('status', ListingStatus::Active)->pluck('id')->all();
+            if (count($mine) !== count($ids)) {
+                throw ValidationException::withMessages(['featured' => 'Choose from your products that are on sale now.']);
+            }
+            $next['featured'] = $ids;
+        }
+        if (array_key_exists('dealsUnder', $input)) {
+            $next['dealsUnder'] = $input['dealsUnder'] !== null ? (int) $input['dealsUnder'] : null;
         }
 
         if (array_key_exists('highlights', $input)) {

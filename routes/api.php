@@ -115,6 +115,11 @@ Route::middleware('throttle:api')->group(function () {
     // Business webpages (name.rezlify.com): the public page and the name check
     Route::get('/sites/name-check', [\App\Http\Controllers\Api\SiteController::class, 'nameCheck'])->middleware('throttle:60,1,get-sites-name-check');
     Route::get('/sites/{name}', [\App\Http\Controllers\Api\SiteController::class, 'show'])->where('name', '[A-Za-z0-9-]{1,40}');
+    Route::get('/sites/{name}/store', [\App\Http\Controllers\Api\SiteController::class, 'storeFeed'])->where('name', '[A-Za-z0-9-]{1,40}');
+    Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteController::class, 'products'])->where('name', '[A-Za-z0-9-]{1,40}');
+    // "Talk to our experts": a custom website built and hosted by our team
+    Route::get('/site-requests/options', [\App\Http\Controllers\Api\SiteRequestController::class, 'options']);
+    Route::post('/site-requests', [\App\Http\Controllers\Api\SiteRequestController::class, 'store'])->middleware('throttle:5,60,post-site-requests');
     // The feed: only while staff have it switched on (Settings → Feed).
     Route::middleware(EnsureFeedOn::class)->group(function () {
         Route::get('/feed', [PostController::class, 'feed']);
@@ -385,6 +390,12 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
     Route::middleware($can('money.confirm'))->group(function () {
         Route::post('/sites/{id}/payment/confirm', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'confirmPayment'])->where('id', '[0-9A-Za-z]{26}');
         Route::post('/sites/{id}/payment/decline', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'declinePayment'])->where('id', '[0-9A-Za-z]{26}');
+    });
+
+    // Custom website requests ("Talk to our experts")
+    Route::middleware($can('businesses.review'))->group(function () {
+        Route::get('/site-requests', [\App\Http\Controllers\Api\Admin\SiteRequestController::class, 'index']);
+        Route::patch('/site-requests/{id}', [\App\Http\Controllers\Api\Admin\SiteRequestController::class, 'update'])->whereNumber('id');
     });
 
     Route::middleware($can('verifications.review'))->group(function () {

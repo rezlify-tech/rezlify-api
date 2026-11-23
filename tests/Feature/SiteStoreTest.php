@@ -1,0 +1,188 @@
+<?php
+
+use App\Enums\ListingStatus;
+use App\Enums\ShopStatus;
+use App\Enums\UserRole;
+use App\Models\City;
+use App\Models\Conversation;
+use App\Models\Listing;
+use App\Models\Shop;
+use App\Models\Site;
+use App\Models\SiteRequest;
+use App\Models\State;
+use App\Models\User;
+use App\Notifications\RezlifyEmail;
+use App\Support\AppSettings;
+use Database\Seeders\CategorySeeder;
+use Database\Seeders\DemoListingSeeder;
+use Database\Seeders\StateCitySeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\Notification;
+use Laravel\Sanctum\Sanctum;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->seed([StateCitySeeder::class, CategorySeeder::class, DemoListingSeeder::class]);
+    Notification::fake();
+    config(['rezlify.admin_emails' => ['myrezlify@gmail.com'], 'rezlify.sites_domain' => 'rezlify.com']);
+
+    $st = State::where('slug', 'lagos')->first() ?? State::first();
+    $shop = new Shop([
+        'name' => 'Tunde Gadgets',
+        'description' => 'Phones, laptops and accessories.',
+        'kind' => 'shop',
+        'state_id' => $st->id,
+        'city_id' => City::where('state_id', $st->id)->value('id'),
+        'address' => '3 Computer Village, Ikeja',
+    ]);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    $this->storeShop = $shop->load('user');
+    $this->storeOwner = $shop->user->fresh();
+
+    // Give the shop six of the demo products, oldest first.
+    $this->items = Listing::where('status', ListingStatus::Active)->orderBy('id')->take(6)->get();
+    foreach ($this->items->values() as $i => $listing) {
+        $listing->forceFill(['shop_id' => $shop->id, 'user_id' => $shop->user_id, 'published_at' => now()->subDays(10 - $i), 'views_count' => $i, 'boosted_until' => null, 'best_before' => null])->save();
+    }
+});
+
+function storeSite(): Site
+{
+    Sanctum::actingAs(test()->storeOwner);
+    test()->postJson('/api/me/site', ['name' => 'tundegadgets'])->assertCreated();
+
+    return Site::first();
+}
+
+it('picks the type from what the business does, and the owner can change it', function () {
+    storeSite();
+    $res = $this->getJson('/api/me/site')->assertOk()
+        ->assertJsonPath('data.draft.type', 'store')
+        ->assertJsonPath('data.draft.theme.grid', true)
+        ->assertJsonPath('data.draft.theme.strip', true)
+        ->assertJsonPath('data.options.autoType', 'store');
+    $keys = collect($res->json('data.draft.sections'));
+    expect($keys->pluck('key')->take(7)->all())->toBe(['categories', 'featured', 'new', 'hot', 'deals', 'buynow', 'popular'])
+        ->and($keys->firstWhere('key', 'deals')['on'])->toBeFalse()
+        ->and($res->json('data.options.listings'))->toHaveCount(6);
+
+    // Switching off FAQ, then trying the business layout: FAQ stays off, the shelves go.
+    $sections = $keys->map(fn ($s) => $s['key'] === 'faq' ? ['key' => 'faq', 'on' => false] : $s)->all();
+    $this->putJson('/api/me/site', ['sections' => $sections])->assertOk();
+    $draft = $this->putJson('/api/me/site', ['type' => 'business', 'theme' => ['grid' => false, 'strip' => false]])->assertOk()->json('data.draft');
+    $keys = collect($draft['sections']);
+    expect($draft['type'])->toBe('business')
+        ->and($draft['theme']['grid'])->toBeFalse()
+        ->and($draft['theme']['strip'])->toBeFalse()
+        ->and($keys->pluck('key'))->not->toContain('new')->toContain('products')
+        ->and($keys->firstWhere('key', 'faq')['on'])->toBeFalse();
+
+    $this->putJson('/api/me/site', ['type' => 'shop'])->assertJsonValidationErrors('type');
+});
+
+it('features only the owner\'s products on sale, up to 8, and sets the Under ₦X shelf', function () {
+    storeSite();
+    $ids = $this->items->take(2)->pluck('id')->reverse()->values()->all();
+    $this->putJson('/api/me/site', ['featured' => $ids, 'dealsUnder' => 50000])->assertOk()
+        ->assertJsonPath('data.draft.featured', $ids)
+        ->assertJsonPath('data.draft.dealsUnder', 50000);
+
+    $someoneElses = Listing::where('status', ListingStatus::Active)->where('shop_id', '!=', $this->storeShop->id)->orWhereNull('shop_id')->value('id');
+    $this->putJson('/api/me/site', ['featured' => [$someoneElses]])->assertJsonValidationErrors('featured');
+    $this->putJson('/api/me/site', ['featured' => array_fill(0, 9, $ids[0])])->assertJsonValidationErrors('featured');
+    $this->putJson('/api/me/site', ['dealsUnder' => 100])->assertJsonValidationErrors('dealsUnder');
+});
+
+it('fills the store shelves and the products page from the business\'s live products', function () {
+    $site = storeSite();
+    $sections = collect($this->getJson('/api/me/site')->json('data.draft.sections'))
+        ->map(fn ($s) => $s['key'] === 'deals' ? ['key' => 'deals', 'on' => true] : $s)->all();
+    $cheapest = $this->items->sortBy('price')->first();
+    $featured = [$this->items[3]->id, $this->items[1]->id];
+    $this->putJson('/api/me/site', ['sections' => $sections, 'featured' => $featured, 'dealsUnder' => max(500, (int) ceil($cheapest->price / 100))])->assertOk();
+
+    // A buyer asked about one product this week.
+    $buyer = User::factory()->create();
+    $chatted = $this->items[0];
+    $conversation = new Conversation();
+    $conversation->forceFill(['listing_id' => $chatted->id, 'buyer_id' => $buyer->id, 'seller_id' => $this->storeOwner->id])->save();
+
+    // The owner sees the draft's shelves.
+    $res = $this->getJson('/api/sites/tundegadgets/store')->assertOk();
+    expect(collect($res->json('shelves.new'))->pluck('id')->first())->toBe($this->items->last()->id)
+        ->and(collect($res->json('shelves.featured'))->pluck('id')->all())->toBe($featured)
+        ->and(collect($res->json('shelves.hot'))->pluck('id')->all())->toBe([$chatted->id])
+        ->and(collect($res->json('shelves.popular'))->pluck('id')->first())->toBe($this->items->last()->id)
+        ->and(collect($res->json('shelves.deals'))->pluck('id'))->toContain($cheapest->id)
+        ->and($res->json('total'))->toBe(6)
+        ->and(array_sum(array_column($res->json('categories'), 'count')))->toBe(6);
+
+    $page = $this->getJson('/api/sites/tundegadgets/products?sort=price_asc')->assertOk();
+    expect($page->json('data'))->toHaveCount(6)
+        ->and($page->json('data.0.id'))->toBe($cheapest->id)
+        ->and($page->json('meta.total'))->toBe(6);
+    $slug = $res->json('categories.0.slug');
+    expect(collect($this->getJson("/api/sites/tundegadgets/products?category={$slug}")->json('data'))->count())->toBe($res->json('categories.0.count'));
+    $this->getJson('/api/sites/tundegadgets/products?sort=random')->assertJsonValidationErrors('sort');
+
+    // Not live yet: nobody else can see it, except with a preview link.
+    $this->app['auth']->forgetGuards();
+    $this->getJson('/api/sites/tundegadgets/store')->assertNotFound();
+    $this->getJson('/api/sites/tundegadgets/products')->assertNotFound();
+    Sanctum::actingAs($this->storeOwner);
+    $token = str($this->postJson('/api/me/site/preview-link')->json('url'))->after('preview=')->toString();
+    $this->app['auth']->forgetGuards();
+    $this->getJson("/api/sites/tundegadgets/store?preview={$token}")->assertOk();
+    $this->getJson('/api/sites/nobody/store')->assertNotFound();
+});
+
+it('costs ₦9,800 for 6 months unless staff change it', function () {
+    expect((int) AppSettings::get('site_fee_naira'))->toBe(9800)
+        ->and((int) AppSettings::get('site_period_months'))->toBe(6);
+});
+
+it('takes a custom website request, tells our team and the customer, and staff follow it up', function () {
+    $this->getJson('/api/site-requests/options')->assertOk()->assertJsonPath('needs.0.key', 'store');
+
+    $this->postJson('/api/site-requests', ['name' => 'Bisi', 'email' => 'bisi@example.com', 'needs' => [], 'budget' => 'unsure', 'timeline' => 'flexible', 'contact_by' => 'email'])
+        ->assertJsonValidationErrors('needs');
+    $this->postJson('/api/site-requests', ['name' => 'Bisi', 'email' => 'bisi@example.com', 'needs' => ['store'], 'budget' => 'unsure', 'timeline' => 'flexible', 'contact_by' => 'whatsapp'])
+        ->assertJsonValidationErrors('phone');
+
+    Sanctum::actingAs($this->storeOwner);
+    $res = $this->postJson('/api/site-requests', [
+        'name' => 'Bisi Ade', 'email' => 'Bisi@Example.com', 'phone' => '+234 803 123 4567', 'business_name' => 'Bisi Bakes',
+        'needs' => ['store', 'booking', 'store'], 'budget' => '300k_700k', 'timeline' => '1_month',
+        'details' => 'Cake orders with delivery dates.', 'contact_by' => 'whatsapp',
+    ])->assertCreated()->assertJsonPath('data.reference', 'RZC-000001');
+
+    $request = SiteRequest::first();
+    expect($request->email)->toBe('bisi@example.com')
+        ->and($request->phone)->toBe('08031234567')
+        ->and($request->needs)->toBe(['store', 'booking'])
+        ->and($request->shop_id)->toBe($this->storeShop->id)
+        ->and($request->status)->toBe('new');
+
+    Notification::assertSentOnDemand(RezlifyEmail::class, fn ($n, $channels, $notifiable) => $n->kind === 'site_request_admin' && $notifiable->routes['mail'] === 'myrezlify@gmail.com');
+    Notification::assertSentOnDemand(RezlifyEmail::class, fn ($n, $channels, $notifiable) => $n->kind === 'site_request_received' && $notifiable->routes['mail'] === 'bisi@example.com');
+
+    // Only staff who review businesses.
+    $this->getJson('/api/admin/site-requests')->assertForbidden();
+    $moderator = User::factory()->create();
+    $moderator->forceFill(['role' => UserRole::Moderator])->save();
+    Sanctum::actingAs($moderator->fresh());
+
+    $this->getJson('/api/admin/site-requests')->assertOk()
+        ->assertJsonPath('data.0.reference', 'RZC-000001')
+        ->assertJsonPath('data.0.staff.shop.name', 'Tunde Gadgets')
+        ->assertJsonPath('counts.new', 1);
+    $this->patchJson("/api/admin/site-requests/{$request->id}", ['status' => 'quoted', 'notes' => 'Sent a quote for ₦450,000.'])->assertOk()
+        ->assertJsonPath('data.status', 'quoted')
+        ->assertJsonPath('data.staff.notes', 'Sent a quote for ₦450,000.');
+    $this->patchJson("/api/admin/site-requests/{$request->id}", ['status' => 'maybe'])->assertJsonValidationErrors('status');
+    $this->getJson('/api/admin/site-requests?status=won')->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/admin/site-requests?q=bakes')->assertOk()->assertJsonCount(1, 'data');
+});

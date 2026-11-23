@@ -296,12 +296,15 @@ it('adds the new sections to pages made before them', function () {
     $site = Site::first();
     $old = $site->draft;
     $old['sections'] = [['key' => 'about', 'on' => true], ['key' => 'products', 'on' => true], ['key' => 'contact', 'on' => true]];
-    unset($old['testimonials'], $old['faq'], $old['highlights'], $old['offerings'], $old['gallery'], $old['cta']);
+    unset($old['type'], $old['testimonials'], $old['faq'], $old['highlights'], $old['offerings'], $old['gallery'], $old['cta'], $old['featured'], $old['dealsUnder']);
+    unset($old['theme']['grid'], $old['theme']['strip']);
     $site->forceFill(['draft' => $old])->save();
 
     $keys = collect($this->getJson('/api/me/site')->assertOk()->json('data.draft.sections'))->pluck('key');
     expect($keys)->toContain('testimonials', 'faq', 'highlights', 'cta')
         ->and($keys->first())->toBe('about')
         ->and($keys->last())->toBe('contact');
-    $this->getJson('/api/me/site')->assertJsonPath('data.draft.testimonials', []);
+    $this->getJson('/api/me/site')->assertJsonPath('data.draft.testimonials', [])
+        ->assertJsonPath('data.draft.type', 'business')
+        ->assertJsonPath('data.draft.theme.grid', true);
 });

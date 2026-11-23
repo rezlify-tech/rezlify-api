@@ -3,10 +3,16 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\ShopStatus;
+use App\Enums\ListingStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ListingSummaryResource;
+use App\Models\Category;
+use App\Models\Listing;
 use App\Models\Shop;
 use App\Models\Site;
 use App\Models\SitePayment;
+use App\Models\User;
+use App\Services\Listings\ListingSearch;
 use App\Support\AppSettings;
 use App\Support\Emails;
 use App\Support\SiteContent;
@@ -21,6 +27,8 @@ use Illuminate\Support\Str;
  *
  *   GET   /api/sites/name-check?name=        is this name free?
  *   GET   /api/sites/{name}?preview=         the public page (or a preview: owner signed in, or a 15-minute link)
+ *   GET   /api/sites/{name}/store?preview=   a store's shelves: featured, new, hot, deals, Buy now, most viewed, categories
+ *   GET   /api/sites/{name}/products?q=&category=&sort=&page=   all its products, 24 a page
  *
  *   GET   /api/me/site                       my webpage (null if none yet) + the builder's choices
  *   POST  /api/me/site        { name }       start one: the name is held for 12 hours until submitted
@@ -35,6 +43,9 @@ use Illuminate\Support\Str;
 class SiteController extends Controller
 {
     public const PREVIEW_MINUTES = 15;
+
+    /** Products on each store shelf. */
+    public const SHELF = 10;
 
     public function nameCheck(Request $request): JsonResponse
     {
@@ -58,15 +69,77 @@ class SiteController extends Controller
             return response()->json(['redirectTo' => $moved]);
         }
 
-        $viewer = $request->user('sanctum');
-        $isOwner = $viewer && $site->shop?->user_id === $viewer->id;
-        $preview = $isOwner || $site->previewIsValid($request->query('preview'));
-
-        if (! $preview && ! $site->isLive()) {
-            abort(404, 'There is no webpage here yet.');
-        }
+        [, $preview] = $this->canSee($request, $site);
 
         return response()->json(['data' => SitePresenter::page($site, $preview)]);
+    }
+
+    /** A store's shelves, each up to 10 products, for the sections the owner has switched on. */
+    public function storeFeed(Request $request, ListingSearch $search, string $name): JsonResponse
+    {
+        [$site, $content, $isOwner, $viewer] = $this->visibleSite($request, $name);
+        $on = collect($content['sections'])->where('on', true)->pluck('key')->all();
+        $base = ['shop' => $site->shop_id, 'include_lapsed_shop' => $isOwner];
+        $row = fn (array $filters, ?callable $tweak = null) => ListingSummaryResource::collection(
+            tap($search->query($base + $filters, $viewer), fn ($q) => $tweak ? $tweak($q) : null)->limit(self::SHELF)->get()
+        );
+
+        $shelves = [];
+        if (in_array('featured', $on, true) && $content['featured']) {
+            $ids = $content['featured'];
+            $picked = $search->query($base, $viewer)->whereIn('listings.id', $ids)->get()
+                ->sortBy(fn ($l) => array_search($l->id, $ids, true))->values();
+            $shelves['featured'] = ListingSummaryResource::collection($picked);
+        }
+        if (in_array('new', $on, true)) {
+            $shelves['new'] = $row(['sort' => 'newest']);
+        }
+        if (in_array('hot', $on, true)) {
+            // Only products people are actually asking about this week.
+            $shelves['hot'] = $row(['sort' => 'hot'], fn ($q) => $q->whereHas('conversations', fn ($c) => $c->where('created_at', '>=', now()->subDays(7))));
+        }
+        if (in_array('deals', $on, true) && $content['dealsUnder']) {
+            $shelves['deals'] = $row(['sort' => 'price_desc', 'max_price' => $content['dealsUnder']]);
+        }
+        if (in_array('buynow', $on, true)) {
+            $shelves['buynow'] = $row(['sort' => 'newest', 'buy_now' => '1']);
+        }
+        if (in_array('popular', $on, true)) {
+            $shelves['popular'] = $row(['sort' => 'popular'], fn ($q) => $q->where('views_count', '>', 0));
+        }
+
+        return response()->json([
+            'shelves' => $shelves,
+            'dealsUnder' => $content['dealsUnder'],
+            'categories' => in_array('categories', $on, true) ? $this->categories($site, $isOwner) : [],
+            'total' => $this->visibleListings($site, $isOwner)->count(),
+        ]);
+    }
+
+    /** Every product on the page, with search, a category, a sort and pages of 24. */
+    public function products(Request $request, ListingSearch $search, string $name): JsonResponse
+    {
+        [$site, , $isOwner, $viewer] = $this->visibleSite($request, $name);
+        $request->validate([
+            'q' => ['nullable', 'string', 'max:80'],
+            'category' => ['nullable', 'string', 'max:120'],
+            'sort' => ['nullable', 'string', 'in:newest,price_asc,price_desc,popular,hot'],
+            'buy_now' => ['nullable', 'in:1'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:500'],
+        ]);
+
+        $listings = $search->paginate([
+            'shop' => $site->shop_id,
+            'include_lapsed_shop' => $isOwner,
+            'q' => $request->query('q'),
+            'category' => $request->query('category'),
+            'sort' => $request->query('sort', 'newest'),
+            'buy_now' => $request->query('buy_now'),
+        ], $viewer);
+
+        return ListingSummaryResource::collection($listings)->additional([
+            'categories' => $this->categories($site, $isOwner),
+        ])->response();
     }
 
     public function mine(Request $request): JsonResponse
@@ -222,6 +295,66 @@ class SiteController extends Controller
     }
 
     /* -------------------------------- helpers -------------------------------- */
+
+    /**
+     * Who may see this page: the owner (signed in) and anyone with a valid preview link see the draft;
+     * everyone else only a live page.
+     *
+     * @return array{0: bool, 1: bool} [isOwner, preview]
+     */
+    private function canSee(Request $request, Site $site): array
+    {
+        $viewer = $request->user('sanctum');
+        $isOwner = $viewer && $site->shop?->user_id === $viewer->id;
+        $preview = $isOwner || $site->previewIsValid($request->query('preview'));
+        abort_if(! $preview && ! $site->isLive(), 404, 'There is no webpage here yet.');
+
+        return [$isOwner, $preview];
+    }
+
+    /** @return array{0: Site, 1: array, 2: bool, 3: ?User} the page, the version shown, isOwner, viewer */
+    private function visibleSite(Request $request, string $name): array
+    {
+        $site = Site::with(['shop.user', 'shop.lawyer'])->where('name', SiteNames::clean($name))->first();
+        abort_unless($site, 404, 'There is no webpage here yet.');
+        [$isOwner, $preview] = $this->canSee($request, $site);
+        $content = SiteContent::normalize($preview ? $site->draft : $site->published, $site->shop);
+        abort_unless($content, 404, 'There is no webpage here yet.');
+
+        return [$site, $content, $isOwner, $request->user('sanctum')];
+    }
+
+    private function visibleListings(Site $site, bool $isOwner)
+    {
+        return Listing::query()
+            ->where('shop_id', $site->shop_id)
+            ->where('status', ListingStatus::Active)
+            ->whereNotNull('published_at')
+            ->when(! $isOwner, fn ($q) => $q->visibleToPublic());
+    }
+
+    /** The categories the business sells in, biggest first, each with a count and a product photo. */
+    private function categories(Site $site, bool $isOwner): array
+    {
+        $counts = $this->visibleListings($site, $isOwner)
+            ->selectRaw('category_id, count(*) as n')->groupBy('category_id')
+            ->orderByDesc('n')->limit(12)->pluck('n', 'category_id');
+        if ($counts->isEmpty()) {
+            return [];
+        }
+        $categories = Category::whereIn('id', $counts->keys())->get(['id', 'name', 'slug'])->keyBy('id');
+
+        return $counts->map(function ($n, $id) use ($categories, $site, $isOwner) {
+            $category = $categories->get($id);
+            if (! $category) {
+                return null;
+            }
+            $cover = $this->visibleListings($site, $isOwner)->where('category_id', $id)
+                ->with('coverPhoto')->latest('published_at')->first()?->coverPhoto;
+
+            return ['slug' => $category->slug, 'name' => $category->name, 'count' => (int) $n, 'photoUrl' => $cover?->url];
+        })->filter()->values()->all();
+    }
 
     private function myShop(Request $request, bool $mustBeLive = false): Shop
     {

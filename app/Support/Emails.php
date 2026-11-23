@@ -208,6 +208,42 @@ class Emails
 
     /* --------------------------- business webpages --------------------------- */
 
+    /** "Talk to our experts": our team gets the details, the customer a copy with the reference. */
+    public static function siteRequestReceived(\App\Models\SiteRequest $request): void
+    {
+        $contact = \App\Models\SiteRequest::CONTACT_BY[$request->contact_by] ?? $request->contact_by;
+        self::toAdmins(new RezlifyEmail(
+            'site_request_admin',
+            "Custom website request {$request->reference()}: ".($request->business_name ?? $request->name),
+            'A custom website request',
+            array_values(array_filter([
+                "{$request->name}".($request->business_name ? " ({$request->business_name})" : '').' wants a custom website.',
+                'Needs: '.implode(', ', $request->needLabels()).'.',
+                'Budget: '.(\App\Models\SiteRequest::BUDGETS[$request->budget] ?? $request->budget).'. When: '.(\App\Models\SiteRequest::TIMELINES[$request->timeline] ?? $request->timeline).'.',
+                "Reach them by {$contact}: ".($request->phone ? "{$request->phone}, " : '')."{$request->email}.",
+                $request->details ? "Details: \"{$request->details}\"" : null,
+            ])),
+            'Open requests',
+            self::adminUrl('/site-requests'),
+        ));
+
+        try {
+            \Illuminate\Support\Facades\Notification::route('mail', $request->email)->notify(new RezlifyEmail(
+                'site_request_received',
+                "We've got your website request ({$request->reference()})",
+                'Thanks, we\'ll be in touch',
+                [
+                    "Hi {$request->name}, thanks for telling us about the website you need.",
+                    "Someone from our team will reach you by {$contact} within one working day to talk it through and send a quote.",
+                    'You asked for: '.implode(', ', $request->needLabels()).'.',
+                    "Your reference is {$request->reference()}.",
+                ],
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     public static function siteSubmitted(\App\Models\Site $site): void
     {
         $shop = $site->shop;
