@@ -31,6 +31,8 @@ use Illuminate\Validation\ValidationException;
  *   seo          the title and description Google and link previews show
  *   collections  store: up to 6 sections of their own (a name, a line of text, up to 12 products
  *                and a style: grid, carousel, banner or spotlight). In the section order as "col:{id}".
+ *   brand        the page's own logo (shown in the header) and tab icon, both uploaded; showName puts
+ *                the business name beside the logo
  *   store        a store's own settings: look (boutique, mega, minimal), the announcement bar,
  *                up to 5 banners (photo, words, button, where it goes) and policy pages
  *                (shipping, returns, privacy, terms; empty: starter text built from the business)
@@ -114,6 +116,11 @@ class SiteContent
 
     /** Where a banner's button goes. */
     private const BANNER_LINK = '/^(products|buynow|deals|category:[a-z0-9-]{1,120}|product:[0-9A-Za-z]{26})$/';
+
+    private static function brandDefaults(): array
+    {
+        return ['logo' => null, 'favicon' => null, 'showName' => true];
+    }
 
     private static function storeDefaults(): array
     {
@@ -224,6 +231,7 @@ class SiteContent
             'contact' => ['whatsapp' => $phone, 'phone' => $phone, 'email' => null, 'hours' => null, 'showAddress' => (bool) $shop->address],
             'socials' => array_fill_keys(array_keys(self::SOCIALS), null),
             'seo' => ['title' => null, 'description' => null],
+            'brand' => self::brandDefaults(),
             'store' => self::storeDefaults(),
         ];
     }
@@ -248,6 +256,7 @@ class SiteContent
         $store = array_merge(self::storeDefaults(), $content['store'] ?? []);
         $store['policies'] = array_merge(array_fill_keys(self::POLICIES, null), $store['policies'] ?? []);
         $content['store'] = $store;
+        $content['brand'] = array_merge(self::brandDefaults(), $content['brand'] ?? []);
         $content['sections'] = self::fitSections($content['sections'] ?? [], $shop, $content['type'], $content['collections']);
 
         return $content;
@@ -354,6 +363,10 @@ class SiteContent
             'seo.title' => ['nullable', 'string', 'max:60'],
             'seo.description' => ['nullable', 'string', 'max:160'],
 
+            'brand' => ['sometimes', 'array'],
+            'brand.logo' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'brand.favicon' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'brand.showName' => ['sometimes', 'boolean'],
             'store' => ['sometimes', 'array'],
             'store.look' => ['sometimes', 'string', 'in:'.implode(',', self::STORE_LOOKS)],
             'store.announcement' => ['sometimes', 'nullable', 'array'],
@@ -516,6 +529,23 @@ class SiteContent
             }
             $next['socials'] = $socials;
         }
+        if (isset($input['brand'])) {
+            $brand = $current['brand'];
+            foreach (['logo', 'favicon'] as $k) {
+                if (array_key_exists($k, $input['brand'])) {
+                    $path = $input['brand'][$k] ?: null;
+                    // Only pictures uploaded for this page.
+                    if ($path !== null && (! $site || ! str_starts_with($path, "sites/{$site->id}/"))) {
+                        throw ValidationException::withMessages(["brand.{$k}" => 'Upload the picture again.']);
+                    }
+                    $brand[$k] = $path;
+                }
+            }
+            if (array_key_exists('showName', $input['brand'])) {
+                $brand['showName'] = (bool) $input['brand']['showName'];
+            }
+            $next['brand'] = $brand;
+        }
         if (isset($input['store'])) {
             $next['store'] = self::mergeStore($current['store'], $input['store'], $shop, $site);
         }
@@ -544,6 +574,10 @@ class SiteContent
                 ->map(fn ($p) => ['id' => $p->id, 'url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values()->all(),
             'testimonials' => array_map(fn ($t) => $t + ['photoUrl' => ImageStore::url($t['photo'] ?? null)], $content['testimonials']),
             'collections' => array_map(fn ($c) => $c + ['photoUrl' => ImageStore::url($c['photo'] ?? null)], $content['collections']),
+            'brand' => $content['brand'] + [
+                'logoUrl' => ImageStore::url($content['brand']['logo']),
+                'faviconUrl' => ImageStore::url($content['brand']['favicon']),
+            ],
             'store' => array_merge($content['store'], [
                 'banners' => array_map(fn ($b) => $b + ['photoUrl' => ImageStore::url($b['photo'])], $content['store']['banners']),
                 // What the policy pages show: their own words, or the starter text.

@@ -299,3 +299,22 @@ it('only takes the store\'s own products and uploads in its sections, and up to 
     $this->putJson('/api/me/site', ['collections' => array_fill(0, 7, ['title' => 'Too many', 'style' => 'grid', 'products' => []])])->assertJsonValidationErrors('collections');
     $this->putJson('/api/me/site', ['sections' => [['key' => 'col:x', 'on' => true]]])->assertJsonValidationErrors('sections.0.key');
 });
+
+it('keeps the page\'s own logo and tab icon, uploaded for this page only', function () {
+    $site = storeSite();
+    $this->getJson('/api/me/site')->assertOk()
+        ->assertJsonPath('data.draft.brand.logo', null)
+        ->assertJsonPath('data.draft.brand.showName', true);
+
+    $res = $this->putJson('/api/me/site', ['brand' => ['logo' => "sites/{$site->id}/logo.webp", 'favicon' => "sites/{$site->id}/icon.webp", 'showName' => false]])
+        ->assertOk()
+        ->assertJsonPath('data.draft.brand.logo', "sites/{$site->id}/logo.webp")
+        ->assertJsonPath('data.draft.brand.showName', false);
+    expect($res->json('data.draft.brand.logoUrl'))->toContain('logo.webp')
+        ->and($res->json('data.draft.brand.faviconUrl'))->toContain('icon.webp');
+
+    $this->putJson('/api/me/site', ['brand' => ['logo' => null]])->assertOk()
+        ->assertJsonPath('data.draft.brand.logo', null)
+        ->assertJsonPath('data.draft.brand.favicon', "sites/{$site->id}/icon.webp");
+    $this->putJson('/api/me/site', ['brand' => ['favicon' => 'sites/someone-else/icon.webp']])->assertJsonValidationErrors('brand.favicon');
+});
