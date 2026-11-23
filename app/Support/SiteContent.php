@@ -38,7 +38,10 @@ class SiteContent
 {
     public const TYPES = ['store', 'business', 'portfolio'];
 
-    /** Calm colours only (the page's accent). Keys are what's stored; values are for the website. */
+    /**
+     * Ready-made colours (the page's accent). Keys are what's stored; values are for the website.
+     * Owners can also use their own: theme.color is then a colour code like "#F68B1E".
+     */
     public const COLORS = [
         'green' => '#0B6B45',
         'ink' => '#1F2933',
@@ -48,7 +51,30 @@ class SiteContent
         'gold' => '#9A7B1C',
         'teal' => '#1E6E6A',
         'rose' => '#A33E5A',
+        'orange' => '#F68B1E',
+        'red' => '#C62828',
+        'navy' => '#14274E',
+        'purple' => '#5B2EA6',
+        'pink' => '#D63384',
+        'sky' => '#0284C7',
+        'coral' => '#E8604C',
+        'black' => '#0F0F10',
+        'chocolate' => '#5A3825',
+        'olive' => '#5C6B2E',
     ];
+
+    /** A colour code of their own. */
+    public const CUSTOM_COLOR = '/^#[0-9A-Fa-f]{6}$/';
+
+    /** The colour to draw with: a ready-made one, or their own code. */
+    public static function accentFor(?string $color): string
+    {
+        if ($color !== null && preg_match(self::CUSTOM_COLOR, $color)) {
+            return strtoupper($color);
+        }
+
+        return self::COLORS[$color ?? 'green'] ?? self::COLORS['green'];
+    }
 
     public const MODES = ['light', 'dark'];
 
@@ -223,7 +249,11 @@ class SiteContent
         return [
             'type' => ['sometimes', 'string', 'in:'.implode(',', self::TYPES)],
             'theme' => ['sometimes', 'array'],
-            'theme.color' => ['sometimes', 'string', 'in:'.implode(',', array_keys(self::COLORS))],
+            'theme.color' => ['sometimes', 'string', function ($attr, $value, $fail) {
+                if (! array_key_exists($value, self::COLORS) && ! preg_match(self::CUSTOM_COLOR, (string) $value)) {
+                    $fail('Choose one of the colours, or enter a colour code like #F68B1E.');
+                }
+            }],
             'theme.mode' => ['sometimes', 'string', 'in:'.implode(',', self::MODES)],
             'theme.layout' => ['sometimes', 'string', 'in:'.implode(',', self::LAYOUTS)],
             'theme.grid' => ['sometimes', 'boolean'],
@@ -317,6 +347,9 @@ class SiteContent
         }
         if (isset($input['theme'])) {
             $theme = array_intersect_key($input['theme'], array_flip(['color', 'mode', 'layout', 'grid', 'strip']));
+            if (isset($theme['color']) && preg_match(self::CUSTOM_COLOR, $theme['color'])) {
+                $theme['color'] = strtoupper($theme['color']);
+            }
             foreach (['grid', 'strip'] as $flag) {
                 if (array_key_exists($flag, $theme)) {
                     $theme[$flag] = (bool) $theme[$flag];
@@ -459,7 +492,7 @@ class SiteContent
         $hero = ! empty($content['heroPhotoId']) ? $photos->get($content['heroPhotoId']) : null;
 
         return array_merge($content, [
-            'theme' => array_merge($content['theme'], ['accent' => self::COLORS[$content['theme']['color'] ?? 'green'] ?? self::COLORS['green']]),
+            'theme' => array_merge($content['theme'], ['accent' => self::accentFor($content['theme']['color'] ?? null)]),
             'heroPhotoUrl' => $hero?->url(),
             'galleryPhotos' => collect($content['gallery'])->map(fn ($id) => $photos->get($id))->filter()
                 ->map(fn ($p) => ['id' => $p->id, 'url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values()->all(),

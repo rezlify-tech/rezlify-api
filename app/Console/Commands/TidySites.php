@@ -22,7 +22,8 @@ class TidySites extends Command
             ->whereNull('submitted_at')
             ->whereNull('published_at')
             ->where('name_held_until', '<', now())
-            ->update(['name' => null, 'name_held_until' => null]);
+            // Remembered (with no forwarding date), so the owner can take it back in one tap if it's still free.
+            ->update(['previous_name' => \Illuminate\Support\Facades\DB::raw('name'), 'previous_name_until' => null, 'name' => null, 'name_held_until' => null]);
 
         $forwards = Site::query()
             ->whereNotNull('previous_name')

@@ -31,6 +31,8 @@ class SitePresenter
             'nameHeldUntil' => $site->submitted_at === null && $site->published_at === null ? $site->name_held_until?->toIso8601String() : null,
             'requestedName' => $site->requested_name,
             'previousName' => $site->previous_name_until?->isFuture() ? $site->previous_name : null,
+            // Their held name was released after 12 hours: offer it back (if nobody took it).
+            'releasedName' => $site->name === null && $site->previous_name_until === null ? $site->previous_name : null,
             'draft' => SiteContent::present($site->draft, $shop),
             'published' => SiteContent::present($site->published, $shop),
             'hasUnsubmittedChanges' => $site->hasUnsubmittedChanges(),

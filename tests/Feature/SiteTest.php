@@ -104,6 +104,9 @@ it('holds a name for 12 hours, then lets it go if the page was never sent for re
     $this->artisan('sites:tidy')->assertSuccessful();
     expect(Site::first()->name)->toBeNull();
 
+    // The owner is offered the old name back.
+    $this->getJson('/api/me/site')->assertJsonPath('data.releasedName', 'adadesigns')->assertJsonPath('data.name', null);
+
     Sanctum::actingAs(siteBusiness('Other')->user);
     $this->getJson('/api/sites/name-check?name=adadesigns')->assertJsonPath('available', true);
 });
@@ -335,4 +338,29 @@ it('gives staff a link to the version waiting for review, without touching the o
     // Only staff who review businesses.
     Sanctum::actingAs($this->owner);
     $this->postJson("/api/admin/sites/{$site->id}/review-link")->assertNotFound();
+});
+
+it('takes a ready-made colour or the owner\'s own colour code', function () {
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+
+    $this->putJson('/api/me/site', ['theme' => ['color' => 'orange']])->assertOk()
+        ->assertJsonPath('data.draft.theme.accent', '#F68B1E');
+    $this->putJson('/api/me/site', ['theme' => ['color' => '#a1b2c3']])->assertOk()
+        ->assertJsonPath('data.draft.theme.color', '#A1B2C3')
+        ->assertJsonPath('data.draft.theme.accent', '#A1B2C3');
+    $this->putJson('/api/me/site', ['theme' => ['color' => '#12345']])->assertJsonValidationErrors('theme.color');
+    $this->putJson('/api/me/site', ['theme' => ['color' => 'red; background:url(x)']])->assertJsonValidationErrors('theme.color');
+    expect(count($this->getJson('/api/me/site')->json('data.options.colors')))->toBe(18);
+});
+
+it('lets the owner take back a released name in one go if nobody took it', function () {
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+    $this->travel(13)->hours();
+    $this->artisan('sites:tidy')->assertSuccessful();
+
+    $this->patchJson('/api/me/site/name', ['name' => 'adadesigns'])->assertOk()
+        ->assertJsonPath('data.name', 'adadesigns')
+        ->assertJsonPath('data.releasedName', null);
 });

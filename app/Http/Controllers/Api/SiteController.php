@@ -273,7 +273,7 @@ class SiteController extends Controller
 
         if ($site->submitted_at === null && $site->published_at === null) {
             // Not submitted yet: just swap the held name.
-            $site->forceFill(['name' => $name, 'name_held_until' => now()->addHours(SiteNames::HOLD_HOURS)])->save();
+            $site->forceFill(['name' => $name, 'name_held_until' => now()->addHours(SiteNames::HOLD_HOURS), 'previous_name' => null, 'previous_name_until' => null])->save();
             $message = "{$name}.".config('rezlify.sites_domain').' is yours for '.SiteNames::HOLD_HOURS.' hours.';
         } else {
             abort_if($name === $site->name, 422, 'That is already your address.');
