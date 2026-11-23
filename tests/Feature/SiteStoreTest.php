@@ -90,8 +90,9 @@ it('features only the owner\'s products on sale, up to 8, and sets the Under ₦
         ->assertJsonPath('data.draft.featured', $ids)
         ->assertJsonPath('data.draft.dealsUnder', 50000);
 
-    $someoneElses = Listing::where('status', ListingStatus::Active)->whereNotIn('id', $this->items->pluck('id'))->value('id');
-    expect($someoneElses)->not->toBeNull();
+    // One of the products now belongs to another seller.
+    $someoneElses = $this->items->last()->id;
+    Listing::whereKey($someoneElses)->update(['shop_id' => null, 'user_id' => User::factory()->create()->id]);
     $this->putJson('/api/me/site', ['featured' => [$someoneElses]])->assertJsonValidationErrors('featured');
     $this->putJson('/api/me/site', ['featured' => array_fill(0, 9, $ids[0])])->assertJsonValidationErrors('featured');
     $this->putJson('/api/me/site', ['dealsUnder' => 100])->assertJsonValidationErrors('dealsUnder');
