@@ -29,6 +29,7 @@ Schedule::command('meetings:close')->everyMinute()->withoutOverlapping();
 Schedule::command('meetings:remind')->everyMinute()->withoutOverlapping();
 Schedule::command('sites:tidy')->hourly();
 Schedule::command('sites:remind')->dailyAt('09:10')->timezone('Africa/Lagos');
+Schedule::command('sites:check-domains')->hourly()->withoutOverlapping();
 
 // Rankings: lock in last month's No. 1 artisans (and last year's in January). Daily, so a missed run catches up.
 Schedule::command('rankings:award')->dailyAt('00:20')->timezone('Africa/Lagos')->withoutOverlapping();

@@ -346,6 +346,22 @@ class Emails
         ));
     }
 
+    public static function siteDomainConnected(\App\Models\Site $site): void
+    {
+        self::send($site->shop->user, new RezlifyEmail(
+            'site_domain_connected',
+            "{$site->custom_domain} is connected",
+            'Your domain is connected',
+            array_values(array_filter([
+                "Your webpage now opens at https://{$site->custom_domain}, with a secure connection.",
+                $site->isLive() ? null : 'It shows there as soon as your page is live.',
+                "Your Rezlify address ({$site->url()}) keeps working too.",
+            ])),
+            'Open it',
+            "https://{$site->custom_domain}",
+        ));
+    }
+
     public static function siteSuspended(\App\Models\Site $site): void
     {
         self::send($site->shop->user, new RezlifyEmail(

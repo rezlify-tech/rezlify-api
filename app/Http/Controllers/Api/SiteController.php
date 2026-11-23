@@ -13,6 +13,7 @@ use App\Models\Site;
 use App\Models\SitePayment;
 use App\Models\User;
 use App\Services\Listings\ListingSearch;
+use App\Services\Sites\VercelDomains;
 use App\Support\AppSettings;
 use App\Support\Emails;
 use App\Support\SiteContent;
@@ -39,6 +40,10 @@ use Illuminate\Support\Str;
  *   POST  /api/me/site/submit                send the draft (and any new name) for review
  *   POST  /api/me/site/preview-link          a private link to the draft, for 15 minutes
  *   POST  /api/me/site/payment { payer_name?, note? }   "I've paid": our team confirms and it goes live
+ *
+ *   GET    /api/me/site/domain              their own domain: the DNS records to add, and whether it works yet
+ *   PUT    /api/me/site/domain { domain }   connect one (free); DELETE /api/me/site/domain removes it
+ *   GET    /api/sites/by-domain/{domain}    the live page for a connected domain (the website looks it up)
  */
 class SiteController extends Controller
 {
@@ -54,6 +59,16 @@ class SiteController extends Controller
         $problem = SiteNames::problem($name, $mine);
 
         return response()->json(['name' => $name, 'available' => $problem === null, 'reason' => $problem]);
+    }
+
+    /** The live page for a business's own domain (www. or not). */
+    public function byDomain(Request $request, string $domain): JsonResponse
+    {
+        $domain = preg_replace('/^www\./', '', mb_strtolower($domain));
+        $name = Site::where('custom_domain', $domain)->whereNotNull('domain_verified_at')->value('name');
+        abort_unless($name, 404, 'There is no webpage here yet.');
+
+        return $this->show($request, $name);
     }
 
     public function show(Request $request, string $name): JsonResponse
@@ -292,6 +307,111 @@ class SiteController extends Controller
             'data' => $this->mineFresh($site, $shop),
             'message' => "Thanks! We'll confirm your payment and put your page live, usually within a working day.",
         ], 201);
+    }
+
+    /* ------------------------------- own domain ------------------------------- */
+
+    public function domain(Request $request, VercelDomains $vercel): JsonResponse
+    {
+        [, $site] = $this->mySite($request);
+
+        return response()->json(['data' => $this->domainStatus($site, $vercel)]);
+    }
+
+    public function connectDomain(Request $request, VercelDomains $vercel): JsonResponse
+    {
+        [$shop, $site] = $this->mySite($request);
+        abort_if($site->suspended_at !== null, 403, 'This webpage is suspended. Contact support.');
+        abort_unless($vercel->configured(), 503, "Connecting your own domain isn't available yet. Please check back soon.");
+
+        $request->validate(['domain' => ['required', 'string', 'max:120']], ['domain.required' => 'Enter your domain, e.g. adadesigns.com']);
+        $domain = self::cleanDomain((string) $request->input('domain'));
+        if (! $domain) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'Enter a domain you own, e.g. adadesigns.com or shop.adadesigns.com']);
+        }
+        if ($domain === $site->custom_domain) {
+            return response()->json(['data' => $this->domainStatus($site, $vercel)]);
+        }
+        if (Site::where('custom_domain', $domain)->where('id', '!=', $site->id)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['domain' => 'That domain is already connected to another webpage.']);
+        }
+
+        $added = $vercel->add($domain);
+        if (! $added['ok']) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['domain' => $added['message'] ?? "We couldn't connect that domain."]);
+        }
+        // One domain per page: the old one comes off.
+        if ($site->custom_domain) {
+            $vercel->remove($site->custom_domain);
+        }
+        $site->forceFill(['custom_domain' => $domain, 'domain_verified_at' => null])->save();
+
+        return response()->json([
+            'data' => $this->domainStatus($site, $vercel),
+            'message' => 'Now add the records below where you bought your domain. It usually works within an hour.',
+        ]);
+    }
+
+    public function removeDomain(Request $request, VercelDomains $vercel): JsonResponse
+    {
+        [, $site] = $this->mySite($request);
+        if ($site->custom_domain) {
+            if ($vercel->configured()) {
+                $vercel->remove($site->custom_domain);
+            }
+            $site->forceFill(['custom_domain' => null, 'domain_verified_at' => null])->save();
+        }
+
+        return response()->json(['data' => $this->domainStatus($site, $vercel), 'message' => 'Domain removed. Your page is still at '.$site->url()]);
+    }
+
+    /** Where their domain stands, checking with Vercel (and marking it connected once it works). */
+    private function domainStatus(Site $site, VercelDomains $vercel): array
+    {
+        $base = ['available' => $vercel->configured(), 'domain' => $site->custom_domain, 'state' => 'none', 'records' => [], 'live' => $site->isLive()];
+        if (! $site->custom_domain || ! $vercel->configured()) {
+            return $base;
+        }
+
+        $status = $vercel->status($site->custom_domain);
+        if ($status['error'] === 'missing') {
+            // Taken off Vercel some other way: add it back.
+            $vercel->add($site->custom_domain);
+            $status = $vercel->status($site->custom_domain);
+        }
+        if ($status['connected'] && ! $site->domain_verified_at) {
+            $site->forceFill(['domain_verified_at' => now()])->save();
+            Emails::siteDomainConnected($site);
+        }
+
+        return array_merge($base, [
+            'state' => $status['connected'] ? 'connected' : ($status['error'] ? 'unknown' : 'waiting'),
+            'records' => $status['records'],
+            'url' => 'https://'.$site->custom_domain,
+            'connectedAt' => $site->domain_verified_at?->toIso8601String(),
+        ]);
+    }
+
+    /** "https://www.AdaDesigns.com/about" → adadesigns.com; null if it isn't a usable domain. */
+    public static function cleanDomain(string $input): ?string
+    {
+        $d = mb_strtolower(trim($input));
+        $d = preg_replace('#^[a-z]+://#', '', $d);
+        $d = preg_replace('#[/?\#:].*$#', '', $d);
+        $d = rtrim($d, '.');
+        $d = preg_replace('/^www\./', '', $d);
+        $sitesDomain = (string) config('rezlify.sites_domain');
+
+        if (strlen($d) > 120 || ! preg_match('/^(?=.{4,120}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/', $d)) {
+            return null;
+        }
+        foreach ([$sitesDomain, 'rezlify.com', 'vercel.app', 'vercel.com'] as $ours) {
+            if ($d === $ours || str_ends_with($d, ".{$ours}")) {
+                return null;
+            }
+        }
+
+        return $d;
     }
 
     /* -------------------------------- helpers -------------------------------- */

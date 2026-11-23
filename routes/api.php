@@ -116,6 +116,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/sites/name-check', [\App\Http\Controllers\Api\SiteController::class, 'nameCheck'])->middleware('throttle:60,1,get-sites-name-check');
     Route::get('/sites/{name}', [\App\Http\Controllers\Api\SiteController::class, 'show'])->where('name', '[A-Za-z0-9-]{1,40}');
     Route::post('/cart/quote', [\App\Http\Controllers\Api\CartController::class, 'quote'])->middleware('throttle:60,1,post-cart-quote');
+    Route::get('/sites/by-domain/{domain}', [\App\Http\Controllers\Api\SiteController::class, 'byDomain'])->where('domain', '[A-Za-z0-9.-]{4,120}');
     Route::get('/sites/{name}/store', [\App\Http\Controllers\Api\SiteController::class, 'storeFeed'])->where('name', '[A-Za-z0-9-]{1,40}');
     Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteController::class, 'products'])->where('name', '[A-Za-z0-9-]{1,40}');
     // "Talk to our experts": a custom website built and hosted by our team
@@ -175,6 +176,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/site/submit', [\App\Http\Controllers\Api\SiteController::class, 'submit'])->middleware('throttle:10,60,post-me-site-submit');
     Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SiteController::class, 'previewLink'])->middleware('throttle:20,60,post-me-site-preview-link');
     Route::post('/me/site/payment', [\App\Http\Controllers\Api\SiteController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-site-payment');
+    Route::get('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'domain'])->middleware('throttle:30,1,get-me-site-domain');
+    Route::put('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'connectDomain'])->middleware('throttle:10,60,put-me-site-domain');
+    Route::delete('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'removeDomain'])->middleware('throttle:10,60,delete-me-site-domain');
     Route::get('/me/lawyer', [LawyerController::class, 'mine']);
     Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60,post-me-lawyer');
     Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-lawyer-payment');

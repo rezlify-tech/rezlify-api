@@ -44,6 +44,7 @@ class SitePresenter
             'publishedAt' => $site->published_at?->toIso8601String(),
             'paidUntil' => $site->paid_until?->toDateString(),
             'suspended' => $site->suspended_at ? ['reason' => $site->suspended_reason] : null,
+            'domain' => $site->custom_domain ? ['name' => $site->custom_domain, 'connected' => $site->domain_verified_at !== null] : null,
             'payment' => [
                 'feeNaira' => (int) AppSettings::get('site_fee_naira'),
                 'periodMonths' => (int) AppSettings::get('site_period_months'),
@@ -110,6 +111,8 @@ class SitePresenter
                 default => null,
             },
             'reviewing' => $version === 'submitted',
+            // Their own domain, once it works (for links and Google).
+            'customDomain' => $site->domain_verified_at ? $site->custom_domain : null,
             'content' => SiteContent::present($content, $shop),
             'shop' => [
                 'slug' => $shop->slug,
