@@ -168,6 +168,8 @@ class SiteController extends Controller
         return response()->json([
             'data' => new \App\Http\Resources\ListingDetailResource($listing),
             'soldOut' => $listing->status === ListingStatus::Sold || (int) $listing->quantity <= 0,
+            // How many are left to buy (the quantity picker stops there).
+            'stock' => max(0, (int) $listing->quantity),
             'related' => ListingSummaryResource::collection($related),
         ]);
     }
