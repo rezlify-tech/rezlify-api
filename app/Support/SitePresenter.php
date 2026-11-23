@@ -100,6 +100,8 @@ class SitePresenter
             'mode' => $preview ? 'preview' : 'live',
             // In a preview: whether the approved version is already public.
             'isLive' => $site->isLive(),
+            // A shared preview link: when it stops working.
+            'previewExpiresAt' => $preview && $site->preview_expires_at?->isFuture() ? $site->preview_expires_at->toIso8601String() : null,
             'content' => SiteContent::present($preview ? $site->draft : $site->published, $shop),
             'shop' => [
                 'slug' => $shop->slug,

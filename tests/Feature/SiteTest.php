@@ -214,7 +214,8 @@ it('shares a draft with a link that lasts 15 minutes', function () {
     expect($url)->toStartWith('https://adadesigns.rezlify.com/?preview=');
 
     $this->app['auth']->forgetGuards();
-    $this->getJson("/api/sites/adadesigns?preview={$token}")->assertOk()->assertJsonPath('data.mode', 'preview');
+    $expires = $this->getJson("/api/sites/adadesigns?preview={$token}")->assertOk()->assertJsonPath('data.mode', 'preview')->json('data.previewExpiresAt');
+    expect(\Illuminate\Support\Carbon::parse($expires)->diffInMinutes(now(), true))->toBeGreaterThan(14)->toBeLessThanOrEqual(15);
 
     $this->travel(16)->minutes();
     $this->getJson("/api/sites/adadesigns?preview={$token}")->assertNotFound();
