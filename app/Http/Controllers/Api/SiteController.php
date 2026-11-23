@@ -126,10 +126,23 @@ class SiteController extends Controller
             $shelves['popular'] = $row(['sort' => 'popular'], fn ($q) => $q->where('views_count', '>', 0));
         }
 
+        // Their own sections: the products still on sale, in the order they chose.
+        $collections = [];
+        foreach ($content['collections'] ?? [] as $c) {
+            if (! in_array('col:'.$c['id'], $on, true) || ! $c['products']) {
+                continue;
+            }
+            $ids = $c['products'];
+            $found = $search->query($base, $viewer)->whereIn('listings.id', $ids)->get()
+                ->sortBy(fn ($l) => array_search($l->id, $ids, true))->values();
+            $collections[$c['id']] = ListingSummaryResource::collection($found);
+        }
+
         $menu = $this->categories($site, $isOwner);
 
         return response()->json([
             'shelves' => $shelves,
+            'collections' => (object) $collections,
             'dealsUnder' => $content['dealsUnder'],
             'categories' => in_array('categories', $on, true) ? $menu : [],
             // The store's menu: every category it sells in (whether or not the tiles are shown).

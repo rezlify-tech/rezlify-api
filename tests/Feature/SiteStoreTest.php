@@ -253,3 +253,49 @@ it('lets a signed-in buyer see and track their orders from this store only', fun
     $this->getJson("/api/sites/tundegadgets/orders/".strtolower($order->reference)."?preview={$token}")->assertOk()->assertJsonPath('data.id', $order->id);
     $this->getJson("/api/sites/tundegadgets/orders/RZ-NOPE00?preview={$token}")->assertNotFound();
 });
+
+it('lets a store make its own sections: a name, products and a style, placed with the others', function () {
+    $site = storeSite();
+    $ids = $this->items->take(3)->pluck('id')->reverse()->values()->all();
+
+    $draft = $this->putJson('/api/me/site', ['collections' => [
+        ['title' => 'Owambe Collection', 'text' => 'For every party', 'style' => 'banner', 'photo' => "sites/{$site->id}/owambe.jpg", 'button' => 'Shop it', 'products' => $ids],
+        ['title' => 'Under the radar', 'style' => 'carousel', 'products' => [$ids[0]]],
+    ]])->assertOk()->json('data.draft');
+
+    $id = $draft['collections'][0]['id'];
+    expect($id)->toMatch('/^[a-z0-9]{8}$/')
+        ->and($draft['collections'][0]['products'])->toBe($ids)
+        ->and($draft['collections'][1]['style'])->toBe('carousel');
+    $keys = collect($draft['sections'])->pluck('key');
+    // After the shelves, before About.
+    expect($keys->search("col:{$id}"))->toBeGreaterThan($keys->search('popular'))
+        ->and($keys->search("col:{$id}"))->toBeLessThan($keys->search('about'))
+        ->and(collect($draft['sections'])->firstWhere('key', "col:{$id}")['on'])->toBeTrue();
+
+    // The store shows its products, in the order chosen.
+    $feed = $this->getJson('/api/sites/tundegadgets/store')->assertOk();
+    expect(collect($feed->json("collections.{$id}"))->pluck('id')->all())->toBe($ids);
+
+    // Renamed and moved to the top; keeps its id.
+    $sections = collect($draft['sections'])->reject(fn ($s) => $s['key'] === "col:{$id}")->prepend(['key' => "col:{$id}", 'on' => true])->values()->all();
+    $this->putJson('/api/me/site', ['sections' => $sections])->assertOk()->assertJsonPath('data.draft.sections.0.key', "col:{$id}");
+    $this->putJson('/api/me/site', ['collections' => [['id' => $id, 'title' => 'Owambe 2026', 'style' => 'grid', 'products' => $ids]]])->assertOk()
+        ->assertJsonPath('data.draft.collections.0.id', $id)
+        ->assertJsonPath('data.draft.collections.0.title', 'Owambe 2026')
+        ->assertJsonPath('data.draft.sections.0.key', "col:{$id}");
+
+    // Deleting it takes it off the page.
+    $keys = collect($this->putJson('/api/me/site', ['collections' => []])->assertOk()->json('data.draft.sections'))->pluck('key');
+    expect($keys->filter(fn ($k) => str_starts_with($k, 'col:')))->toBeEmpty();
+});
+
+it('only takes the store\'s own products and uploads in its sections, and up to the limits', function () {
+    $site = storeSite();
+    $someoneElses = Listing::where('status', ListingStatus::Active)->whereNotIn('id', $this->items->pluck('id'))->value('id') ?? str_repeat('Z', 26);
+    $this->putJson('/api/me/site', ['collections' => [['title' => 'Mixed', 'style' => 'grid', 'products' => [$someoneElses]]]])->assertJsonValidationErrors('collections.0.products');
+    $this->putJson('/api/me/site', ['collections' => [['title' => 'Photo', 'style' => 'banner', 'photo' => 'sites/elsewhere/x.jpg', 'products' => []]]])->assertJsonValidationErrors('collections.0.photo');
+    $this->putJson('/api/me/site', ['collections' => [['title' => 'Odd', 'style' => 'slideshow', 'products' => []]]])->assertJsonValidationErrors('collections.0.style');
+    $this->putJson('/api/me/site', ['collections' => array_fill(0, 7, ['title' => 'Too many', 'style' => 'grid', 'products' => []])])->assertJsonValidationErrors('collections');
+    $this->putJson('/api/me/site', ['sections' => [['key' => 'col:x', 'on' => true]]])->assertJsonValidationErrors('sections.0.key');
+});

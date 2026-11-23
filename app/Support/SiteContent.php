@@ -29,6 +29,8 @@ use Illuminate\Validation\ValidationException;
  *   contact      WhatsApp, phone, email, opening hours, whether to show the address
  *   socials      Instagram, TikTok, Facebook, X, YouTube, LinkedIn (stored as full links)
  *   seo          the title and description Google and link previews show
+ *   collections  store: up to 6 sections of their own (a name, a line of text, up to 12 products
+ *                and a style: grid, carousel, banner or spotlight). In the section order as "col:{id}".
  *   store        a store's own settings: look (boutique, mega, minimal), the announcement bar,
  *                up to 5 banners (photo, words, button, where it goes) and policy pages
  *                (shipping, returns, privacy, terms; empty: starter text built from the business)
@@ -94,6 +96,16 @@ class SiteContent
     public const OFF_BY_DEFAULT = ['deals'];
 
     public const MAX = ['highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10, 'featured' => 8, 'banners' => 5];
+
+    /** A store's own sections: how many, how many products each, and the styles. */
+    public const COLLECTION_MAX = 6;
+
+    public const COLLECTION_PRODUCTS = 12;
+
+    public const COLLECTION_STYLES = ['grid', 'carousel', 'banner', 'spotlight'];
+
+    /** "col:a1b2c3d4": a store's own section in the page order. */
+    public const COLLECTION_KEY = '/^col:[a-z0-9]{8}$/';
 
     /** A store's looks: boutique (elegant serif, warm), mega (busy, Jumia-style), minimal (clean, big photos). */
     public const STORE_LOOKS = ['boutique', 'mega', 'minimal'];
@@ -164,6 +176,20 @@ class SiteContent
         };
     }
 
+    /** The sections a page can have, including a store's own (placed after its shelves). */
+    public static function allowedSections(Shop $shop, string $type, array $collections = []): array
+    {
+        $base = self::sectionsFor($shop, $type);
+        if ($type !== 'store' || ! $collections) {
+            return $base;
+        }
+        $own = array_map(fn ($c) => 'col:'.$c['id'], $collections);
+        $at = array_search('popular', $base, true);
+        $at = $at === false ? 0 : $at + 1;
+
+        return [...array_slice($base, 0, $at), ...$own, ...array_slice($base, $at)];
+    }
+
     /** Default on/off for a list of sections. */
     private static function sectionList(array $keys): array
     {
@@ -188,6 +214,7 @@ class SiteContent
             'sections' => self::sectionList(self::sectionsFor($shop, $type)),
             'featured' => [],
             'dealsUnder' => null,
+            'collections' => [],
             'highlights' => [],
             'offerings' => [],
             'gallery' => [],
@@ -213,7 +240,7 @@ class SiteContent
         // Pages made before there were types keep the layout they had (the owner can switch).
         $content['type'] = in_array($content['type'] ?? null, self::TYPES, true) ? $content['type'] : 'business';
         $content['theme'] = array_merge(['grid' => true, 'strip' => true], $content['theme'] ?? []);
-        foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured'] as $list) {
+        foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured', 'collections'] as $list) {
             $content[$list] ??= [];
         }
         $content['cta'] ??= null;
@@ -221,15 +248,15 @@ class SiteContent
         $store = array_merge(self::storeDefaults(), $content['store'] ?? []);
         $store['policies'] = array_merge(array_fill_keys(self::POLICIES, null), $store['policies'] ?? []);
         $content['store'] = $store;
-        $content['sections'] = self::fitSections($content['sections'] ?? [], $shop, $content['type']);
+        $content['sections'] = self::fitSections($content['sections'] ?? [], $shop, $content['type'], $content['collections']);
 
         return $content;
     }
 
     /** Keeps the owner's order and on/off choices, drops sections the type doesn't have, adds the missing ones. */
-    private static function fitSections(array $current, Shop $shop, string $type): array
+    private static function fitSections(array $current, Shop $shop, string $type, array $collections = []): array
     {
-        $allowed = self::sectionsFor($shop, $type);
+        $allowed = self::allowedSections($shop, $type, $collections);
         $have = array_column($current, 'key');
         $sections = array_values(array_filter($current, fn ($s) => in_array($s['key'], $allowed, true)));
         foreach ($allowed as $i => $key) {
@@ -261,8 +288,22 @@ class SiteContent
             'headline' => ['sometimes', 'nullable', 'string', 'max:80'],
             'about' => ['sometimes', 'nullable', 'string', 'max:1500'],
             'heroPhotoId' => ['sometimes', 'nullable', 'integer'],
-            'sections' => ['sometimes', 'array', 'max:'.count(self::SECTIONS)],
-            'sections.*.key' => ['required_with:sections', 'string', 'in:'.implode(',', self::SECTIONS)],
+            'sections' => ['sometimes', 'array', 'max:'.(count(self::SECTIONS) + self::COLLECTION_MAX)],
+            'sections.*.key' => ['required_with:sections', 'string', function ($attr, $value, $fail) {
+                if (! in_array($value, self::SECTIONS, true) && ! preg_match(self::COLLECTION_KEY, (string) $value)) {
+                    $fail('That section doesn\'t exist.');
+                }
+            }],
+
+            'collections' => ['sometimes', 'array', 'max:'.self::COLLECTION_MAX],
+            'collections.*.id' => ['nullable', 'string', 'regex:/^[a-z0-9]{8}$/'],
+            'collections.*.title' => ['required', 'string', 'max:60'],
+            'collections.*.text' => ['nullable', 'string', 'max:140'],
+            'collections.*.style' => ['required', 'string', 'in:'.implode(',', self::COLLECTION_STYLES)],
+            'collections.*.photo' => ['nullable', 'string', 'max:255'],
+            'collections.*.button' => ['nullable', 'string', 'max:24'],
+            'collections.*.products' => ['present', 'array', 'max:'.self::COLLECTION_PRODUCTS],
+            'collections.*.products.*' => ['string', 'size:26'],
             'sections.*.on' => ['required_with:sections', 'boolean'],
 
             'featured' => ['sometimes', 'array', 'max:'.self::MAX['featured']],
@@ -341,7 +382,7 @@ class SiteContent
         if (isset($input['type']) && $input['type'] !== $current['type']) {
             // A new type: its own sections, keeping the owner's on/off choices for ones they had.
             $next['type'] = $input['type'];
-            $next['sections'] = self::fitSections([], $shop, $input['type']);
+            $next['sections'] = self::fitSections([], $shop, $input['type'], $current['collections']);
             $was = collect($current['sections'])->keyBy('key');
             $next['sections'] = array_map(fn ($s) => $was->has($s['key']) ? ['key' => $s['key'], 'on' => (bool) $was[$s['key']]['on']] : $s, $next['sections']);
         }
@@ -369,8 +410,13 @@ class SiteContent
             }
             $next['heroPhotoId'] = $id;
         }
+        if (array_key_exists('collections', $input)) {
+            $next['collections'] = self::mergeCollections($input['collections'], $shop, $site);
+            // New ones join the page (switched on); deleted ones leave it.
+            $next['sections'] = self::fitSections($next['sections'], $shop, $next['type'], $next['collections']);
+        }
         if (isset($input['sections'])) {
-            $allowed = self::sectionsFor($shop, $next['type']);
+            $allowed = self::allowedSections($shop, $next['type'], $next['collections']);
             $seen = [];
             $sections = [];
             foreach ($input['sections'] as $s) {
@@ -497,6 +543,7 @@ class SiteContent
             'galleryPhotos' => collect($content['gallery'])->map(fn ($id) => $photos->get($id))->filter()
                 ->map(fn ($p) => ['id' => $p->id, 'url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values()->all(),
             'testimonials' => array_map(fn ($t) => $t + ['photoUrl' => ImageStore::url($t['photo'] ?? null)], $content['testimonials']),
+            'collections' => array_map(fn ($c) => $c + ['photoUrl' => ImageStore::url($c['photo'] ?? null)], $content['collections']),
             'store' => array_merge($content['store'], [
                 'banners' => array_map(fn ($b) => $b + ['photoUrl' => ImageStore::url($b['photo'])], $content['store']['banners']),
                 // What the policy pages show: their own words, or the starter text.
@@ -504,6 +551,45 @@ class SiteContent
                     ->map(fn ($starter, $k) => $content['store']['policies'][$k] ?? $starter)->all(),
             ]),
         ]);
+    }
+
+    /** A store's own sections: its own products and uploads only; each gets a lasting id. */
+    private static function mergeCollections(array $input, Shop $shop, ?Site $site): array
+    {
+        $out = [];
+        $ids = [];
+        foreach (array_values($input) as $i => $c) {
+            $id = $c['id'] ?? null;
+            while (! $id || in_array($id, $ids, true)) {
+                $id = strtolower(\Illuminate\Support\Str::random(8));
+                $id = preg_replace('/[^a-z0-9]/', 'x', $id);
+            }
+            $ids[] = $id;
+
+            $products = array_values(array_unique($c['products'] ?? []));
+            if ($products) {
+                $mine = $shop->listings()->whereIn('id', $products)->where('status', ListingStatus::Active)->count();
+                if ($mine !== count($products)) {
+                    throw ValidationException::withMessages(["collections.{$i}.products" => 'Choose from your products that are on sale now.']);
+                }
+            }
+            $photo = $c['photo'] ?? null;
+            if ($photo !== null && (! $site || ! str_starts_with($photo, "sites/{$site->id}/"))) {
+                throw ValidationException::withMessages(["collections.{$i}.photo" => 'Upload the photo again.']);
+            }
+
+            $out[] = [
+                'id' => $id,
+                'title' => trim($c['title']),
+                'text' => self::text($c['text'] ?? null),
+                'style' => $c['style'],
+                'photo' => $photo,
+                'button' => self::text($c['button'] ?? null),
+                'products' => $products,
+            ];
+        }
+
+        return $out;
     }
 
     /** A store's settings: only this page's own uploads and this business's products and categories. */
