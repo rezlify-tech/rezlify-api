@@ -9,7 +9,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * An order from the signed-in person's side. Buyers see how to pay; sellers see their fee and payout.
- * Load with: listing.coverPhoto, buyer, seller, payments, payout, dispute, review.
+ * Load with: listing.coverPhoto, buyer, seller, payments, payout, dispute, review (a cart's items load themselves).
  *
  * @mixin \App\Models\Order
  */
@@ -42,6 +42,9 @@ class OrderResource extends JsonResource
                 'isVerified' => $other->isVerified(),
             ],
             'quantity' => $this->quantity,
+            // A cart order: every product (the listing above is the first one).
+            'itemCount' => (int) ($this->item_count ?? 1),
+            'items' => $this->isCart() ? $this->cartItems() : null,
             'itemAmount' => $this->item_amount,
             // Only the seller sees the fee and what they'll receive.
             'feeAmount' => $this->when($isSeller, $this->fee_amount),
@@ -103,5 +106,22 @@ class OrderResource extends JsonResource
             'cancelledAt' => $this->cancelled_at?->toIso8601String(),
             'createdAt' => $this->created_at->toIso8601String(),
         ];
+    }
+
+    /** A cart order's products, with the price each was bought at. */
+    private function cartItems(): array
+    {
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+        $items->loadMissing('listing.coverPhoto');
+
+        return $items->map(fn ($i) => [
+            'listingId' => $i->listing_id,
+            'slug' => $i->listing?->slug,
+            'title' => $i->title,
+            'photoUrl' => $i->listing?->coverPhoto?->url,
+            'quantity' => $i->quantity,
+            'unitPrice' => $i->unit_price,
+            'amount' => $i->unit_price * $i->quantity,
+        ])->values()->all();
     }
 }

@@ -1388,7 +1388,8 @@ class Emails
         $users = User::whereIn('id', [$order->buyer_id, $order->seller_id])->get()->keyBy('id');
         $title = Listing::withTrashed()->whereKey($order->listing_id)->value('title') ?? 'your item';
 
-        return [$users[$order->buyer_id] ?? null, $users[$order->seller_id] ?? null, $title];
+        // A cart: "iPhone 13 and 2 more".
+        return [$users[$order->buyer_id] ?? null, $users[$order->seller_id] ?? null, $order->summaryTitle($title)];
     }
 
     /** A page in the admin app (radiustechdash.rezlify.com), for emails to staff. */

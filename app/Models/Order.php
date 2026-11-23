@@ -24,6 +24,7 @@ class Order extends Model
         'buyer_id',
         'seller_id',
         'quantity',
+        'item_count',
         'item_amount',
         'fee_amount',
         'seller_amount',
@@ -40,6 +41,7 @@ class Order extends Model
             'status' => OrderStatus::class,
             'delivery_method' => DeliveryMethod::class,
             'quantity' => 'integer',
+            'item_count' => 'integer',
             'item_amount' => 'integer',
             'fee_amount' => 'integer',
             'seller_amount' => 'integer',
@@ -68,6 +70,12 @@ class Order extends Model
     public function listing(): BelongsTo
     {
         return $this->belongsTo(Listing::class)->withTrashed();
+    }
+
+    /** A cart order's products (empty for a single-product order). */
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class)->orderBy('id');
     }
 
     public function buyer(): BelongsTo
@@ -111,6 +119,34 @@ class Order extends Model
     }
 
     /* --------------------------------- helpers -------------------------------- */
+
+    public function isCart(): bool
+    {
+        return ($this->item_count ?? 1) > 1;
+    }
+
+    /**
+     * What this order holds, as [listing id => quantity]: every product of a cart order,
+     * or the one product. Used to reserve, sell and put stock back.
+     *
+     * @return array<string, int>
+     */
+    public function lines(): array
+    {
+        if (! $this->isCart()) {
+            return [$this->listing_id => (int) $this->quantity];
+        }
+
+        return $this->items()->pluck('quantity', 'listing_id')->map(fn ($q) => (int) $q)->all();
+    }
+
+    /** "iPhone 13" or "iPhone 13 and 2 more", for emails and notes. */
+    public function summaryTitle(string $first): string
+    {
+        $more = ($this->item_count ?? 1) - 1;
+
+        return $more > 0 ? "{$first} and {$more} more" : $first;
+    }
 
     /** Fresh and frozen food: buyers check it when they collect it, so the window to report a problem is short. */
     public const PERISHABLE_RELEASE_HOURS = 12;

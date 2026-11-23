@@ -115,6 +115,7 @@ Route::middleware('throttle:api')->group(function () {
     // Business webpages (name.rezlify.com): the public page and the name check
     Route::get('/sites/name-check', [\App\Http\Controllers\Api\SiteController::class, 'nameCheck'])->middleware('throttle:60,1,get-sites-name-check');
     Route::get('/sites/{name}', [\App\Http\Controllers\Api\SiteController::class, 'show'])->where('name', '[A-Za-z0-9-]{1,40}');
+    Route::post('/cart/quote', [\App\Http\Controllers\Api\CartController::class, 'quote'])->middleware('throttle:60,1,post-cart-quote');
     Route::get('/sites/{name}/store', [\App\Http\Controllers\Api\SiteController::class, 'storeFeed'])->where('name', '[A-Za-z0-9-]{1,40}');
     Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteController::class, 'products'])->where('name', '[A-Za-z0-9-]{1,40}');
     // "Talk to our experts": a custom website built and hosted by our team
@@ -254,6 +255,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::delete('/listings/{id}/save', [SavedController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,1,delete-listings-id-save');
 
     Route::post('/orders', [OrderController::class, 'store'])->middleware(['throttle:orders', EnsureEmailIsVerified::class]);
+    // A store's cart: one payment for several products from one seller
+    Route::post('/orders/cart', [\App\Http\Controllers\Api\CartController::class, 'store'])->middleware(['throttle:orders', EnsureEmailIsVerified::class]);
     Route::get('/me/orders', [OrderController::class, 'index']);
     Route::get('/orders/{id}', [OrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::middleware(EnsureFeedOn::class)->group(function () {

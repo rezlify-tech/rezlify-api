@@ -24,6 +24,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /**
  * Buy now, step one: create the order, reserve the item, take the buyer's payment into escrow.
  * (Handover, confirmation and payouts come next.)
+ *
+ * A cart order is the same, for several products from one store: one payment held in escrow,
+ * one delivery, one confirmation (see placeCart).
  */
 class OrderService
 {
@@ -69,23 +72,132 @@ class OrderService
             // Reserve the item(s) while the buyer pays.
             $item->forceFill(['quantity' => $item->quantity - $quantity])->save();
 
-            $account = $this->payments->createAccount($order, $order->item_amount, now()->addMinutes($minutes));
-
-            $order->payments()->create([
-                'provider' => (string) config('rezlify.payments.provider'),
-                'provider_reference' => $account->reference,
-                'virtual_account_number' => $account->accountNumber,
-                'virtual_account_bank' => $account->bankName,
-                'amount' => $order->item_amount,
-                'status' => PaymentStatus::Pending,
-                'expires_at' => $account->expiresAt,
-                'payload' => ['account_name' => $account->accountName],
-            ]);
-
+            $this->openPayment($order, $minutes);
             $order->events()->create(['actor_id' => $buyer->id, 'from_status' => null, 'to_status' => OrderStatus::PendingPayment->value, 'note' => 'Order placed']);
 
             return $order;
         });
+    }
+
+    /** Most different products in one cart. */
+    public const CART_MAX_ITEMS = 20;
+
+    /**
+     * A cart from one store: several Buy now products, one payment, one delivery.
+     * $lines is [listing id => quantity] in the order the buyer added them.
+     * If the buyer already has an unpaid cart order with exactly these products, that one is returned;
+     * an unpaid cart order from the same store with different products is cancelled first (its items go back).
+     */
+    public function placeCart(User $buyer, array $lines, DeliveryMethod $delivery, ?string $note): Order
+    {
+        $lines = array_filter(array_map('intval', $lines), fn ($q) => $q > 0);
+        if (! $lines) {
+            throw new HttpException(422, 'Your cart is empty.');
+        }
+        if (count($lines) > self::CART_MAX_ITEMS) {
+            throw new HttpException(422, 'A cart can hold up to '.self::CART_MAX_ITEMS.' different products.');
+        }
+
+        // One product: an ordinary Buy now order.
+        if (count($lines) === 1) {
+            $listing = Listing::find(array_key_first($lines));
+            if (! $listing) {
+                throw new HttpException(410, 'This item is no longer available.');
+            }
+
+            return $this->place($buyer, $listing, reset($lines), $delivery, $note);
+        }
+
+        $this->expireStale();
+
+        $wanted = $lines;
+        ksort($wanted);
+        $pending = Order::query()
+            ->where('buyer_id', $buyer->id)
+            ->where('status', OrderStatus::PendingPayment)
+            ->where('item_count', '>', 1)
+            ->with('items')
+            ->get();
+        foreach ($pending as $order) {
+            $had = $order->items->pluck('quantity', 'listing_id')->map(fn ($q) => (int) $q)->all();
+            ksort($had);
+            if ($had === $wanted && $order->delivery_method === $delivery) {
+                return $order;
+            }
+        }
+
+        $minutes = (int) AppSettings::get('payment_expires_minutes');
+
+        return DB::transaction(function () use ($buyer, $lines, $delivery, $note, $minutes, $pending) {
+            // Lock in a fixed order so two checkouts can't wait on each other.
+            $items = Listing::query()->whereIn('id', array_keys($lines))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if ($items->count() !== count($lines)) {
+                throw new HttpException(410, 'Something in your cart is no longer available. Remove it and try again.');
+            }
+            $items->load('user.defaultPayoutAccount');
+
+            $sellers = $items->pluck('user_id')->unique();
+            if ($sellers->count() > 1) {
+                throw new HttpException(422, 'A cart holds products from one store. Check out each store on its own.');
+            }
+
+            // The same store's older unpaid cart: close it so its items are free again.
+            foreach ($pending->where('seller_id', $sellers->first()) as $old) {
+                $this->cancel($old, $buyer, 'Replaced by a new cart');
+                foreach ($old->lines() as $id => $q) {
+                    if ($items->has($id)) {
+                        $items[$id]->quantity += $q;
+                    }
+                }
+            }
+
+            foreach ($lines as $id => $quantity) {
+                $this->ensureBuyable($buyer, $items[$id], $quantity, $delivery);
+            }
+
+            $first = $items[array_key_first($lines)];
+            $total = collect($lines)->sum(fn ($q, $id) => $items[$id]->price * $q);
+
+            $order = Order::create([
+                'listing_id' => $first->id,
+                'buyer_id' => $buyer->id,
+                'seller_id' => $first->user_id,
+                'quantity' => array_sum($lines),
+                'item_count' => count($lines),
+                'delivery_method' => $delivery,
+                'delivery_note' => $note,
+                ...Order::amountsFor($total),
+            ]);
+
+            foreach ($lines as $id => $quantity) {
+                $item = $items[$id];
+                $order->items()->create(['listing_id' => $id, 'quantity' => $quantity, 'unit_price' => $item->price, 'title' => mb_substr($item->title, 0, 160)]);
+                // Reserve it while the buyer pays.
+                Listing::query()->whereKey($id)->decrement('quantity', $quantity);
+            }
+
+            $this->openPayment($order, $minutes);
+            $order->events()->create(['actor_id' => $buyer->id, 'from_status' => null, 'to_status' => OrderStatus::PendingPayment->value, 'note' => 'Order placed ('.count($lines).' products)']);
+
+            return $order;
+        });
+    }
+
+    /** The buyer's account to pay into, open for the time limit. */
+    private function openPayment(Order $order, int $minutes): void
+    {
+        $account = $this->payments->createAccount($order, $order->item_amount, now()->addMinutes($minutes));
+
+        $order->payments()->create([
+            'provider' => (string) config('rezlify.payments.provider'),
+            'provider_reference' => $account->reference,
+            'virtual_account_number' => $account->accountNumber,
+            'virtual_account_bank' => $account->bankName,
+            'amount' => $order->item_amount,
+            'status' => PaymentStatus::Pending,
+            'expires_at' => $account->expiresAt,
+            'payload' => ['account_name' => $account->accountName],
+        ]);
     }
 
     /**
@@ -139,10 +251,12 @@ class OrderService
             // The buyer's release code (they give it to the seller once happy with the item).
             $order->forceFill(['release_code' => str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT)])->save();
 
-            // Last one sold: the ad is sold (through Rezlify).
-            $listing = Listing::query()->whereKey($order->listing_id)->lockForUpdate()->first();
-            if ($listing && $listing->quantity <= 0 && $listing->status === ListingStatus::Active) {
-                $listing->markSold('rezlify');
+            // Last one sold: the ad is sold (through Rezlify). Every product of a cart.
+            foreach (array_keys($order->lines()) as $listingId) {
+                $listing = Listing::query()->whereKey($listingId)->lockForUpdate()->first();
+                if ($listing && $listing->quantity <= 0 && $listing->status === ListingStatus::Active) {
+                    $listing->markSold('rezlify');
+                }
             }
 
             DB::afterCommit(function () use ($order) {
@@ -163,7 +277,9 @@ class OrderService
 
             $order->payments()->where('status', PaymentStatus::Pending)->update(['status' => PaymentStatus::Expired]);
 
-            Listing::query()->whereKey($order->listing_id)->increment('quantity', (int) $order->quantity);
+            foreach ($order->lines() as $listingId => $quantity) {
+                Listing::query()->whereKey($listingId)->increment('quantity', $quantity);
+            }
 
             return $order;
         });
@@ -234,10 +350,11 @@ class OrderService
             );
 
             $naira = '₦'.number_format(intdiv($order->item_amount, 100));
+            $what = $order->isCart() ? "{$order->item_count} products ({$order->quantity} items)" : 'Buy now';
             $message = $conversation->messages()->create([
                 'sender_id' => $order->buyer_id,
                 'type' => MessageType::System,
-                'body' => "Paid {$naira} with Buy now · Order {$order->reference}. The money is held by Rezlify until the buyer confirms they've received the item.",
+                'body' => "Paid {$naira} for {$what} · Order {$order->reference}. The money is held by Rezlify until the buyer confirms they've received ".($order->isCart() ? 'everything.' : 'the item.'),
                 'meta' => ['kind' => 'order', 'orderId' => $order->id, 'status' => 'paid'],
             ]);
 

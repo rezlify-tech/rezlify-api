@@ -267,12 +267,14 @@ class OrderSettlement
 
             $order->transitionTo(OrderStatus::Refunded, $actor, $note);
 
-            // Back on sale.
-            $listing = Listing::query()->whereKey($order->listing_id)->lockForUpdate()->first();
-            if ($listing) {
-                $listing->increment('quantity', $order->quantity);
-                if ($listing->status === ListingStatus::Sold && $listing->sold_via === 'rezlify') {
-                    $listing->forceFill(['status' => ListingStatus::Active, 'sold_at' => null, 'sold_via' => null])->save();
+            // Back on sale (every product of a cart).
+            foreach ($order->lines() as $listingId => $quantity) {
+                $listing = Listing::query()->whereKey($listingId)->lockForUpdate()->first();
+                if ($listing) {
+                    $listing->increment('quantity', $quantity);
+                    if ($listing->status === ListingStatus::Sold && $listing->sold_via === 'rezlify') {
+                        $listing->forceFill(['status' => ListingStatus::Active, 'sold_at' => null, 'sold_via' => null])->save();
+                    }
                 }
             }
         });
