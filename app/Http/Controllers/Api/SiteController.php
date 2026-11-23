@@ -126,10 +126,14 @@ class SiteController extends Controller
             $shelves['popular'] = $row(['sort' => 'popular'], fn ($q) => $q->where('views_count', '>', 0));
         }
 
+        $menu = $this->categories($site, $isOwner);
+
         return response()->json([
             'shelves' => $shelves,
             'dealsUnder' => $content['dealsUnder'],
-            'categories' => in_array('categories', $on, true) ? $this->categories($site, $isOwner) : [],
+            'categories' => in_array('categories', $on, true) ? $menu : [],
+            // The store's menu: every category it sells in (whether or not the tiles are shown).
+            'menu' => $menu,
             'total' => $this->visibleListings($site, $isOwner)->count(),
         ]);
     }
