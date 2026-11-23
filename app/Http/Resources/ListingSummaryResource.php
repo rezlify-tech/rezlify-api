@@ -52,6 +52,8 @@ class ListingSummaryResource extends JsonResource
             'photoCount' => (int) $this->extra('photos_count', 0),
             'isBoosted' => $listing->isBoosted(),
             'canBuyNow' => $listing->canBuyNow(),
+            // Still has stock (it may be in stock but not payable online, e.g. the seller isn't verified yet).
+            'inStock' => $listing->isActive() && (int) $listing->quantity > 0 && ! $listing->isPastBestBefore(),
             'isSaved' => (bool) $this->extra('is_saved', false),
             'publishedAt' => ($listing->published_at ?? $listing->created_at)->toIso8601String(),
             'seller' => [
