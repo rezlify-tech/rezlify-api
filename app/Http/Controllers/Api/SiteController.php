@@ -69,9 +69,9 @@ class SiteController extends Controller
             return response()->json(['redirectTo' => $moved]);
         }
 
-        [, $preview] = $this->canSee($request, $site);
+        [, $preview, $version] = $this->canSee($request, $site);
 
-        return response()->json(['data' => SitePresenter::page($site, $preview)]);
+        return response()->json(['data' => SitePresenter::page($site, $preview, $version)]);
     }
 
     /** A store's shelves, each up to 10 products, for the sections the owner has switched on. */
@@ -298,18 +298,24 @@ class SiteController extends Controller
 
     /**
      * Who may see this page: the owner (signed in) and anyone with a valid preview link see the draft;
-     * everyone else only a live page.
+     * a staff review link shows the version waiting for review; everyone else only a live page.
      *
-     * @return array{0: bool, 1: bool} [isOwner, preview]
+     * @return array{0: bool, 1: bool, 2: string} [isOwner, preview, version: draft|submitted|published]
      */
     private function canSee(Request $request, Site $site): array
     {
         $viewer = $request->user('sanctum');
+        $token = $request->query('preview');
+        $token = is_string($token) ? $token : null;
         $isOwner = $viewer && $site->shop?->user_id === $viewer->id;
-        $preview = $isOwner || $site->previewIsValid($request->query('preview'));
+
+        if ($site->reviewLinkIsValid($token)) {
+            return [$isOwner, true, $site->submitted !== null ? 'submitted' : ($site->published !== null ? 'published' : 'draft')];
+        }
+        $preview = $isOwner || $site->previewIsValid($token);
         abort_if(! $preview && ! $site->isLive(), 404, 'There is no webpage here yet.');
 
-        return [$isOwner, $preview];
+        return [$isOwner, $preview, $preview ? 'draft' : 'published'];
     }
 
     /** @return array{0: Site, 1: array, 2: bool, 3: ?User} the page, the version shown, isOwner, viewer */
@@ -317,8 +323,8 @@ class SiteController extends Controller
     {
         $site = Site::with(['shop.user', 'shop.lawyer'])->where('name', SiteNames::clean($name))->first();
         abort_unless($site, 404, 'There is no webpage here yet.');
-        [$isOwner, $preview] = $this->canSee($request, $site);
-        $content = SiteContent::normalize($preview ? $site->draft : $site->published, $site->shop);
+        [$isOwner, , $version] = $this->canSee($request, $site);
+        $content = SiteContent::normalize($site->{$version}, $site->shop);
         abort_unless($content, 404, 'There is no webpage here yet.');
 
         return [$site, $content, $isOwner, $request->user('sanctum')];

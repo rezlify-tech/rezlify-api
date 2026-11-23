@@ -389,6 +389,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
         Route::post('/sites/{id}/reject', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'reject'])->where('id', '[0-9A-Za-z]{26}');
         Route::post('/sites/{id}/suspend', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'suspend'])->where('id', '[0-9A-Za-z]{26}');
         Route::post('/sites/{id}/reinstate', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'reinstate'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/sites/{id}/review-link', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'reviewLink'])->where('id', '[0-9A-Za-z]{26}');
     });
     Route::middleware($can('money.confirm'))->group(function () {
         Route::post('/sites/{id}/payment/confirm', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'confirmPayment'])->where('id', '[0-9A-Za-z]{26}');

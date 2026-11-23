@@ -41,6 +41,7 @@ class Site extends Model
             'paid_until' => 'date',
             'reminded_at' => 'datetime',
             'preview_expires_at' => 'datetime',
+            'review_token_expires_at' => 'datetime',
             'domain_verified_at' => 'datetime',
             'suspended_at' => 'datetime',
         ];
@@ -100,6 +101,13 @@ class Site extends Model
     {
         return $token !== null && $this->preview_token !== null && hash_equals($this->preview_token, $token)
             && $this->preview_expires_at?->isFuture();
+    }
+
+    /** A staff review link: shows the version waiting for review (or the live one when nothing is waiting). */
+    public function reviewLinkIsValid(?string $token): bool
+    {
+        return $token !== null && $this->review_token !== null && hash_equals($this->review_token, $token)
+            && $this->review_token_expires_at?->isFuture();
     }
 
     /** RZW-000123: what they put on the transfer so our team can find it. */

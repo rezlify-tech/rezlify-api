@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
  *   POST /api/admin/sites/{id}/payment/decline  { reason }
  *   POST /api/admin/sites/{id}/suspend  { reason }        taken down at once
  *   POST /api/admin/sites/{id}/reinstate
+ *   POST /api/admin/sites/{id}/review-link               a 60-minute link to the version waiting for review
  */
 class SiteReviewController extends Controller
 {
@@ -180,6 +181,23 @@ class SiteReviewController extends Controller
 
         return response()->json(['data' => SitePresenter::admin($site->load(self::WITH)), 'message' => 'Reinstated.']);
     }
+
+    /** Staff see the page exactly as it would look: the version waiting for review (or the live one). */
+    public function reviewLink(string $id): JsonResponse
+    {
+        $site = Site::findOrFail($id);
+        abort_unless($site->name, 409, 'This page has no address yet.');
+
+        $site->forceFill(['review_token' => \Illuminate\Support\Str::random(48), 'review_token_expires_at' => now()->addMinutes(self::REVIEW_LINK_MINUTES)])->save();
+
+        return response()->json([
+            'url' => $site->url().'/?preview='.$site->review_token,
+            'expiresAt' => $site->review_token_expires_at->toIso8601String(),
+            'shows' => $site->submitted !== null ? 'submitted' : ($site->published !== null ? 'published' : 'draft'),
+        ]);
+    }
+
+    public const REVIEW_LINK_MINUTES = 60;
 
     /** @return array{reason: string} */
     private function reason(Request $request): array

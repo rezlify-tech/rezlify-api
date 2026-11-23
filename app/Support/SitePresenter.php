@@ -91,9 +91,12 @@ class SitePresenter
     }
 
     /** The public page (or a preview of the draft). */
-    public static function page(Site $site, bool $preview): array
+    public static function page(Site $site, bool $preview, string $version = ''): array
     {
         $shop = $site->shop;
+        // Which version: the draft (owner and preview links), the one waiting for review (staff link) or the live one.
+        $version = in_array($version, ['draft', 'submitted', 'published'], true) ? $version : ($preview ? 'draft' : 'published');
+        $content = $site->{$version};
 
         return [
             'name' => $site->name,
@@ -101,15 +104,20 @@ class SitePresenter
             // In a preview: whether the approved version is already public.
             'isLive' => $site->isLive(),
             // A shared preview link: when it stops working.
-            'previewExpiresAt' => $preview && $site->preview_expires_at?->isFuture() ? $site->preview_expires_at->toIso8601String() : null,
-            'content' => SiteContent::present($preview ? $site->draft : $site->published, $shop),
+            'previewExpiresAt' => match (true) {
+                $version === 'submitted' || ($preview && $version === 'published') => $site->review_token_expires_at?->toIso8601String(),
+                $preview && $site->preview_expires_at?->isFuture() => $site->preview_expires_at->toIso8601String(),
+                default => null,
+            },
+            'reviewing' => $version === 'submitted',
+            'content' => SiteContent::present($content, $shop),
             'shop' => [
                 'slug' => $shop->slug,
                 'name' => $shop->name,
                 'kind' => $shop->kind,
                 'logoUrl' => $shop->logo_path ? ImageStore::url($shop->logo_path) : null,
                 'place' => trim(($shop->city?->name ?? '').', '.($shop->state?->name ?? ''), ', '),
-                'address' => ($preview ? $site->draft : $site->published)['contact']['showAddress'] ?? false ? $shop->address : null,
+                'address' => ($content['contact']['showAddress'] ?? false) ? $shop->address : null,
                 'isVerified' => (bool) $shop->user?->isVerified(),
                 'isBusinessVerified' => $shop->isBusinessVerified(),
             ],

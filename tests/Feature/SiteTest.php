@@ -309,3 +309,30 @@ it('adds the new sections to pages made before them', function () {
         ->assertJsonPath('data.draft.type', 'business')
         ->assertJsonPath('data.draft.theme.grid', true);
 });
+
+it('gives staff a link to the version waiting for review, without touching the owner\'s draft or preview link', function () {
+    $site = siteLive();
+    Sanctum::actingAs($this->owner);
+    $this->putJson('/api/me/site', ['headline' => 'Waiting for review'])->assertOk();
+    $this->postJson('/api/me/site/submit')->assertOk();
+    $this->putJson('/api/me/site', ['headline' => 'Still editing'])->assertOk();
+
+    Sanctum::actingAs($this->moderator);
+    $res = $this->postJson("/api/admin/sites/{$site->id}/review-link")->assertOk()->assertJsonPath('shows', 'submitted');
+    $token = explode('preview=', $res->json('url'))[1];
+
+    $this->app['auth']->forgetGuards();
+    $this->getJson("/api/sites/adadesigns?preview={$token}")->assertOk()
+        ->assertJsonPath('data.mode', 'preview')
+        ->assertJsonPath('data.reviewing', true)
+        ->assertJsonPath('data.content.headline', 'Waiting for review');
+    // Everyone else still sees the live version.
+    $this->getJson('/api/sites/adadesigns')->assertJsonPath('data.content.headline', 'Brands that look the part');
+
+    $this->travel(61)->minutes();
+    $this->getJson("/api/sites/adadesigns?preview={$token}")->assertJsonPath('data.mode', 'live');
+
+    // Only staff who review businesses.
+    Sanctum::actingAs($this->owner);
+    $this->postJson("/api/admin/sites/{$site->id}/review-link")->assertNotFound();
+});
