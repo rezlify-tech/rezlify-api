@@ -31,8 +31,9 @@ use Illuminate\Validation\ValidationException;
  *   seo          the title and description Google and link previews show
  *   collections  store: up to 6 sections of their own (a name, a line of text, up to 12 products
  *                and a style: grid, carousel, banner or spotlight). In the section order as "col:{id}".
- *   brand        the page's own logo (shown in the header) and tab icon, both uploaded; showName puts
- *                the business name beside the logo
+ *   brand        the logo (the business photo, an uploaded picture or an icon made in the builder:
+ *                letters or an icon on a colour, in a shape), the browser-tab icon, and the name at
+ *                the top (their own wording, or hidden beside a logo)
  *   store        a store's own settings: look (boutique, mega, minimal), the announcement bar,
  *                up to 5 banners (photo, words, button, where it goes) and policy pages
  *                (shipping, returns, privacy, terms; empty: starter text built from the business)
@@ -117,9 +118,45 @@ class SiteContent
     /** Where a banner's button goes. */
     private const BANNER_LINK = '/^(products|buynow|deals|category:[a-z0-9-]{1,120}|product:[0-9A-Za-z]{26})$/';
 
-    private static function brandDefaults(): array
+    public const LOGO_TYPES = ['shop', 'upload', 'mark'];
+
+    public const ICON_TYPES = ['auto', 'upload', 'mark'];
+
+    public const MARK_FONTS = ['sans', 'serif', 'rounded', 'mono'];
+
+    public const MARK_SHAPES = ['square', 'rounded', 'squircle', 'circle'];
+
+    public const MARK_BGS = ['solid', 'gradient', 'none'];
+
+    private static function brandDefaults(Shop $shop): array
     {
-        return ['logo' => null, 'favicon' => null, 'showName' => true];
+        return ['logoType' => 'shop', 'logo' => null, 'iconType' => 'auto', 'favicon' => null, 'mark' => self::markDefaults($shop), 'showName' => true, 'name' => null];
+    }
+
+    /** A made icon to start from: their initials on the page's colour. */
+    private static function markDefaults(Shop $shop): array
+    {
+        return ['kind' => 'text', 'text' => self::initials((string) $shop->name), 'icon' => 'shopping-bag', 'font' => 'sans', 'bg' => 'solid', 'color' => null, 'color2' => null, 'fg' => null, 'shape' => 'rounded', 'scale' => 62];
+    }
+
+    /** "Rez Gadgets Limited" → "RG". */
+    private static function initials(string $name): string
+    {
+        $words = preg_split('/\s+/u', trim((string) preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $name)), -1, PREG_SPLIT_NO_EMPTY);
+        $out = implode('', array_map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)), array_slice($words, 0, 2)));
+
+        return $out !== '' ? $out : 'R';
+    }
+
+    /** Pages saved before the logo maker: an uploaded logo or tab icon stays in use. */
+    private static function normalizeBrand(?array $brand, Shop $shop): array
+    {
+        $brand ??= [];
+        $brand['logoType'] ??= ! empty($brand['logo']) ? 'upload' : 'shop';
+        $brand['iconType'] ??= ! empty($brand['favicon']) ? 'upload' : 'auto';
+        $brand['mark'] = array_merge(self::markDefaults($shop), $brand['mark'] ?? []);
+
+        return array_merge(self::brandDefaults($shop), $brand);
     }
 
     private static function storeDefaults(): array
@@ -231,7 +268,7 @@ class SiteContent
             'contact' => ['whatsapp' => $phone, 'phone' => $phone, 'email' => null, 'hours' => null, 'showAddress' => (bool) $shop->address],
             'socials' => array_fill_keys(array_keys(self::SOCIALS), null),
             'seo' => ['title' => null, 'description' => null],
-            'brand' => self::brandDefaults(),
+            'brand' => self::brandDefaults($shop),
             'store' => self::storeDefaults(),
         ];
     }
@@ -256,7 +293,7 @@ class SiteContent
         $store = array_merge(self::storeDefaults(), $content['store'] ?? []);
         $store['policies'] = array_merge(array_fill_keys(self::POLICIES, null), $store['policies'] ?? []);
         $content['store'] = $store;
-        $content['brand'] = array_merge(self::brandDefaults(), $content['brand'] ?? []);
+        $content['brand'] = self::normalizeBrand($content['brand'] ?? null, $shop);
         $content['sections'] = self::fitSections($content['sections'] ?? [], $shop, $content['type'], $content['collections']);
 
         return $content;
@@ -367,6 +404,20 @@ class SiteContent
             'brand.logo' => ['sometimes', 'nullable', 'string', 'max:255'],
             'brand.favicon' => ['sometimes', 'nullable', 'string', 'max:255'],
             'brand.showName' => ['sometimes', 'boolean'],
+            'brand.name' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'brand.logoType' => ['sometimes', 'string', 'in:'.implode(',', self::LOGO_TYPES)],
+            'brand.iconType' => ['sometimes', 'string', 'in:'.implode(',', self::ICON_TYPES)],
+            'brand.mark' => ['sometimes', 'array'],
+            'brand.mark.kind' => ['sometimes', 'string', 'in:text,icon'],
+            'brand.mark.text' => ['sometimes', 'nullable', 'string', 'regex:/^[\p{L}\p{N}&+]{0,3}$/u'],
+            'brand.mark.icon' => ['sometimes', 'string', 'in:'.implode(',', BrandIcons::NAMES)],
+            'brand.mark.font' => ['sometimes', 'string', 'in:'.implode(',', self::MARK_FONTS)],
+            'brand.mark.bg' => ['sometimes', 'string', 'in:'.implode(',', self::MARK_BGS)],
+            'brand.mark.shape' => ['sometimes', 'string', 'in:'.implode(',', self::MARK_SHAPES)],
+            'brand.mark.color' => ['sometimes', 'nullable', 'string', 'regex:'.self::CUSTOM_COLOR],
+            'brand.mark.color2' => ['sometimes', 'nullable', 'string', 'regex:'.self::CUSTOM_COLOR],
+            'brand.mark.fg' => ['sometimes', 'nullable', 'string', 'regex:'.self::CUSTOM_COLOR],
+            'brand.mark.scale' => ['sometimes', 'integer', 'between:40,90'],
             'store' => ['sometimes', 'array'],
             'store.look' => ['sometimes', 'string', 'in:'.implode(',', self::STORE_LOOKS)],
             'store.announcement' => ['sometimes', 'nullable', 'array'],
@@ -543,6 +594,33 @@ class SiteContent
             }
             if (array_key_exists('showName', $input['brand'])) {
                 $brand['showName'] = (bool) $input['brand']['showName'];
+            }
+            if (array_key_exists('name', $input['brand'])) {
+                $brand['name'] = self::text($input['brand']['name']);
+            }
+            if (isset($input['brand']['mark'])) {
+                $mark = array_intersect_key($input['brand']['mark'], array_flip(['kind', 'text', 'icon', 'font', 'bg', 'color', 'color2', 'fg', 'shape', 'scale']));
+                foreach (['color', 'color2', 'fg'] as $c) {
+                    if (array_key_exists($c, $mark)) {
+                        $mark[$c] = $mark[$c] ? strtoupper($mark[$c]) : null;
+                    }
+                }
+                if (array_key_exists('text', $mark)) {
+                    $mark['text'] = trim((string) $mark['text']) !== '' ? trim((string) $mark['text']) : self::initials((string) $shop->name);
+                }
+                if (isset($mark['scale'])) {
+                    $mark['scale'] = (int) $mark['scale'];
+                }
+                $brand['mark'] = array_merge($brand['mark'], $mark);
+            }
+            foreach (['logoType' => 'logo', 'iconType' => 'favicon'] as $type => $picture) {
+                if (isset($input['brand'][$type])) {
+                    $brand[$type] = $input['brand'][$type];
+                }
+                // "Your own picture" needs one.
+                if ($brand[$type] === 'upload' && empty($brand[$picture])) {
+                    throw ValidationException::withMessages(["brand.{$picture}" => $type === 'logoType' ? 'Upload your logo first.' : 'Upload your tab icon first.']);
+                }
             }
             $next['brand'] = $brand;
         }

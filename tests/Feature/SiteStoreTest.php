@@ -303,18 +303,54 @@ it('only takes the store\'s own products and uploads in its sections, and up to 
 it('keeps the page\'s own logo and tab icon, uploaded for this page only', function () {
     $site = storeSite();
     $this->getJson('/api/me/site')->assertOk()
-        ->assertJsonPath('data.draft.brand.logo', null)
+        ->assertJsonPath('data.draft.brand.logoType', 'shop')
+        ->assertJsonPath('data.draft.brand.iconType', 'auto')
         ->assertJsonPath('data.draft.brand.showName', true);
 
-    $res = $this->putJson('/api/me/site', ['brand' => ['logo' => "sites/{$site->id}/logo.webp", 'favicon' => "sites/{$site->id}/icon.webp", 'showName' => false]])
+    $res = $this->putJson('/api/me/site', ['brand' => ['logoType' => 'upload', 'logo' => "sites/{$site->id}/logo.webp", 'iconType' => 'upload', 'favicon' => "sites/{$site->id}/icon.webp", 'showName' => false]])
         ->assertOk()
         ->assertJsonPath('data.draft.brand.logo', "sites/{$site->id}/logo.webp")
         ->assertJsonPath('data.draft.brand.showName', false);
     expect($res->json('data.draft.brand.logoUrl'))->toContain('logo.webp')
         ->and($res->json('data.draft.brand.faviconUrl'))->toContain('icon.webp');
 
-    $this->putJson('/api/me/site', ['brand' => ['logo' => null]])->assertOk()
+    // Taking the picture away needs another kind of logo.
+    $this->putJson('/api/me/site', ['brand' => ['logo' => null]])->assertJsonValidationErrors('brand.logo');
+    $this->putJson('/api/me/site', ['brand' => ['logo' => null, 'logoType' => 'shop']])->assertOk()
         ->assertJsonPath('data.draft.brand.logo', null)
         ->assertJsonPath('data.draft.brand.favicon', "sites/{$site->id}/icon.webp");
     $this->putJson('/api/me/site', ['brand' => ['favicon' => 'sites/someone-else/icon.webp']])->assertJsonValidationErrors('brand.favicon');
+    $this->putJson('/api/me/site', ['brand' => ['logoType' => 'upload']])->assertJsonValidationErrors('brand.logo');
+});
+
+it('makes a logo from letters or an icon, on a colour and in a shape, and can rename the top of the page', function () {
+    storeSite();
+    // Starts from the business's initials.
+    $res = $this->getJson('/api/me/site')->assertOk()->assertJsonPath('data.draft.brand.mark.kind', 'text');
+    expect($res->json('data.draft.brand.mark.text'))->toMatch('/^[\p{Lu}\p{Lo}\p{N}]{1,2}$/u')
+        ->and($res->json('data.draft.brand.mark.text'))->toStartWith(mb_strtoupper(mb_substr(trim(test()->storeShop->name), 0, 1)));
+
+    $this->putJson('/api/me/site', ['brand' => [
+        'logoType' => 'mark',
+        'iconType' => 'auto',
+        'name' => '  Rez Gadgets  ',
+        'mark' => ['kind' => 'icon', 'icon' => 'smartphone', 'bg' => 'gradient', 'color' => '#f68b1e', 'color2' => '#c2410c', 'shape' => 'squircle', 'scale' => 70, 'font' => 'serif'],
+    ]])->assertOk()
+        ->assertJsonPath('data.draft.brand.logoType', 'mark')
+        ->assertJsonPath('data.draft.brand.name', 'Rez Gadgets')
+        ->assertJsonPath('data.draft.brand.mark.icon', 'smartphone')
+        ->assertJsonPath('data.draft.brand.mark.color', '#F68B1E')
+        ->assertJsonPath('data.draft.brand.mark.shape', 'squircle')
+        ->assertJsonPath('data.draft.brand.mark.scale', 70);
+
+    $this->putJson('/api/me/site', ['brand' => ['mark' => ['kind' => 'text', 'text' => 'RG']]])->assertOk()
+        ->assertJsonPath('data.draft.brand.mark.text', 'RG')
+        ->assertJsonPath('data.draft.brand.mark.icon', 'smartphone');
+    $this->putJson('/api/me/site', ['brand' => ['name' => '']])->assertOk()->assertJsonPath('data.draft.brand.name', null);
+
+    $this->putJson('/api/me/site', ['brand' => ['mark' => ['icon' => 'skull-and-bones']]])->assertJsonValidationErrors('brand.mark.icon');
+    $this->putJson('/api/me/site', ['brand' => ['mark' => ['text' => 'ABCD']]])->assertJsonValidationErrors('brand.mark.text');
+    $this->putJson('/api/me/site', ['brand' => ['mark' => ['text' => '<b>']]])->assertJsonValidationErrors('brand.mark.text');
+    $this->putJson('/api/me/site', ['brand' => ['mark' => ['color' => 'red', 'scale' => 120, 'shape' => 'star']]])->assertJsonValidationErrors(['brand.mark.color', 'brand.mark.scale', 'brand.mark.shape']);
+    $this->putJson('/api/me/site', ['brand' => ['name' => str_repeat('x', 41)]])->assertJsonValidationErrors('brand.name');
 });
