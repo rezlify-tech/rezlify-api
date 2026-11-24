@@ -354,3 +354,13 @@ it('makes a logo from letters or an icon, on a colour and in a shape, and can re
     $this->putJson('/api/me/site', ['brand' => ['mark' => ['color' => 'red', 'scale' => 120, 'shape' => 'star']]])->assertJsonValidationErrors(['brand.mark.color', 'brand.mark.scale', 'brand.mark.shape']);
     $this->putJson('/api/me/site', ['brand' => ['name' => str_repeat('x', 41)]])->assertJsonValidationErrors('brand.name');
 });
+
+it('keeps a business page\'s look: professional, bold or friendly', function () {
+    storeSite();
+    $this->getJson('/api/me/site')->assertOk()
+        ->assertJsonPath('data.draft.business.look', 'professional')
+        ->assertJsonPath('data.options.businessLooks', ['professional', 'bold', 'friendly']);
+    $this->putJson('/api/me/site', ['type' => 'business', 'business' => ['look' => 'bold']])->assertOk()
+        ->assertJsonPath('data.draft.business.look', 'bold');
+    $this->putJson('/api/me/site', ['business' => ['look' => 'neon']])->assertJsonValidationErrors('business.look');
+});

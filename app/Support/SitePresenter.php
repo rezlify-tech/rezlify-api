@@ -89,6 +89,7 @@ class SitePresenter
             'nameRules' => ['min' => SiteNames::MIN, 'max' => SiteNames::MAX, 'holdHours' => SiteNames::HOLD_HOURS],
             'limits' => SiteContent::MAX,
             'storeLooks' => SiteContent::STORE_LOOKS,
+            'businessLooks' => SiteContent::BUSINESS_LOOKS,
             'collectionStyles' => SiteContent::COLLECTION_STYLES,
             'collectionLimits' => ['sections' => SiteContent::COLLECTION_MAX, 'products' => SiteContent::COLLECTION_PRODUCTS],
             // Categories they sell in, for banners that open one.

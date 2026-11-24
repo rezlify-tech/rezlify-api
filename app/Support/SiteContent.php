@@ -34,6 +34,8 @@ use Illuminate\Validation\ValidationException;
  *   brand        the logo (the business photo, an uploaded picture or an icon made in the builder:
  *                letters or an icon on a colour, in a shape), the browser-tab icon, and the name at
  *                the top (their own wording, or hidden beside a logo)
+ *   business     a business page's look: professional (clean, trust first), bold (dark, big photos)
+ *                or friendly (warm and soft)
  *   store        a store's own settings: look (boutique, mega, minimal), the announcement bar,
  *                up to 5 banners (photo, words, button, where it goes) and policy pages
  *                (shipping, returns, privacy, terms; empty: starter text built from the business)
@@ -114,6 +116,9 @@ class SiteContent
     public const STORE_LOOKS = ['boutique', 'mega', 'minimal'];
 
     public const POLICIES = ['shipping', 'returns', 'privacy', 'terms'];
+
+    /** A business page's looks: professional (trust first), bold (dark, big photos), friendly (warm, soft). */
+    public const BUSINESS_LOOKS = ['professional', 'bold', 'friendly'];
 
     /** Where a banner's button goes. */
     private const BANNER_LINK = '/^(products|buynow|deals|category:[a-z0-9-]{1,120}|product:[0-9A-Za-z]{26})$/';
@@ -269,6 +274,7 @@ class SiteContent
             'socials' => array_fill_keys(array_keys(self::SOCIALS), null),
             'seo' => ['title' => null, 'description' => null],
             'brand' => self::brandDefaults($shop),
+            'business' => ['look' => 'professional'],
             'store' => self::storeDefaults(),
         ];
     }
@@ -294,6 +300,7 @@ class SiteContent
         $store['policies'] = array_merge(array_fill_keys(self::POLICIES, null), $store['policies'] ?? []);
         $content['store'] = $store;
         $content['brand'] = self::normalizeBrand($content['brand'] ?? null, $shop);
+        $content['business'] = array_merge(['look' => 'professional'], $content['business'] ?? []);
         $content['sections'] = self::fitSections($content['sections'] ?? [], $shop, $content['type'], $content['collections']);
 
         return $content;
@@ -400,6 +407,8 @@ class SiteContent
             'seo.title' => ['nullable', 'string', 'max:60'],
             'seo.description' => ['nullable', 'string', 'max:160'],
 
+            'business' => ['sometimes', 'array'],
+            'business.look' => ['sometimes', 'string', 'in:'.implode(',', self::BUSINESS_LOOKS)],
             'brand' => ['sometimes', 'array'],
             'brand.logo' => ['sometimes', 'nullable', 'string', 'max:255'],
             'brand.favicon' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -579,6 +588,9 @@ class SiteContent
                 }
             }
             $next['socials'] = $socials;
+        }
+        if (isset($input['business']['look'])) {
+            $next['business'] = array_merge($current['business'], ['look' => $input['business']['look']]);
         }
         if (isset($input['brand'])) {
             $brand = $current['brand'];
