@@ -92,6 +92,8 @@ class SitePresenter
             'reviews' => \App\Models\Review::where('shop_id', $shop->id)->whereNotNull('comment')->with('reviewer:id,name', 'booking:id,trade')->latest()->limit(60)->get()
                 ->map(fn ($r) => ['id' => $r->id, 'rating' => $r->rating, 'comment' => $r->comment, 'name' => trim(explode(' ', (string) $r->reviewer?->name)[0] ?? 'Customer'), 'trade' => $r->booking?->tradeName()])->values(),
             'pickLimits' => SiteContent::PICK_LIMITS,
+            // "Write my website with AI" shows only while AI is on.
+            'aiWrite' => \App\Services\Ai\AiClient::enabled(),
             // Stock photos for their trade, for the photo picker.
             'stockPhotos' => \App\Models\StockPhoto::forShop($shop, 36),
             'nameRules' => ['min' => SiteNames::MIN, 'max' => SiteNames::MAX, 'holdHours' => SiteNames::HOLD_HOURS],
