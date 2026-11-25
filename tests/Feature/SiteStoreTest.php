@@ -435,3 +435,24 @@ it('places photos on the page: their business photos or uploads, with the part t
     $this->putJson('/api/me/site', ['images' => ['hero' => ['kind' => 'upload', 'ref' => "sites/{$site->id}/x.webp", 'x' => 120]]])->assertJsonValidationErrors('images.hero.x');
     $this->putJson('/api/me/site', ['heroShade' => 95])->assertJsonValidationErrors('heroShade');
 });
+
+it('shows the products the owner picks, in their order, and goes back to automatic', function () {
+    storeSite();
+    $this->getJson('/api/me/site')->assertOk()
+        ->assertJsonPath('data.draft.picks', [])
+        ->assertJsonPath('data.options.pickLimits.products', 12);
+
+    $ids = $this->items->pluck('id');
+    $someoneElses = Listing::where('status', ListingStatus::Active)->whereNotIn('id', $ids)->value('id');
+    // Someone else's product and repeats are dropped; the owner's order is kept.
+    $res = $this->putJson('/api/me/site', ['picks' => ['products' => array_values(array_filter([$ids[2], $ids[0], $ids[2], $someoneElses]))]])->assertOk();
+    expect($res->json('data.draft.picks.products'))->toBe([$ids[2], $ids[0]])
+        ->and(collect($res->json('data.draft.picked.products'))->pluck('id')->all())->toBe([$ids[2], $ids[0]]);
+
+    // A picked product that's sold is left out quietly.
+    Listing::whereKey($ids[2])->update(['status' => ListingStatus::Sold]);
+    expect(collect($this->getJson('/api/me/site')->json('data.draft.picked.products'))->pluck('id')->all())->toBe([$ids[0]]);
+
+    $this->putJson('/api/me/site', ['picks' => ['products' => null]])->assertOk()->assertJsonPath('data.draft.picks', []);
+    $this->putJson('/api/me/site', ['picks' => ['products' => array_fill(0, 13, $ids[0])]])->assertJsonValidationErrors('picks.products');
+});

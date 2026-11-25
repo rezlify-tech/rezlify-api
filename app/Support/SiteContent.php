@@ -127,6 +127,13 @@ class SiteContent
 
     public const MAX_TEXTS = 150;
 
+    /**
+     * What shows in the sections filled from the business's profile, in the owner's order:
+     * their products, projects, packages, Rezlify reviews and trades. A missing list means
+     * "automatic" (the first ones from the profile, newest first); a list means exactly those.
+     */
+    public const PICK_LIMITS = ['products' => 12, 'portfolio' => 9, 'packages' => 6, 'reviews' => 9, 'services' => 5];
+
     /** The designs each section can be drawn in (null: the template's choice). */
     public const SECTION_DESIGNS = [
         'top' => ['centered', 'split', 'overlap', 'photo'],
@@ -345,6 +352,7 @@ class SiteContent
             'images' => [],
             'heroShade' => null,
             'texts' => [],
+            'picks' => [],
             'badges' => [],
             'steps' => [],
             'areas' => [],
@@ -385,6 +393,7 @@ class SiteContent
         $content['heroDesign'] = in_array($content['heroDesign'] ?? null, self::SECTION_DESIGNS['top'], true) ? $content['heroDesign'] : null;
         $content['images'] ??= [];
         $content['texts'] ??= [];
+        $content['picks'] ??= [];
         $content['heroShade'] ??= null;
         foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured', 'collections', 'badges', 'steps', 'areas'] as $list) {
             $content[$list] ??= [];
@@ -484,6 +493,17 @@ class SiteContent
             'heroShade' => ['sometimes', 'nullable', 'integer', 'between:0,85'],
             'texts' => ['sometimes', 'array', 'max:'.self::MAX_TEXTS],
             'texts.*' => ['nullable', 'string', 'max:300'],
+            'picks' => ['sometimes', 'array'],
+            'picks.products' => ['sometimes', 'nullable', 'array', 'max:'.self::PICK_LIMITS['products']],
+            'picks.products.*' => ['string', 'size:26'],
+            'picks.portfolio' => ['sometimes', 'nullable', 'array', 'max:'.self::PICK_LIMITS['portfolio']],
+            'picks.portfolio.*' => ['integer'],
+            'picks.packages' => ['sometimes', 'nullable', 'array', 'max:'.self::PICK_LIMITS['packages']],
+            'picks.packages.*' => ['integer'],
+            'picks.reviews' => ['sometimes', 'nullable', 'array', 'max:'.self::PICK_LIMITS['reviews']],
+            'picks.reviews.*' => ['integer'],
+            'picks.services' => ['sometimes', 'nullable', 'array', 'max:'.self::PICK_LIMITS['services']],
+            'picks.services.*' => ['string', 'max:60'],
 
             'featured' => ['sometimes', 'array', 'max:'.self::MAX['featured']],
             'featured.*' => ['string', 'size:26'],
@@ -607,6 +627,9 @@ class SiteContent
         }
         if (array_key_exists('heroShade', $input)) {
             $next['heroShade'] = $input['heroShade'] === null ? null : (int) $input['heroShade'];
+        }
+        if (array_key_exists('picks', $input)) {
+            $next['picks'] = self::mergePicks($current['picks'] ?? [], $input['picks'], $shop);
         }
         if (array_key_exists('texts', $input)) {
             $texts = [];
@@ -834,6 +857,8 @@ class SiteContent
                     default => ImageStore::url($img['ref']),
                 },
             ])->filter(fn ($img) => $img['url'] !== null)->all(),
+            // Chosen products and reviews, ready to show (other picks are in the business profile).
+            'picked' => self::resolvePicks($content['picks'] ?? [], $shop),
             // Stock photos for their trade: templates use them until the owner adds their own.
             'stockPhotos' => $content['template'] ? $stock->take(12)->values()->all() : [],
             'galleryPhotos' => collect($content['gallery'])->map(fn ($id) => $photos->get($id))->filter()
@@ -1017,6 +1042,59 @@ class SiteContent
         }
 
         return $qa;
+    }
+
+    /** Chosen products (still on sale) and reviews, in the owner's order. */
+    private static function resolvePicks(array $picks, Shop $shop): array
+    {
+        $out = [];
+        if (! empty($picks['products'])) {
+            $found = app(\App\Services\Listings\ListingSearch::class)->query(['shop' => $shop->id])
+                ->whereIn('listings.id', $picks['products'])->get()->keyBy('id');
+            $out['products'] = \App\Http\Resources\ListingSummaryResource::collection(
+                collect($picks['products'])->map(fn ($id) => $found->get($id))->filter()->values()
+            )->resolve(request());
+        }
+        if (! empty($picks['reviews'])) {
+            $found = \App\Models\Review::where('shop_id', $shop->id)->whereIn('id', $picks['reviews'])
+                ->with(['reviewer:id,name,avatar_url,avatar_path', 'photos', 'booking:id,trade'])->get()->keyBy('id');
+            $out['reviews'] = \App\Http\Resources\ReviewResource::collection(
+                collect($picks['reviews'])->map(fn ($id) => $found->get($id))->filter()->values()
+            )->resolve(request());
+        }
+
+        return $out;
+    }
+
+    /**
+     * The owner's chosen items: only their own, in their order, without repeats. Items that are no
+     * longer theirs or no longer showing (sold, deleted) are dropped quietly, so saving never fails
+     * because something sold in the meantime. null goes back to automatic.
+     */
+    private static function mergePicks(array $current, array $input, Shop $shop): array
+    {
+        $picks = $current;
+        foreach (self::PICK_LIMITS as $key => $limit) {
+            if (! array_key_exists($key, $input)) {
+                continue;
+            }
+            if ($input[$key] === null) {
+                unset($picks[$key]);
+
+                continue;
+            }
+            $ids = array_values(array_unique(array_map(fn ($v) => $key === 'products' || $key === 'services' ? (string) $v : (int) $v, $input[$key])));
+            $mine = match ($key) {
+                'products' => $shop->listings()->where('status', ListingStatus::Active)->whereIn('id', $ids)->pluck('id')->all(),
+                'portfolio' => $shop->portfolio()->whereIn('id', $ids)->pluck('id')->all(),
+                'packages' => $shop->packages()->whereIn('id', $ids)->pluck('id')->all(),
+                'reviews' => \App\Models\Review::where('shop_id', $shop->id)->whereIn('id', $ids)->pluck('id')->all(),
+                'services' => array_values(array_filter([$shop->trade, ...($shop->extra_trades ?? [])])),
+            };
+            $picks[$key] = array_slice(array_values(array_filter($ids, fn ($id) => in_array($id, $mine, false))), 0, $limit);
+        }
+
+        return $picks;
     }
 
     /** Photos placed on the page: only spots that exist, and only this business's photos or uploads. */

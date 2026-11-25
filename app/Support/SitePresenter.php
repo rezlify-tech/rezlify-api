@@ -88,6 +88,10 @@ class SitePresenter
                 ->map(fn ($l) => ['id' => $l->id, 'title' => $l->title, 'price' => (int) $l->price, 'photoUrl' => $l->coverPhoto?->url])->values(),
             'socials' => array_keys(SiteContent::SOCIALS),
             'photos' => $shop->photos->map(fn ($p) => ['id' => $p->id, 'url' => $p->url()])->values(),
+            // Their Rezlify reviews with words, to choose which to feature (never edited).
+            'reviews' => \App\Models\Review::where('shop_id', $shop->id)->whereNotNull('comment')->with('reviewer:id,name', 'booking:id,trade')->latest()->limit(60)->get()
+                ->map(fn ($r) => ['id' => $r->id, 'rating' => $r->rating, 'comment' => $r->comment, 'name' => trim(explode(' ', (string) $r->reviewer?->name)[0] ?? 'Customer'), 'trade' => $r->booking?->tradeName()])->values(),
+            'pickLimits' => SiteContent::PICK_LIMITS,
             // Stock photos for their trade, for the photo picker.
             'stockPhotos' => \App\Models\StockPhoto::forShop($shop, 36),
             'nameRules' => ['min' => SiteNames::MIN, 'max' => SiteNames::MAX, 'holdHours' => SiteNames::HOLD_HOURS],
