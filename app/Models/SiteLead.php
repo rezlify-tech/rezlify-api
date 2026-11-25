@@ -10,11 +10,30 @@ class SiteLead extends Model
 {
     public const STATUSES = ['new', 'contacted', 'won', 'lost', 'spam'];
 
-    protected $fillable = ['service', 'name', 'phone', 'area', 'details'];
+    protected $fillable = ['service', 'name', 'phone', 'area', 'details', 'items', 'estimate', 'estimate_partial', 'handover', 'wanted_on'];
+
+    /** How the job reaches the business, in words. */
+    public const HANDOVER_LABELS = ['pickup' => 'Pick up from me', 'dropoff' => "I'll drop it off", 'home' => 'Come to me'];
 
     protected function casts(): array
     {
-        return ['read_at' => 'datetime', 'status_changed_at' => 'datetime'];
+        return [
+            'read_at' => 'datetime',
+            'status_changed_at' => 'datetime',
+            'items' => 'array',
+            'estimate' => 'integer',
+            'estimate_partial' => 'boolean',
+            'wanted_on' => 'date',
+        ];
+    }
+
+    /** "5 × Shirt (Wash & iron)", one per line. */
+    public function itemLines(): array
+    {
+        return array_map(
+            fn ($i) => $i['qty'].' × '.$i['name'].($i['group'] ? " ({$i['group']})" : ''),
+            $this->items ?? [],
+        );
     }
 
     public function site(): BelongsTo

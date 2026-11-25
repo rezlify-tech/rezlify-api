@@ -153,6 +153,15 @@ class SiteContent
     /** Sections that start switched off (the owner turns them on). */
     public const OFF_BY_DEFAULT = ['deals'];
 
+    /**
+     * "Order by item" on the request form (laundry, tailoring, cleaning…): the owner's price list.
+     * Customers count what they want and see an estimate; the business confirms the price.
+     * handover: how the job reaches them (we pick up, you drop off, we come to you).
+     */
+    public const HANDOVERS = ['pickup', 'dropoff', 'home'];
+
+    public const PRICE_LIST_MAX = ['groups' => 6, 'itemsPerGroup' => 30, 'items' => 60];
+
     public const MAX = ['steps' => 4, 'areas' => 24, 'badges' => 6, 'highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10, 'featured' => 8, 'banners' => 5];
 
     /** A store's own sections: how many, how many products each, and the styles. */
@@ -356,6 +365,7 @@ class SiteContent
             'badges' => [],
             'steps' => [],
             'areas' => [],
+            'priceList' => null,
             'featured' => [],
             'dealsUnder' => null,
             'collections' => [],
@@ -395,6 +405,7 @@ class SiteContent
         $content['texts'] ??= [];
         $content['picks'] ??= [];
         $content['heroShade'] ??= null;
+        $content['priceList'] ??= null;
         foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured', 'collections', 'badges', 'steps', 'areas'] as $list) {
             $content[$list] ??= [];
         }
@@ -482,6 +493,17 @@ class SiteContent
             'steps' => ['sometimes', 'array', 'max:'.self::MAX['steps']],
             'steps.*.title' => ['required', 'string', 'max:40'],
             'steps.*.text' => ['nullable', 'string', 'max:160'],
+            'priceList' => ['sometimes', 'nullable', 'array'],
+            'priceList.on' => ['sometimes', 'boolean'],
+            'priceList.dates' => ['sometimes', 'boolean'],
+            'priceList.handover' => ['sometimes', 'array', 'max:'.count(self::HANDOVERS)],
+            'priceList.handover.*' => ['string', 'in:'.implode(',', self::HANDOVERS)],
+            'priceList.groups' => ['sometimes', 'array', 'max:'.self::PRICE_LIST_MAX['groups']],
+            'priceList.groups.*.name' => ['nullable', 'string', 'max:40'],
+            'priceList.groups.*.items' => ['present', 'array', 'max:'.self::PRICE_LIST_MAX['itemsPerGroup']],
+            'priceList.groups.*.items.*.name' => ['required', 'string', 'max:60'],
+            'priceList.groups.*.items.*.price' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'priceList.groups.*.items.*.unit' => ['nullable', 'string', 'max:20'],
             'areas' => ['sometimes', 'array', 'max:'.self::MAX['areas']],
             'areas.*' => ['nullable', 'string', 'max:40'],
             'images' => ['sometimes', 'array', 'max:12'],
@@ -649,6 +671,9 @@ class SiteContent
                 // Short labels, no blanks or repeats.
                 $next[$list] = array_values(array_unique(array_filter(array_map(fn ($v) => self::text($v), $input[$list]))));
             }
+        }
+        if (array_key_exists('priceList', $input)) {
+            $next['priceList'] = self::mergePriceList($input['priceList']);
         }
         if (array_key_exists('steps', $input)) {
             $next['steps'] = array_values(array_map(fn ($st) => ['title' => trim($st['title']), 'text' => self::text($st['text'] ?? null)], $input['steps']));
@@ -1128,6 +1153,77 @@ class SiteContent
     }
 
     /** A section's design, if it's one that section has (anything else: the template's choice). */
+    /** The owner's price list, tidied: no blank items, no repeats in a group, a cap on the total. */
+    private static function mergePriceList(?array $in): ?array
+    {
+        if ($in === null) {
+            return null;
+        }
+        $groups = [];
+        $total = 0;
+        foreach ($in['groups'] ?? [] as $g) {
+            $seen = [];
+            $items = [];
+            foreach ($g['items'] ?? [] as $item) {
+                $name = self::text($item['name'] ?? null);
+                if ($name === null || isset($seen[mb_strtolower($name)])) {
+                    continue;
+                }
+                $seen[mb_strtolower($name)] = true;
+                $items[] = ['name' => $name, 'price' => isset($item['price']) ? (int) $item['price'] : null, 'unit' => self::text($item['unit'] ?? null)];
+            }
+            $total += count($items);
+            $groups[] = ['name' => self::text($g['name'] ?? null), 'items' => $items];
+        }
+        if ($total > self::PRICE_LIST_MAX['items']) {
+            throw ValidationException::withMessages(['priceList' => 'A price list can have up to '.self::PRICE_LIST_MAX['items'].' items.']);
+        }
+
+        return [
+            'on' => (bool) ($in['on'] ?? false),
+            'dates' => (bool) ($in['dates'] ?? true),
+            'handover' => array_values(array_intersect(self::HANDOVERS, $in['handover'] ?? [])),
+            'groups' => $groups,
+        ];
+    }
+
+    /**
+     * What a customer's counted items come to, priced from the live price list (never from what
+     * the browser says). Items not on the list are dropped.
+     *
+     * @param  list<array{group?: ?string, name: string, qty: int}>  $picked
+     * @return array{items: list<array{group: ?string, name: string, qty: int, price: ?int, unit: ?string}>, estimate: ?int, unpriced: bool}
+     */
+    public static function priceItems(?array $priceList, array $picked): array
+    {
+        $index = [];
+        foreach ($priceList['groups'] ?? [] as $g) {
+            foreach ($g['items'] as $item) {
+                $index[mb_strtolower(($g['name'] ?? '').'|'.$item['name'])] = ['group' => $g['name'], ...$item];
+            }
+        }
+        $items = [];
+        $sum = 0;
+        $priced = 0;
+        $unpriced = false;
+        foreach ($picked as $p) {
+            $hit = $index[mb_strtolower(trim((string) ($p['group'] ?? '')).'|'.trim((string) $p['name']))] ?? null;
+            if (! $hit) {
+                continue;
+            }
+            $qty = max(1, min(99, (int) $p['qty']));
+            $items[] = ['group' => $hit['group'], 'name' => $hit['name'], 'qty' => $qty, 'price' => $hit['price'], 'unit' => $hit['unit']];
+            if ($hit['price'] === null) {
+                $unpriced = true;
+            } else {
+                $sum += $hit['price'] * $qty;
+                $priced++;
+            }
+        }
+
+        return ['items' => $items, 'estimate' => $priced ? $sum : null, 'unpriced' => $unpriced];
+    }
+
     private static function designOf(array $s): array
     {
         $design = $s['design'] ?? null;

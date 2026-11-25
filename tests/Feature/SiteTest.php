@@ -483,3 +483,42 @@ it('keeps the words the owner changed on a template, and the ones they hid', fun
     $this->putJson('/api/me/site', ['texts' => ['Bad Key!' => 'x']])->assertJsonValidationErrors('texts');
     $this->putJson('/api/me/site', ['texts' => ['hero/intro' => str_repeat('x', 301)]])->assertJsonValidationErrors('texts.hero/intro');
 });
+
+it('saves a price list, and prices counted items from the live one', function () {
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+    $list = ['on' => true, 'dates' => true, 'handover' => ['pickup', 'dropoff', 'nonsense'], 'groups' => [
+        ['name' => 'Wash & iron', 'items' => [['name' => 'Shirt', 'price' => 500, 'unit' => 'per piece'], ['name' => ' shirt ', 'price' => 900], ['name' => 'Duvet', 'price' => null]]],
+        ['name' => 'Dry clean', 'items' => [['name' => 'Shirt', 'price' => 1200]]],
+    ]];
+    $this->putJson('/api/me/site', ['priceList' => $list])->assertJsonValidationErrors('priceList.handover.2');
+    $list['handover'] = ['pickup', 'dropoff'];
+    $this->putJson('/api/me/site', ['priceList' => $list])->assertOk()
+        // The repeated "shirt" in a group goes; the same name in another group stays.
+        ->assertJsonCount(2, 'data.draft.priceList.groups.0.items')
+        ->assertJsonPath('data.draft.priceList.groups.1.items.0.price', 1200);
+
+    $site = siteLive();
+    $this->app['auth']->forgetGuards();
+    $send = fn (array $extra) => test()->postJson('/api/sites/adadesigns/requests', ['name' => 'Tolu', 'phone' => '08031234567', ...$extra]);
+
+    // The browser's prices don't count: the live list does. Unknown items are dropped.
+    $send(['items' => [
+        ['group' => 'Wash & iron', 'name' => 'Shirt', 'qty' => 5, 'price' => 1],
+        ['group' => 'Dry clean', 'name' => 'Shirt', 'qty' => 2],
+        ['group' => 'Wash & iron', 'name' => 'Duvet', 'qty' => 1],
+        ['group' => 'Wash & iron', 'name' => 'Sofa', 'qty' => 3],
+    ], 'handover' => 'pickup', 'date' => now()->addDays(2)->toDateString()])->assertCreated();
+    $send(['items' => [['name' => 'Sofa', 'qty' => 1]]])->assertStatus(422);
+    $send(['items' => [['group' => 'Dry clean', 'name' => 'Shirt', 'qty' => 1]], 'date' => now()->subDay()->toDateString()])->assertJsonValidationErrors('date');
+
+    Notification::assertSentTo($this->owner, RezlifyEmail::class, fn ($n) => $n->kind === 'site_lead');
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/me/site/requests')->assertOk()
+        ->assertJsonCount(3, 'data.0.items')
+        ->assertJsonPath('data.0.items.0.price', 500)
+        ->assertJsonPath('data.0.estimate', 5 * 500 + 2 * 1200)
+        ->assertJsonPath('data.0.estimatePartial', true)
+        ->assertJsonPath('data.0.handover', 'pickup')
+        ->assertJsonPath('data.0.wantedOn', now()->addDays(2)->toDateString());
+});

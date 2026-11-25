@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Site;
 use App\Models\SiteLead;
+use App\Support\SiteContent;
 use App\Support\Emails;
 use App\Support\SiteNames;
 use Illuminate\Http\JsonResponse;
@@ -36,6 +37,13 @@ class SiteLeadController extends Controller
             'phone' => ['required', 'string', 'max:20'],
             'area' => ['nullable', 'string', 'max:80'],
             'details' => ['nullable', 'string', 'max:1000'],
+            // Order by item: what they counted from the price list, how it reaches the business, when.
+            'items' => ['sometimes', 'array', 'max:'.SiteContent::PRICE_LIST_MAX['items']],
+            'items.*.group' => ['nullable', 'string', 'max:40'],
+            'items.*.name' => ['required', 'string', 'max:60'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:99'],
+            'handover' => ['nullable', 'string', 'in:'.implode(',', SiteContent::HANDOVERS)],
+            'date' => ['nullable', 'date', 'after_or_equal:today', 'before:+1 year'],
             // A hidden field people never see: bots fill it in.
             'website' => ['nullable', 'string', 'max:200'],
         ]);
@@ -51,6 +59,11 @@ class SiteLeadController extends Controller
             ->where(fn ($q) => $q->where('ip_hash', $ipHash)->orWhere('phone', $phone))->count();
         abort_if($today >= self::DAILY_PER_SENDER, 429, 'You\'ve sent a few requests already today. The business will get back to you.');
 
+        // Priced from the live price list, never from the browser.
+        $list = $site->published['priceList'] ?? null;
+        $order = ! empty($data['items']) && ($list['on'] ?? false) ? SiteContent::priceItems($list, $data['items']) : null;
+        abort_if($order !== null && ! $order['items'], 422, 'Those items are no longer on the price list. Refresh the page and try again.');
+
         $lead = new SiteLead([
             'service' => $this->clean($data['service'] ?? null),
             'name' => $this->clean($data['name']),
@@ -58,6 +71,11 @@ class SiteLeadController extends Controller
             'area' => $this->clean($data['area'] ?? null),
             // Line breaks matter here (a list of rooms, an address): only trim.
             'details' => trim((string) ($data['details'] ?? '')) ?: null,
+            'items' => $order['items'] ?? null,
+            'estimate' => $order['estimate'] ?? null,
+            'estimate_partial' => (bool) ($order['unpriced'] ?? false),
+            'handover' => in_array($data['handover'] ?? null, $list['handover'] ?? [], true) ? $data['handover'] : null,
+            'wanted_on' => ($list['dates'] ?? false) ? ($data['date'] ?? null) : null,
         ]);
         $lead->site_id = $site->id;
         $lead->shop_id = $site->shop_id;
@@ -136,6 +154,12 @@ class SiteLeadController extends Controller
             'phone' => $l->phone,
             'area' => $l->area,
             'details' => $l->details,
+            'items' => $l->items,
+            'estimate' => $l->estimate,
+            'estimatePartial' => $l->estimate_partial,
+            'handover' => $l->handover,
+            'handoverLabel' => $l->handover ? SiteLead::HANDOVER_LABELS[$l->handover] ?? null : null,
+            'wantedOn' => $l->wanted_on?->toDateString(),
             'status' => $l->status,
             'read' => $l->read_at !== null,
             'createdAt' => $l->created_at?->toIso8601String(),
