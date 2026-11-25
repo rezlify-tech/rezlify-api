@@ -557,3 +557,15 @@ it('asks the trade\'s own questions on the request form, with photos', function 
         ->and($withPhotos['photos'])->toHaveCount(2);
     expect(collect($list->json('data'))->firstWhere('phone', '08039999999')['answers'])->toBe([]);
 });
+
+it('keeps each template to its own kind of website', function () {
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+
+    $this->putJson('/api/me/site', ['type' => 'store', 'template' => 'shop-atelier'])->assertOk()->assertJsonPath('data.draft.template', 'shop-atelier');
+    // A services template on a store is dropped, and so is a shop template when the type changes.
+    $this->putJson('/api/me/site', ['template' => 'svc-clean'])->assertOk()->assertJsonPath('data.draft.template', null);
+    $this->putJson('/api/me/site', ['template' => 'shop-atelier'])->assertOk();
+    $this->putJson('/api/me/site', ['type' => 'business'])->assertOk()->assertJsonPath('data.draft.template', null);
+    $this->putJson('/api/me/site', ['template' => 'shop-nope'])->assertJsonValidationErrors('template');
+});

@@ -108,7 +108,17 @@ class SiteContent
      *   svc-bold     dark navy, big type, strong shapes (roofers, builders, mechanics)
      *   svc-booking  a request form over the photo (plumbers, fumigation, movers)
      */
-    public const TEMPLATES = ['svc-clean', 'svc-bold', 'svc-booking'];
+    public const TEMPLATES = ['svc-clean', 'svc-bold', 'svc-booking', 'shop-atelier'];
+
+    /** The kind of website each template is for: services templates for businesses, shop templates for stores. */
+    public static function templateFits(?string $template, string $type): bool
+    {
+        if ($template === null) {
+            return true;
+        }
+
+        return str_starts_with($template, 'shop-') ? $type === 'store' : $type === 'business';
+    }
 
     /**
      * Photos the owner placed on a template, by spot: the top of the page (hero, plus hero2 and hero3
@@ -399,7 +409,7 @@ class SiteContent
         $content['theme'] = array_merge(['grid' => true, 'strip' => true, ...self::STYLE_DEFAULTS], $content['theme'] ?? []);
         // Pages made before the quick action: on when they have a WhatsApp number.
         $content['quickAction'] = array_merge(self::quickActionDefaults($content['contact']['whatsapp'] ?? null), $content['quickAction'] ?? []);
-        $content['template'] = in_array($content['template'] ?? null, self::TEMPLATES, true) ? $content['template'] : null;
+        $content['template'] = in_array($content['template'] ?? null, self::TEMPLATES, true) && self::templateFits($content['template'], $content['type']) ? $content['template'] : null;
         $content['heroDesign'] = in_array($content['heroDesign'] ?? null, self::SECTION_DESIGNS['top'], true) ? $content['heroDesign'] : null;
         $content['images'] ??= [];
         $content['texts'] ??= [];
@@ -643,6 +653,10 @@ class SiteContent
         }
         if (array_key_exists('template', $input)) {
             $next['template'] = $input['template'];
+        }
+        // A template only goes with its own kind of website (switching type drops it).
+        if (! self::templateFits($next['template'] ?? null, $next['type'])) {
+            $next['template'] = null;
         }
         if (array_key_exists('heroDesign', $input)) {
             $next['heroDesign'] = $input['heroDesign'];
