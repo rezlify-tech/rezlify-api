@@ -375,3 +375,42 @@ it('keeps a portfolio\'s look: studio, showcase or editorial', function () {
         ->assertJsonPath('data.draft.business.look', 'professional');
     $this->putJson('/api/me/site', ['portfolio' => ['look' => 'bold']])->assertJsonValidationErrors('portfolio.look');
 });
+
+it('keeps the style choices: fonts, corners, buttons, texture and spacing', function () {
+    storeSite();
+    $this->getJson('/api/me/site')->assertOk()
+        ->assertJsonPath('data.draft.theme.font', 'auto')
+        ->assertJsonPath('data.draft.theme.corners', 'auto')
+        ->assertJsonPath('data.options.style.corners', ['auto', 'sharp', 'soft', 'round']);
+    $this->putJson('/api/me/site', ['theme' => ['font' => 'editorial', 'corners' => 'sharp', 'buttons' => 'outline', 'texture' => 'grid', 'spacing' => 'airy']])->assertOk()
+        ->assertJsonPath('data.draft.theme.font', 'editorial')
+        ->assertJsonPath('data.draft.theme.corners', 'sharp')
+        ->assertJsonPath('data.draft.theme.buttons', 'outline')
+        ->assertJsonPath('data.draft.theme.texture', 'grid')
+        ->assertJsonPath('data.draft.theme.spacing', 'airy');
+    $this->putJson('/api/me/site', ['theme' => ['font' => 'comic']])->assertJsonValidationErrors('theme.font');
+    $this->putJson('/api/me/site', ['theme' => ['corners' => 'wavy']])->assertJsonValidationErrors('theme.corners');
+});
+
+it('keeps the quick action button: on or off, its label, colour and where it leads', function () {
+    storeSite();
+    $this->putJson('/api/me/site', ['contact' => ['whatsapp' => '0803 123 4567']])->assertOk();
+
+    $this->putJson('/api/me/site', ['quickAction' => ['on' => true, 'action' => 'whatsapp', 'label' => 'Chat with us', 'color' => '#25d366']])->assertOk()
+        ->assertJsonPath('data.draft.quickAction.label', 'Chat with us')
+        ->assertJsonPath('data.draft.quickAction.color', '#25D366')
+        ->assertJsonPath('data.draft.quickAction.value', null);
+
+    $this->putJson('/api/me/site', ['quickAction' => ['action' => 'instagram', 'value' => '@tundegadgets']])->assertOk()
+        ->assertJsonPath('data.draft.quickAction.value', 'https://instagram.com/tundegadgets');
+    $this->putJson('/api/me/site', ['quickAction' => ['action' => 'telegram', 'value' => 't.me/tunde_gadgets']])->assertOk()
+        ->assertJsonPath('data.draft.quickAction.value', 'tunde_gadgets');
+    $this->putJson('/api/me/site', ['quickAction' => ['action' => 'link', 'value' => 'http://example.com']])->assertJsonValidationErrors('quickAction.value');
+    $this->putJson('/api/me/site', ['quickAction' => ['action' => 'call', 'value' => '12345']])->assertJsonValidationErrors('quickAction.value');
+    // Instagram with no username can't be switched on.
+    $this->putJson('/api/me/site', ['quickAction' => ['action' => 'instagram', 'value' => null]])->assertJsonValidationErrors('quickAction.value');
+
+    $this->putJson('/api/me/site', ['quickAction' => ['on' => false, 'action' => 'instagram', 'value' => null]])->assertOk()
+        ->assertJsonPath('data.draft.quickAction.on', false);
+    $this->putJson('/api/me/site', ['quickAction' => ['color' => 'green']])->assertJsonValidationErrors('quickAction.color');
+});

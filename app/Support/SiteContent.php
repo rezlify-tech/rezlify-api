@@ -138,6 +138,34 @@ class SiteContent
 
     public const MARK_BGS = ['solid', 'gradient', 'none'];
 
+    /*
+     * Style: the same choices on every template. "auto" keeps the template's own.
+     *   font      a pair of headings + body fonts
+     *   corners   sharp, soft or round boxes
+     *   buttons   pill, rounded, square or outline
+     *   texture   a light pattern behind the page
+     *   spacing   room between sections
+     */
+    public const FONTS = ['auto', 'modern', 'geometric', 'friendly', 'bold', 'tech', 'editorial', 'elegant', 'classic'];
+
+    public const CORNERS = ['auto', 'sharp', 'soft', 'round'];
+
+    public const BUTTONS = ['auto', 'pill', 'rounded', 'square', 'outline'];
+
+    public const TEXTURES = ['auto', 'none', 'grid', 'dots', 'lines', 'grain'];
+
+    public const SPACINGS = ['auto', 'compact', 'regular', 'airy'];
+
+    private const STYLE_DEFAULTS = ['font' => 'auto', 'corners' => 'auto', 'buttons' => 'auto', 'texture' => 'auto', 'spacing' => 'auto'];
+
+    /** The quick action button (WhatsApp by default): the owner can switch it off, rename it, recolour it, or point it elsewhere. */
+    public const QUICK_ACTIONS = ['whatsapp', 'call', 'sms', 'instagram', 'telegram', 'email', 'link'];
+
+    private static function quickActionDefaults(?string $phone): array
+    {
+        return ['on' => $phone !== null, 'action' => 'whatsapp', 'label' => null, 'color' => null, 'value' => null];
+    }
+
     private static function brandDefaults(Shop $shop): array
     {
         return ['logoType' => 'shop', 'logo' => null, 'iconType' => 'auto', 'favicon' => null, 'mark' => self::markDefaults($shop), 'showName' => true, 'name' => null];
@@ -261,7 +289,8 @@ class SiteContent
 
         return [
             'type' => $type,
-            'theme' => ['color' => 'green', 'mode' => 'light', 'layout' => 'classic', 'grid' => true, 'strip' => true],
+            'theme' => ['color' => 'green', 'mode' => 'light', 'layout' => 'classic', 'grid' => true, 'strip' => true, ...self::STYLE_DEFAULTS],
+            'quickAction' => self::quickActionDefaults($phone),
             'headline' => null,
             'about' => $shop->description ? mb_substr($shop->description, 0, 1500) : null,
             'heroPhotoId' => $shop->photos()->orderByDesc('is_cover')->orderBy('sort_order')->value('id'),
@@ -296,7 +325,9 @@ class SiteContent
         }
         // Pages made before there were types keep the layout they had (the owner can switch).
         $content['type'] = in_array($content['type'] ?? null, self::TYPES, true) ? $content['type'] : 'business';
-        $content['theme'] = array_merge(['grid' => true, 'strip' => true], $content['theme'] ?? []);
+        $content['theme'] = array_merge(['grid' => true, 'strip' => true, ...self::STYLE_DEFAULTS], $content['theme'] ?? []);
+        // Pages made before the quick action: on when they have a WhatsApp number.
+        $content['quickAction'] = array_merge(self::quickActionDefaults($content['contact']['whatsapp'] ?? null), $content['quickAction'] ?? []);
         foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured', 'collections'] as $list) {
             $content[$list] ??= [];
         }
@@ -345,6 +376,17 @@ class SiteContent
             'theme.layout' => ['sometimes', 'string', 'in:'.implode(',', self::LAYOUTS)],
             'theme.grid' => ['sometimes', 'boolean'],
             'theme.strip' => ['sometimes', 'boolean'],
+            'theme.font' => ['sometimes', 'string', 'in:'.implode(',', self::FONTS)],
+            'theme.corners' => ['sometimes', 'string', 'in:'.implode(',', self::CORNERS)],
+            'theme.buttons' => ['sometimes', 'string', 'in:'.implode(',', self::BUTTONS)],
+            'theme.texture' => ['sometimes', 'string', 'in:'.implode(',', self::TEXTURES)],
+            'theme.spacing' => ['sometimes', 'string', 'in:'.implode(',', self::SPACINGS)],
+            'quickAction' => ['sometimes', 'array'],
+            'quickAction.on' => ['sometimes', 'boolean'],
+            'quickAction.action' => ['sometimes', 'string', 'in:'.implode(',', self::QUICK_ACTIONS)],
+            'quickAction.label' => ['sometimes', 'nullable', 'string', 'max:24'],
+            'quickAction.color' => ['sometimes', 'nullable', 'string', 'regex:'.self::CUSTOM_COLOR],
+            'quickAction.value' => ['sometimes', 'nullable', 'string', 'max:200'],
             'headline' => ['sometimes', 'nullable', 'string', 'max:80'],
             'about' => ['sometimes', 'nullable', 'string', 'max:1500'],
             'heroPhotoId' => ['sometimes', 'nullable', 'integer'],
@@ -469,7 +511,7 @@ class SiteContent
             $next['sections'] = array_map(fn ($s) => $was->has($s['key']) ? ['key' => $s['key'], 'on' => (bool) $was[$s['key']]['on']] : $s, $next['sections']);
         }
         if (isset($input['theme'])) {
-            $theme = array_intersect_key($input['theme'], array_flip(['color', 'mode', 'layout', 'grid', 'strip']));
+            $theme = array_intersect_key($input['theme'], array_flip(['color', 'mode', 'layout', 'grid', 'strip', ...array_keys(self::STYLE_DEFAULTS)]));
             if (isset($theme['color']) && preg_match(self::CUSTOM_COLOR, $theme['color'])) {
                 $theme['color'] = strtoupper($theme['color']);
             }
@@ -597,6 +639,9 @@ class SiteContent
                 }
             }
             $next['socials'] = $socials;
+        }
+        if (isset($input['quickAction'])) {
+            $next['quickAction'] = self::mergeQuickAction($current['quickAction'], $input['quickAction'], $next['contact'] ?? $current['contact']);
         }
         if (isset($input['portfolio']['look'])) {
             $next['portfolio'] = array_merge($current['portfolio'], ['look' => $input['portfolio']['look']]);
@@ -805,6 +850,54 @@ class SiteContent
             'privacy' => "{$name} uses your name, phone number and delivery details only to process and deliver your order.\n\nPayments are handled by Rezlify. {$name} never sees your card or bank details.\n\nWe don't sell your details. To ask about your data, contact us using the details on this website.",
             'terms' => "By ordering from {$name} you agree to pay the price shown at checkout through Rezlify. Your money is held by Rezlify and only released to {$name} when you confirm you've received your order, or after the time allowed for reporting a problem.\n\nPrices and stock can change without notice. If an item becomes unavailable after you've paid, you'll get a full refund.\n\nRezlify's own terms also apply to every order.",
         ];
+    }
+
+    /**
+     * The quick action: what it opens and where. An empty value uses their contact details
+     * (WhatsApp, phone or email); Instagram, Telegram and links need their own.
+     */
+    private static function mergeQuickAction(array $current, array $input, array $contact): array
+    {
+        $qa = array_merge($current, array_intersect_key($input, array_flip(['on', 'action', 'label', 'color', 'value'])));
+        $qa['on'] = (bool) $qa['on'];
+        $qa['label'] = self::text($qa['label']);
+        $qa['color'] = $qa['color'] ? strtoupper($qa['color']) : null;
+        $value = self::text($qa['value']);
+        $field = 'quickAction.value';
+
+        $qa['value'] = match ($qa['action']) {
+            'whatsapp', 'call', 'sms' => self::phone($value, $field),
+            'email' => $value === null ? null : (filter_var($value, FILTER_VALIDATE_EMAIL) ? mb_strtolower($value)
+                : throw ValidationException::withMessages([$field => 'Enter an email address.'])),
+            'instagram' => $value === null ? null : self::social('instagram', $value, $field),
+            'telegram' => $value === null ? null : (preg_match('/^@?([A-Za-z0-9_]{5,32})$/', $value, $m) ? $m[1]
+                : (preg_match('#^(https?://)?t\.me/([A-Za-z0-9_]{5,32})/?$#i', $value, $m) ? $m[2]
+                    : throw ValidationException::withMessages([$field => 'Enter a Telegram username, e.g. @mybusiness.']))),
+            'link' => $value === null ? null : (preg_match('#^https://[^\s]+\.[^\s]+$#i', $value) ? $value
+                : throw ValidationException::withMessages([$field => 'Enter a full link starting with https://'])),
+        };
+
+        // Switched on, it must lead somewhere.
+        if ($qa['on'] && $qa['value'] === null) {
+            $fallback = match ($qa['action']) {
+                'whatsapp' => $contact['whatsapp'] ?? null,
+                'call', 'sms' => $contact['phone'] ?? $contact['whatsapp'] ?? null,
+                'email' => $contact['email'] ?? null,
+                default => null,
+            };
+            if ($fallback === null) {
+                throw ValidationException::withMessages([$field => match ($qa['action']) {
+                    'whatsapp' => 'Add your WhatsApp number.',
+                    'call', 'sms' => 'Add a phone number.',
+                    'email' => 'Add an email address.',
+                    'instagram' => 'Add your Instagram username.',
+                    'telegram' => 'Add your Telegram username.',
+                    default => 'Add the link.',
+                }]);
+            }
+        }
+
+        return $qa;
     }
 
     private static function text(mixed $value): ?string

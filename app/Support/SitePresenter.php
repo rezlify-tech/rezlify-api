@@ -98,6 +98,14 @@ class SitePresenter
                 ->whereIn('id', $shop->listings()->where('status', \App\Enums\ListingStatus::Active)->select('category_id'))
                 ->orderBy('name')->get(['slug', 'name'])->map(fn ($c) => ['slug' => $c->slug, 'name' => $c->name])->values(),
             'ctaButtons' => SiteContent::CTA_BUTTONS,
+            'style' => [
+                'fonts' => SiteContent::FONTS,
+                'corners' => SiteContent::CORNERS,
+                'buttons' => SiteContent::BUTTONS,
+                'textures' => SiteContent::TEXTURES,
+                'spacings' => SiteContent::SPACINGS,
+            ],
+            'quickActions' => SiteContent::QUICK_ACTIONS,
             'domain' => config('rezlify.sites_domain'),
         ];
     }
