@@ -119,6 +119,14 @@ class SiteContent
 
     public const PHOTO_KINDS = ['shop', 'upload', 'stock'];
 
+    /**
+     * The words on a template the owner changed by clicking them ("offerings/title" => "What we fix").
+     * A key that's missing uses the template's words; null hides that piece of text.
+     */
+    public const TEXT_KEY = '#^[a-z][a-z0-9-]*(/[a-z0-9-]+){1,3}$#';
+
+    public const MAX_TEXTS = 150;
+
     /** The designs each section can be drawn in (null: the template's choice). */
     public const SECTION_DESIGNS = [
         'top' => ['centered', 'split', 'overlap', 'photo'],
@@ -336,6 +344,7 @@ class SiteContent
             'heroDesign' => null,
             'images' => [],
             'heroShade' => null,
+            'texts' => [],
             'badges' => [],
             'steps' => [],
             'areas' => [],
@@ -375,6 +384,7 @@ class SiteContent
         $content['template'] = in_array($content['template'] ?? null, self::TEMPLATES, true) ? $content['template'] : null;
         $content['heroDesign'] = in_array($content['heroDesign'] ?? null, self::SECTION_DESIGNS['top'], true) ? $content['heroDesign'] : null;
         $content['images'] ??= [];
+        $content['texts'] ??= [];
         $content['heroShade'] ??= null;
         foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured', 'collections', 'badges', 'steps', 'areas'] as $list) {
             $content[$list] ??= [];
@@ -472,6 +482,8 @@ class SiteContent
             'images.*.x' => ['sometimes', 'integer', 'between:0,100'],
             'images.*.y' => ['sometimes', 'integer', 'between:0,100'],
             'heroShade' => ['sometimes', 'nullable', 'integer', 'between:0,85'],
+            'texts' => ['sometimes', 'array', 'max:'.self::MAX_TEXTS],
+            'texts.*' => ['nullable', 'string', 'max:300'],
 
             'featured' => ['sometimes', 'array', 'max:'.self::MAX['featured']],
             'featured.*' => ['string', 'size:26'],
@@ -595,6 +607,16 @@ class SiteContent
         }
         if (array_key_exists('heroShade', $input)) {
             $next['heroShade'] = $input['heroShade'] === null ? null : (int) $input['heroShade'];
+        }
+        if (array_key_exists('texts', $input)) {
+            $texts = [];
+            foreach ($input['texts'] as $key => $value) {
+                if (! is_string($key) || ! preg_match(self::TEXT_KEY, $key)) {
+                    throw ValidationException::withMessages(['texts' => 'Some of the words couldn\'t be saved. Refresh and try again.']);
+                }
+                $texts[$key] = $value === null ? null : trim((string) $value);
+            }
+            $next['texts'] = $texts;
         }
         if (array_key_exists('images', $input)) {
             $next['images'] = self::mergeImages($input['images'], $shop, $site);

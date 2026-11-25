@@ -465,3 +465,12 @@ it('takes requests from a live website\'s form, emails the owner and lists them 
     Sanctum::actingAs(siteBusiness('Other')->user);
     $this->patchJson("/api/me/site/requests/{$lead}", ['status' => 'spam'])->assertNotFound();
 });
+
+it('keeps the words the owner changed on a template, and the ones they hid', function () {
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated()->assertJsonPath('data.draft.texts', []);
+    $res = $this->putJson('/api/me/site', ['texts' => ['offerings/title' => '  What we design ', 'trust/payment' => null]])->assertOk();
+    expect($res->json('data.draft.texts'))->toBe(['offerings/title' => 'What we design', 'trust/payment' => null]);
+    $this->putJson('/api/me/site', ['texts' => ['Bad Key!' => 'x']])->assertJsonValidationErrors('texts');
+    $this->putJson('/api/me/site', ['texts' => ['hero/intro' => str_repeat('x', 301)]])->assertJsonValidationErrors('texts.hero/intro');
+});
