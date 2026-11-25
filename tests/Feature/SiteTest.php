@@ -371,7 +371,9 @@ it('keeps the template, each section\'s design, and the badges, steps and areas'
         ->assertJsonPath('data.draft.template', null)
         ->assertJsonPath('data.options.templates', ['svc-clean', 'svc-bold', 'svc-booking']);
 
+    // Templates are for business websites (a business that only sells starts as a store).
     $res = $this->putJson('/api/me/site', [
+        'type' => 'business',
         'template' => 'svc-bold',
         'heroDesign' => 'split',
         'badges' => ['  Licensed and insured ', 'Licensed and insured', '', '10-year warranty'],
