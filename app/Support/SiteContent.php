@@ -108,7 +108,7 @@ class SiteContent
      *   svc-bold     dark navy, big type, strong shapes (roofers, builders, mechanics)
      *   svc-booking  a request form over the photo (plumbers, fumigation, movers)
      */
-    public const TEMPLATES = ['svc-clean', 'svc-bold', 'svc-booking', 'shop-atelier', 'shop-market'];
+    public const TEMPLATES = ['svc-clean', 'svc-bold', 'svc-booking', 'shop-atelier', 'shop-market', 'shop-fresh'];
 
     /** The kind of website each template is for: services templates for businesses, shop templates for stores. */
     public static function templateFits(?string $template, string $type): bool
