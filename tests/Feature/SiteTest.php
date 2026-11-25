@@ -436,10 +436,19 @@ it('takes requests from a live website\'s form, emails the owner and lists them 
     $this->app['auth']->forgetGuards();
     $this->postJson('/api/sites/adadesigns/requests', ['name' => 'Tolu', 'phone' => '08031234567'])->assertNotFound();
 
-    siteLive();
+    $site = siteLive();
+    // If this fails, the message says which part of "live" is missing.
+    expect([
+        'published' => $site->published !== null,
+        'paid' => $site->isPaid(),
+        'not suspended' => $site->suspended_at === null,
+        'name' => $site->name,
+        'business live' => (bool) $site->shop?->isLive(),
+    ])->toBe(['published' => true, 'paid' => true, 'not suspended' => true, 'name' => 'adadesigns', 'business live' => true]);
     $this->app['auth']->forgetGuards();
     $form = ['service' => 'Logo design', 'name' => '  Tolu   Ade ', 'phone' => '+234 803 123 4567', 'area' => 'Ikeja', 'details' => "A logo\nand flyers"];
-    $this->postJson('/api/sites/adadesigns/requests', $form)->assertCreated();
+    $res = $this->postJson('/api/sites/adadesigns/requests', $form);
+    expect($res->status())->toBe(201, (string) $res->getContent());
     $this->postJson('/api/sites/adadesigns/requests', ['name' => 'Tolu', 'phone' => '12345'])->assertJsonValidationErrors('phone');
     // A bot fills the hidden field: accepted quietly, nothing kept.
     $this->postJson('/api/sites/adadesigns/requests', [...$form, 'website' => 'http://spam.example'])->assertCreated();
