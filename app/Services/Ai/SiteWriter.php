@@ -229,7 +229,7 @@ class SiteWriter
     }
 
     /** Strip links, emails, phone numbers, prices and placeholders the AI might add, then trim to size. */
-    private function clean(?string $text, int $max, bool $keepLines = false): ?string
+    public function clean(?string $text, int $max, bool $keepLines = false): ?string
     {
         if ($text === null) {
             return null;

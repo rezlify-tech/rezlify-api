@@ -131,3 +131,23 @@ it('rejects unknown parts and tones', function () {
     $this->postJson('/api/me/site/write', ['parts' => ['prices'], 'answers' => ['tone' => 'angry']])
         ->assertStatus(422)->assertJsonValidationErrors(['parts.0', 'answers.tone']);
 });
+
+it('rewrites one piece of text, cleaned and within its limit', function () {
+    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'tool_use', 'name' => 'rewrite_text', 'input' => ['text' => '"We go wash, iron and fold your clothes sharp sharp. Call 0803 123 4567"']]]])]);
+
+    $res = $this->postJson('/api/me/site/rewrite', ['text' => 'We wash, iron and fold.', 'how' => 'pidgin', 'max' => 60, 'where' => 'texts:hero/intro'])->assertOk();
+
+    expect($res->json('data.text'))->not->toContain('0803')->not->toStartWith('"')
+        ->and(mb_strlen($res->json('data.text')))->toBeLessThanOrEqual(60);
+    Http::assertSent(fn ($req) => str_contains($req['messages'][0]['content'][0]['text'], 'Nigerian Pidgin'));
+});
+
+it('says so when the rewrite is the same words', function () {
+    Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'tool_use', 'name' => 'rewrite_text', 'input' => ['text' => 'We wash, iron and fold.']]]])]);
+    $this->postJson('/api/me/site/rewrite', ['text' => 'We wash, iron and fold.', 'how' => 'rewrite', 'max' => 200])->assertStatus(422);
+});
+
+it('checks what it is asked to do', function () {
+    $this->postJson('/api/me/site/rewrite', ['text' => '', 'how' => 'shout', 'max' => 5])
+        ->assertStatus(422)->assertJsonValidationErrors(['text', 'how', 'max']);
+});

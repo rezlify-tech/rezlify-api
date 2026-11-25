@@ -177,6 +177,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::put('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'update'])->middleware('throttle:60,1,put-me-site');
     Route::patch('/me/site/name', [\App\Http\Controllers\Api\SiteController::class, 'rename'])->middleware('throttle:20,60,patch-me-site-name');
     Route::post('/me/site/write', \App\Http\Controllers\Api\SiteWriteController::class)->middleware('throttle:10,1,post-me-site-write');
+    Route::post('/me/site/rewrite', [\App\Http\Controllers\Api\SiteWriteController::class, 'rewrite'])->middleware('throttle:30,1,post-me-site-rewrite');
     Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteController::class, 'uploadPhoto'])->middleware('throttle:60,60,post-me-site-photos');
     Route::post('/me/site/submit', [\App\Http\Controllers\Api\SiteController::class, 'submit'])->middleware('throttle:10,60,post-me-site-submit');
     Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SiteController::class, 'previewLink'])->middleware('throttle:20,60,post-me-site-preview-link');
