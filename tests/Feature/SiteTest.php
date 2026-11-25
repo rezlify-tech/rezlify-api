@@ -395,3 +395,35 @@ it('keeps the template, each section\'s design, and the badges, steps and areas'
     $this->putJson('/api/me/site', ['steps' => array_fill(0, 5, ['title' => 'x'])])->assertJsonValidationErrors('steps');
     $this->putJson('/api/me/site', ['template' => null])->assertOk()->assertJsonPath('data.draft.template', null);
 });
+
+it('keeps a stock photo library by trade that templates and the photo picker use', function () {
+    \Illuminate\Support\Facades\Storage::fake(\App\Support\ImageStore::disk());
+    $image = fn () => \Illuminate\Http\UploadedFile::fake()->image('photo.jpg', 1600, 900);
+
+    // Staff add photos: one for plumbers, one for any business.
+    Sanctum::actingAs($this->moderator);
+    $this->post('/api/admin/stock-photos', ['photo' => $image(), 'trade' => 'plumber', 'alt' => 'Plumber fixing a sink'], ['Accept' => 'application/json'])
+        ->assertCreated()
+        ->assertJsonPath('data.trade', 'plumber')
+        ->assertJsonPath('data.group', 'home-building');
+    $general = $this->post('/api/admin/stock-photos', ['photo' => $image(), 'alt' => 'Smiling team'], ['Accept' => 'application/json'])
+        ->assertCreated()->json('data.id');
+    $this->post('/api/admin/stock-photos', ['photo' => $image(), 'trade' => 'astronaut'], ['Accept' => 'application/json'])->assertJsonValidationErrors('trade');
+    $this->getJson('/api/admin/stock-photos?trade=any')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('meta.counts.plumber', 1);
+
+    // This business isn't a plumber: it gets the general photo only.
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/admin/stock-photos')->assertForbidden();
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated()
+        ->assertJsonCount(1, 'data.options.stockPhotos');
+    $this->putJson('/api/me/site', ['type' => 'business', 'template' => 'svc-clean', 'images' => ['hero' => ['kind' => 'stock', 'ref' => (string) $general]]])->assertOk()
+        ->assertJsonPath('data.draft.images.hero.kind', 'stock')
+        ->assertJsonCount(1, 'data.draft.stockPhotos');
+
+    // Taken out of the library: it can't be chosen again.
+    Sanctum::actingAs($this->moderator);
+    $this->patchJson("/api/admin/stock-photos/{$general}", ['active' => false])->assertOk()->assertJsonPath('data.active', false);
+    Sanctum::actingAs($this->owner);
+    $this->putJson('/api/me/site', ['images' => ['hero' => ['kind' => 'stock', 'ref' => (string) $general]]])->assertJsonValidationErrors('images.hero');
+});

@@ -86,6 +86,8 @@ class SitePresenter
                 ->map(fn ($l) => ['id' => $l->id, 'title' => $l->title, 'price' => (int) $l->price, 'photoUrl' => $l->coverPhoto?->url])->values(),
             'socials' => array_keys(SiteContent::SOCIALS),
             'photos' => $shop->photos->map(fn ($p) => ['id' => $p->id, 'url' => $p->url()])->values(),
+            // Stock photos for their trade, for the photo picker.
+            'stockPhotos' => \App\Models\StockPhoto::forShop($shop, 36),
             'nameRules' => ['min' => SiteNames::MIN, 'max' => SiteNames::MAX, 'holdHours' => SiteNames::HOLD_HOURS],
             'limits' => SiteContent::MAX,
             'storeLooks' => SiteContent::STORE_LOOKS,

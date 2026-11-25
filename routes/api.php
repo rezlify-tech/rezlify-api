@@ -409,6 +409,14 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
         Route::patch('/site-requests/{id}', [\App\Http\Controllers\Api\Admin\SiteRequestController::class, 'update'])->whereNumber('id');
     });
 
+    // Stock photos for business websites, by trade
+    Route::middleware($can('businesses.review'))->group(function () {
+        Route::get('/stock-photos', [\App\Http\Controllers\Api\Admin\StockPhotoController::class, 'index']);
+        Route::post('/stock-photos', [\App\Http\Controllers\Api\Admin\StockPhotoController::class, 'store']);
+        Route::patch('/stock-photos/{id}', [\App\Http\Controllers\Api\Admin\StockPhotoController::class, 'update'])->whereNumber('id');
+        Route::delete('/stock-photos/{id}', [\App\Http\Controllers\Api\Admin\StockPhotoController::class, 'destroy'])->whereNumber('id');
+    });
+
     Route::middleware($can('verifications.review'))->group(function () {
         Route::get('/verifications', [VerificationReviewController::class, 'index']);
         Route::get('/verifications/{id}/selfie', [VerificationReviewController::class, 'selfie'])->whereNumber('id');

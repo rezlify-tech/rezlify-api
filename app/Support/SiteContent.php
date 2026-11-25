@@ -117,7 +117,7 @@ class SiteContent
      */
     public const PHOTO_SLOT = '/^(hero[23]?|about|offer[0-7])$/';
 
-    public const PHOTO_KINDS = ['shop', 'upload'];
+    public const PHOTO_KINDS = ['shop', 'upload', 'stock'];
 
     /** The designs each section can be drawn in (null: the template's choice). */
     public const SECTION_DESIGNS = [
@@ -798,6 +798,7 @@ class SiteContent
             return null;
         }
         $photos = $shop->photos->keyBy('id');
+        $stock = $content['template'] ? \App\Models\StockPhoto::forShop($shop) : collect();
         $hero = ! empty($content['heroPhotoId']) ? $photos->get($content['heroPhotoId']) : null;
 
         return array_merge($content, [
@@ -805,8 +806,14 @@ class SiteContent
             'heroPhotoUrl' => $hero?->url(),
             // Photos placed on the page, with their links (ones since deleted are left out).
             'images' => (object) collect($content['images'])->map(fn ($img) => $img + [
-                'url' => $img['kind'] === 'shop' ? $photos->get((int) $img['ref'])?->url() : ImageStore::url($img['ref']),
+                'url' => match ($img['kind']) {
+                    'shop' => $photos->get((int) $img['ref'])?->url(),
+                    'stock' => $stock->firstWhere('id', (int) $img['ref'])['url'] ?? \App\Models\StockPhoto::active()->find((int) $img['ref'])?->url(),
+                    default => ImageStore::url($img['ref']),
+                },
             ])->filter(fn ($img) => $img['url'] !== null)->all(),
+            // Stock photos for their trade: templates use them until the owner adds their own.
+            'stockPhotos' => $content['template'] ? $stock->take(12)->values()->all() : [],
             'galleryPhotos' => collect($content['gallery'])->map(fn ($id) => $photos->get($id))->filter()
                 ->map(fn ($p) => ['id' => $p->id, 'url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values()->all(),
             'testimonials' => array_map(fn ($t) => $t + ['photoUrl' => ImageStore::url($t['photo'] ?? null)], $content['testimonials']),
@@ -1002,11 +1009,17 @@ class SiteContent
                 continue;
             }
             $ref = (string) $img['ref'];
-            $ok = $img['kind'] === 'shop'
-                ? ctype_digit($ref) && $shop->photos()->whereKey((int) $ref)->exists()
-                : $site !== null && str_starts_with($ref, "sites/{$site->id}/");
+            $ok = match ($img['kind']) {
+                'shop' => ctype_digit($ref) && $shop->photos()->whereKey((int) $ref)->exists(),
+                'stock' => ctype_digit($ref) && \App\Models\StockPhoto::active()->whereKey((int) $ref)->exists(),
+                default => $site !== null && str_starts_with($ref, "sites/{$site->id}/"),
+            };
             if (! $ok) {
-                throw ValidationException::withMessages(["images.{$slot}" => $img['kind'] === 'shop' ? 'Choose one of your business photos.' : 'Upload the photo again.']);
+                throw ValidationException::withMessages(["images.{$slot}" => match ($img['kind']) {
+                    'shop' => 'Choose one of your business photos.',
+                    'stock' => 'That stock photo is no longer available. Choose another.',
+                    default => 'Upload the photo again.',
+                }]);
             }
             $out[$slot] = ['kind' => $img['kind'], 'ref' => $ref, 'x' => (int) ($img['x'] ?? 50), 'y' => (int) ($img['y'] ?? 50)];
         }
