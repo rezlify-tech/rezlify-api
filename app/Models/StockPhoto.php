@@ -43,9 +43,15 @@ class StockPhoto extends Model
     {
         $trades = array_values(array_filter([$shop->trade, ...($shop->extra_trades ?? [])]));
         $groups = array_values(array_unique(array_filter(array_map(fn ($t) => Trades::find($t)['group'] ?? null, $trades))));
-        $key = 'stock-photos:'.Cache::get('stock-photos-version', 1).':'.md5(implode(',', $trades).'|'.$limit);
+        // Plain arrays in the cache: the cache won't rebuild objects (it only allows plain data back),
+        // so a cached Collection would come back broken.
+        $key = 'stock-photos-v2:'.Cache::get('stock-photos-version', 1).':'.md5(implode(',', $trades).'|'.$limit);
+        $cached = Cache::get($key);
+        if (is_array($cached)) {
+            return collect($cached);
+        }
 
-        return Cache::remember($key, now()->addMinutes(10), function () use ($trades, $groups, $limit) {
+        $list = (function () use ($trades, $groups, $limit) {
             $rank = fn (self $p) => match (true) {
                 $p->trade !== null && in_array($p->trade, $trades, true) => 0,
                 $p->trade === null && $p->group !== null && in_array($p->group, $groups, true) => 1,
@@ -62,8 +68,12 @@ class StockPhoto extends Model
                 ->sortBy(fn (self $p) => [$rank($p), $p->sort, $p->id])
                 ->take($limit)
                 ->map(fn (self $p) => ['id' => $p->id, 'url' => $p->url(), 'alt' => $p->alt])
-                ->values();
-        });
+                ->values()
+                ->all();
+        })();
+        Cache::put($key, $list, now()->addMinutes(10));
+
+        return collect($list);
     }
 
     /** Clears the cached lists after staff change the library. */
