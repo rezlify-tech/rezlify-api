@@ -414,8 +414,7 @@ it('keeps a stock photo library by trade that templates and the photo picker use
 
     // This business isn't a plumber: it gets the general photo only.
     Sanctum::actingAs($this->owner);
-    // Admin areas don't exist for people who aren't staff.
-    $this->getJson('/api/admin/stock-photos')->assertNotFound();
+    $this->getJson('/api/admin/stock-photos')->assertForbidden();
     $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated()
         ->assertJsonCount(1, 'data.options.stockPhotos');
     $this->putJson('/api/me/site', ['type' => 'business', 'template' => 'svc-clean', 'images' => ['hero' => ['kind' => 'stock', 'ref' => (string) $general]]])->assertOk()
