@@ -369,7 +369,7 @@ it('keeps the template, each section\'s design, and the badges, steps and areas'
     Sanctum::actingAs($this->owner);
     $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated()
         ->assertJsonPath('data.draft.template', null)
-        ->assertJsonPath('data.options.templates', ['svc-clean', 'svc-bold', 'svc-booking', 'shop-atelier']);
+        ->assertJsonPath('data.options.templates', ['svc-clean', 'svc-bold', 'svc-booking', 'shop-atelier', 'shop-market']);
 
     // Templates are for business websites (a business that only sells starts as a store).
     $res = $this->putJson('/api/me/site', [
