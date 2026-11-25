@@ -90,6 +90,7 @@ class SitePresenter
             'limits' => SiteContent::MAX,
             'storeLooks' => SiteContent::STORE_LOOKS,
             'businessLooks' => SiteContent::BUSINESS_LOOKS,
+            'portfolioLooks' => SiteContent::PORTFOLIO_LOOKS,
             'collectionStyles' => SiteContent::COLLECTION_STYLES,
             'collectionLimits' => ['sections' => SiteContent::COLLECTION_MAX, 'products' => SiteContent::COLLECTION_PRODUCTS],
             // Categories they sell in, for banners that open one.

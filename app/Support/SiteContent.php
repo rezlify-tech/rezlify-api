@@ -34,6 +34,8 @@ use Illuminate\Validation\ValidationException;
  *   brand        the logo (the business photo, an uploaded picture or an icon made in the builder:
  *                letters or an icon on a colour, in a shape), the browser-tab icon, and the name at
  *                the top (their own wording, or hidden beside a logo)
+ *   portfolio    a portfolio's look: studio (clean, big type), showcase (dark, work fills the screen)
+ *                or editorial (warm paper, serif, personal)
  *   business     a business page's look: professional (clean, trust first), bold (dark, big photos)
  *                or friendly (warm and soft)
  *   store        a store's own settings: look (boutique, mega, minimal), the announcement bar,
@@ -119,6 +121,9 @@ class SiteContent
 
     /** A business page's looks: professional (trust first), bold (dark, big photos), friendly (warm, soft). */
     public const BUSINESS_LOOKS = ['professional', 'bold', 'friendly'];
+
+    /** A portfolio's looks: studio (clean, big type), showcase (dark, work first), editorial (warm, serif). */
+    public const PORTFOLIO_LOOKS = ['studio', 'showcase', 'editorial'];
 
     /** Where a banner's button goes. */
     private const BANNER_LINK = '/^(products|buynow|deals|category:[a-z0-9-]{1,120}|product:[0-9A-Za-z]{26})$/';
@@ -275,6 +280,7 @@ class SiteContent
             'seo' => ['title' => null, 'description' => null],
             'brand' => self::brandDefaults($shop),
             'business' => ['look' => 'professional'],
+            'portfolio' => ['look' => 'studio'],
             'store' => self::storeDefaults(),
         ];
     }
@@ -301,6 +307,7 @@ class SiteContent
         $content['store'] = $store;
         $content['brand'] = self::normalizeBrand($content['brand'] ?? null, $shop);
         $content['business'] = array_merge(['look' => 'professional'], $content['business'] ?? []);
+        $content['portfolio'] = array_merge(['look' => 'studio'], $content['portfolio'] ?? []);
         $content['sections'] = self::fitSections($content['sections'] ?? [], $shop, $content['type'], $content['collections']);
 
         return $content;
@@ -409,6 +416,8 @@ class SiteContent
 
             'business' => ['sometimes', 'array'],
             'business.look' => ['sometimes', 'string', 'in:'.implode(',', self::BUSINESS_LOOKS)],
+            'portfolio' => ['sometimes', 'array'],
+            'portfolio.look' => ['sometimes', 'string', 'in:'.implode(',', self::PORTFOLIO_LOOKS)],
             'brand' => ['sometimes', 'array'],
             'brand.logo' => ['sometimes', 'nullable', 'string', 'max:255'],
             'brand.favicon' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -588,6 +597,9 @@ class SiteContent
                 }
             }
             $next['socials'] = $socials;
+        }
+        if (isset($input['portfolio']['look'])) {
+            $next['portfolio'] = array_merge($current['portfolio'], ['look' => $input['portfolio']['look']]);
         }
         if (isset($input['business']['look'])) {
             $next['business'] = array_merge($current['business'], ['look' => $input['business']['look']]);

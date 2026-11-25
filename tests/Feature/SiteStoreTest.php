@@ -364,3 +364,14 @@ it('keeps a business page\'s look: professional, bold or friendly', function () 
         ->assertJsonPath('data.draft.business.look', 'bold');
     $this->putJson('/api/me/site', ['business' => ['look' => 'neon']])->assertJsonValidationErrors('business.look');
 });
+
+it('keeps a portfolio\'s look: studio, showcase or editorial', function () {
+    storeSite();
+    $this->getJson('/api/me/site')->assertOk()
+        ->assertJsonPath('data.draft.portfolio.look', 'studio')
+        ->assertJsonPath('data.options.portfolioLooks', ['studio', 'showcase', 'editorial']);
+    $this->putJson('/api/me/site', ['type' => 'portfolio', 'portfolio' => ['look' => 'showcase']])->assertOk()
+        ->assertJsonPath('data.draft.portfolio.look', 'showcase')
+        ->assertJsonPath('data.draft.business.look', 'professional');
+    $this->putJson('/api/me/site', ['portfolio' => ['look' => 'bold']])->assertJsonValidationErrors('portfolio.look');
+});
