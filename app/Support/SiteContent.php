@@ -97,12 +97,39 @@ class SiteContent
         ...self::STORE_SECTIONS,
         'about', 'highlights', 'products', 'services', 'packages', 'offerings', 'portfolio', 'gallery', 'lawyer',
         'testimonials', 'reviews', 'faq', 'cta', 'contact',
+        // The section library (business websites): how it works, areas served, a request form.
+        // (Trust badges belong to the top of the page, under the hero, so they aren't a section.)
+        'steps', 'areas', 'request',
+    ];
+
+    /**
+     * Templates: a full design for a kind of business. null keeps the classic looks.
+     *   svc-clean    light and calm (cleaners, gardeners, solar, AC repair, laundry)
+     *   svc-bold     dark navy, big type, strong shapes (roofers, builders, mechanics)
+     *   svc-booking  a request form over the photo (plumbers, fumigation, movers)
+     */
+    public const TEMPLATES = ['svc-clean', 'svc-bold', 'svc-booking'];
+
+    /** The designs each section can be drawn in (null: the template's choice). */
+    public const SECTION_DESIGNS = [
+        'top' => ['centered', 'split', 'overlap', 'photo'],
+        'offerings' => ['cards', 'tiles', 'rows', 'tiers'],
+        'steps' => ['cards', 'line'],
+        'about' => ['split', 'founder'],
+        'highlights' => ['band', 'plain'],
+        'gallery' => ['grid', 'mosaic'],
+        'testimonials' => ['cards', 'score'],
+        'reviews' => ['cards', 'score'],
+        'areas' => ['chips', 'cards'],
+        'faq' => ['accordion', 'split'],
+        'cta' => ['panel', 'band'],
+        'request' => ['card', 'split'],
     ];
 
     /** Sections that start switched off (the owner turns them on). */
     public const OFF_BY_DEFAULT = ['deals'];
 
-    public const MAX = ['highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10, 'featured' => 8, 'banners' => 5];
+    public const MAX = ['steps' => 4, 'areas' => 24, 'badges' => 6, 'highlights' => 4, 'offerings' => 9, 'gallery' => 12, 'testimonials' => 12, 'faq' => 10, 'featured' => 8, 'banners' => 5];
 
     /** A store's own sections: how many, how many products each, and the styles. */
     public const COLLECTION_MAX = 6;
@@ -254,7 +281,8 @@ class SiteContent
         return match ($type) {
             'store' => [...self::STORE_SECTIONS, 'about', 'highlights', ...($services ? ['services'] : []), ...$common],
             'portfolio' => ['about', 'portfolio', 'highlights', ...($services ? ['services', ...$packages] : []), 'offerings', ...$common],
-            default => ['about', 'highlights', ...($services ? ['services', ...$packages] : []), 'offerings', 'portfolio', 'products', ...$common],
+            default => ['about', 'highlights', ...($services ? ['services', ...$packages] : []), 'offerings', 'steps', 'portfolio', 'products',
+                'gallery', 'testimonials', 'reviews', 'areas', 'faq', 'request', 'cta', 'contact'],
         };
     }
 
@@ -295,6 +323,11 @@ class SiteContent
             'about' => $shop->description ? mb_substr($shop->description, 0, 1500) : null,
             'heroPhotoId' => $shop->photos()->orderByDesc('is_cover')->orderBy('sort_order')->value('id'),
             'sections' => self::sectionList(self::sectionsFor($shop, $type)),
+            'template' => null,
+            'heroDesign' => null,
+            'badges' => [],
+            'steps' => [],
+            'areas' => [],
             'featured' => [],
             'dealsUnder' => null,
             'collections' => [],
@@ -328,7 +361,9 @@ class SiteContent
         $content['theme'] = array_merge(['grid' => true, 'strip' => true, ...self::STYLE_DEFAULTS], $content['theme'] ?? []);
         // Pages made before the quick action: on when they have a WhatsApp number.
         $content['quickAction'] = array_merge(self::quickActionDefaults($content['contact']['whatsapp'] ?? null), $content['quickAction'] ?? []);
-        foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured', 'collections'] as $list) {
+        $content['template'] = in_array($content['template'] ?? null, self::TEMPLATES, true) ? $content['template'] : null;
+        $content['heroDesign'] = in_array($content['heroDesign'] ?? null, self::SECTION_DESIGNS['top'], true) ? $content['heroDesign'] : null;
+        foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured', 'collections', 'badges', 'steps', 'areas'] as $list) {
             $content[$list] ??= [];
         }
         $content['cta'] ??= null;
@@ -407,6 +442,16 @@ class SiteContent
             'collections.*.products' => ['present', 'array', 'max:'.self::COLLECTION_PRODUCTS],
             'collections.*.products.*' => ['string', 'size:26'],
             'sections.*.on' => ['required_with:sections', 'boolean'],
+            'sections.*.design' => ['sometimes', 'nullable', 'string', 'max:20'],
+            'template' => ['sometimes', 'nullable', 'string', 'in:'.implode(',', self::TEMPLATES)],
+            'heroDesign' => ['sometimes', 'nullable', 'string', 'in:'.implode(',', self::SECTION_DESIGNS['top'])],
+            'badges' => ['sometimes', 'array', 'max:'.self::MAX['badges']],
+            'badges.*' => ['string', 'max:40'],
+            'steps' => ['sometimes', 'array', 'max:'.self::MAX['steps']],
+            'steps.*.title' => ['required', 'string', 'max:40'],
+            'steps.*.text' => ['nullable', 'string', 'max:160'],
+            'areas' => ['sometimes', 'array', 'max:'.self::MAX['areas']],
+            'areas.*' => ['string', 'max:40'],
 
             'featured' => ['sometimes', 'array', 'max:'.self::MAX['featured']],
             'featured.*' => ['string', 'size:26'],
@@ -508,7 +553,7 @@ class SiteContent
             $next['type'] = $input['type'];
             $next['sections'] = self::fitSections([], $shop, $input['type'], $current['collections']);
             $was = collect($current['sections'])->keyBy('key');
-            $next['sections'] = array_map(fn ($s) => $was->has($s['key']) ? ['key' => $s['key'], 'on' => (bool) $was[$s['key']]['on']] : $s, $next['sections']);
+            $next['sections'] = array_map(fn ($s) => $was->has($s['key']) ? ['key' => $s['key'], 'on' => (bool) $was[$s['key']]['on'], ...self::designOf($was[$s['key']])] : $s, $next['sections']);
         }
         if (isset($input['theme'])) {
             $theme = array_intersect_key($input['theme'], array_flip(['color', 'mode', 'layout', 'grid', 'strip', ...array_keys(self::STYLE_DEFAULTS)]));
@@ -521,6 +566,21 @@ class SiteContent
                 }
             }
             $next['theme'] = array_merge($current['theme'] ?? [], $theme);
+        }
+        if (array_key_exists('template', $input)) {
+            $next['template'] = $input['template'];
+        }
+        if (array_key_exists('heroDesign', $input)) {
+            $next['heroDesign'] = $input['heroDesign'];
+        }
+        foreach (['badges', 'areas'] as $list) {
+            if (array_key_exists($list, $input)) {
+                // Short labels, no blanks or repeats.
+                $next[$list] = array_values(array_unique(array_filter(array_map(fn ($v) => self::text($v), $input[$list]))));
+            }
+        }
+        if (array_key_exists('steps', $input)) {
+            $next['steps'] = array_values(array_map(fn ($st) => ['title' => trim($st['title']), 'text' => self::text($st['text'] ?? null)], $input['steps']));
         }
         foreach (['headline', 'about'] as $text) {
             if (array_key_exists($text, $input)) {
@@ -545,7 +605,7 @@ class SiteContent
             $sections = [];
             foreach ($input['sections'] as $s) {
                 if (in_array($s['key'], $allowed, true) && ! in_array($s['key'], $seen, true)) {
-                    $sections[] = ['key' => $s['key'], 'on' => (bool) $s['on']];
+                    $sections[] = ['key' => $s['key'], 'on' => (bool) $s['on'], ...self::designOf($s)];
                     $seen[] = $s['key'];
                 }
             }
@@ -898,6 +958,14 @@ class SiteContent
         }
 
         return $qa;
+    }
+
+    /** A section's design, if it's one that section has (anything else: the template's choice). */
+    private static function designOf(array $s): array
+    {
+        $design = $s['design'] ?? null;
+
+        return $design !== null && in_array($design, self::SECTION_DESIGNS[$s['key']] ?? [], true) ? ['design' => $design] : [];
     }
 
     private static function text(mixed $value): ?string

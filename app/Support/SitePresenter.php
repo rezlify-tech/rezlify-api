@@ -106,6 +106,8 @@ class SitePresenter
                 'spacings' => SiteContent::SPACINGS,
             ],
             'quickActions' => SiteContent::QUICK_ACTIONS,
+            'templates' => SiteContent::TEMPLATES,
+            'sectionDesigns' => SiteContent::SECTION_DESIGNS,
             'domain' => config('rezlify.sites_domain'),
         ];
     }

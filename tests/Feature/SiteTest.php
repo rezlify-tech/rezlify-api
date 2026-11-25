@@ -364,3 +364,32 @@ it('lets the owner take back a released name in one go if nobody took it', funct
         ->assertJsonPath('data.name', 'adadesigns')
         ->assertJsonPath('data.releasedName', null);
 });
+
+it('keeps the template, each section\'s design, and the badges, steps and areas', function () {
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated()
+        ->assertJsonPath('data.draft.template', null)
+        ->assertJsonPath('data.options.templates', ['svc-clean', 'svc-bold', 'svc-booking']);
+
+    $res = $this->putJson('/api/me/site', [
+        'template' => 'svc-bold',
+        'heroDesign' => 'split',
+        'badges' => ['  Licensed and insured ', 'Licensed and insured', '', '10-year warranty'],
+        'steps' => [['title' => 'Tell us what you need', 'text' => 'Send a request.'], ['title' => 'We come and fix it', 'text' => null]],
+        'areas' => ['Lekki', 'Ajah', 'Lekki'],
+        'sections' => [['key' => 'offerings', 'on' => true, 'design' => 'tiles'], ['key' => 'faq', 'on' => true, 'design' => 'tiles']],
+    ])->assertOk()
+        ->assertJsonPath('data.draft.template', 'svc-bold')
+        ->assertJsonPath('data.draft.heroDesign', 'split')
+        ->assertJsonPath('data.draft.badges', ['Licensed and insured', '10-year warranty'])
+        ->assertJsonPath('data.draft.areas', ['Lekki', 'Ajah'])
+        ->assertJsonPath('data.draft.steps.1.text', null)
+        ->assertJsonPath('data.draft.sections.0.design', 'tiles');
+    // A design the section doesn't have is dropped (the template decides).
+    expect($res->json('data.draft.sections.1'))->not->toHaveKey('design');
+
+    $this->putJson('/api/me/site', ['template' => 'neon'])->assertJsonValidationErrors('template');
+    $this->putJson('/api/me/site', ['heroDesign' => 'tiles'])->assertJsonValidationErrors('heroDesign');
+    $this->putJson('/api/me/site', ['steps' => array_fill(0, 5, ['title' => 'x'])])->assertJsonValidationErrors('steps');
+    $this->putJson('/api/me/site', ['template' => null])->assertOk()->assertJsonPath('data.draft.template', null);
+});
