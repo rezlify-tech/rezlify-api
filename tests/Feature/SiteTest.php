@@ -427,3 +427,40 @@ it('keeps a stock photo library by trade that templates and the photo picker use
     Sanctum::actingAs($this->owner);
     $this->putJson('/api/me/site', ['images' => ['hero' => ['kind' => 'stock', 'ref' => (string) $general]]])->assertJsonValidationErrors('images.hero');
 });
+
+it('takes requests from a live website\'s form, emails the owner and lists them in the dashboard', function () {
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+    // Not live yet: no requests.
+    $this->app['auth']->forgetGuards();
+    $this->postJson('/api/sites/adadesigns/requests', ['name' => 'Tolu', 'phone' => '08031234567'])->assertNotFound();
+
+    siteLive();
+    $this->app['auth']->forgetGuards();
+    $form = ['service' => 'Logo design', 'name' => '  Tolu   Ade ', 'phone' => '+234 803 123 4567', 'area' => 'Ikeja', 'details' => "A logo\nand flyers"];
+    $this->postJson('/api/sites/adadesigns/requests', $form)->assertCreated();
+    $this->postJson('/api/sites/adadesigns/requests', ['name' => 'Tolu', 'phone' => '12345'])->assertJsonValidationErrors('phone');
+    // A bot fills the hidden field: accepted quietly, nothing kept.
+    $this->postJson('/api/sites/adadesigns/requests', [...$form, 'website' => 'http://spam.example'])->assertCreated();
+    expect(\App\Models\SiteLead::count())->toBe(1);
+    Notification::assertSentTo($this->owner, RezlifyEmail::class, fn ($n) => $n->kind === 'site_lead');
+
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/me/site')->assertJsonPath('data.unreadRequests', 1);
+    $lead = $this->getJson('/api/me/site/requests')->assertOk()
+        ->assertJsonPath('data.0.name', 'Tolu Ade')
+        ->assertJsonPath('data.0.phone', '08031234567')
+        ->assertJsonPath('data.0.details', "A logo\nand flyers")
+        ->assertJsonPath('meta.counts.open', 1)
+        ->assertJsonPath('meta.unread', 1)
+        ->json('data.0.id');
+
+    $this->patchJson("/api/me/site/requests/{$lead}", ['read' => true, 'status' => 'won'])->assertOk()->assertJsonPath('data.status', 'won');
+    $this->getJson('/api/me/site/requests')->assertJsonCount(0, 'data')->assertJsonPath('meta.unread', 0);
+    $this->getJson('/api/me/site/requests?status=won')->assertJsonCount(1, 'data');
+    $this->patchJson("/api/me/site/requests/{$lead}", ['status' => 'maybe'])->assertJsonValidationErrors('status');
+
+    // Someone else's request can't be touched.
+    Sanctum::actingAs(siteBusiness('Other')->user);
+    $this->patchJson("/api/me/site/requests/{$lead}", ['status' => 'spam'])->assertNotFound();
+});

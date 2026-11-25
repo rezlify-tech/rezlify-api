@@ -120,6 +120,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/sites/{name}/store', [\App\Http\Controllers\Api\SiteController::class, 'storeFeed'])->where('name', '[A-Za-z0-9-]{1,40}');
     Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteController::class, 'products'])->where('name', '[A-Za-z0-9-]{1,40}');
     Route::get('/sites/{name}/products/{id}', [\App\Http\Controllers\Api\SiteController::class, 'product'])->where(['name' => '[A-Za-z0-9-]{1,40}', 'id' => '[0-9A-Za-z]{26}']);
+    Route::post('/sites/{name}/requests', [\App\Http\Controllers\Api\SiteLeadController::class, 'store'])->where('name', '[A-Za-z0-9-]{1,40}')->middleware('throttle:10,10,post-sites-name-requests');
     Route::get('/sites/{name}/orders', [\App\Http\Controllers\Api\SiteController::class, 'myOrders'])->where('name', '[A-Za-z0-9-]{1,40}')->middleware('throttle:30,1,get-sites-name-orders');
     Route::get('/sites/{name}/orders/{reference}', [\App\Http\Controllers\Api\SiteController::class, 'trackOrder'])->where(['name' => '[A-Za-z0-9-]{1,40}', 'reference' => '[A-Za-z0-9-]{4,20}'])->middleware('throttle:20,1,get-sites-name-orders-ref');
     // "Talk to our experts": a custom website built and hosted by our team
@@ -179,6 +180,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/site/submit', [\App\Http\Controllers\Api\SiteController::class, 'submit'])->middleware('throttle:10,60,post-me-site-submit');
     Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SiteController::class, 'previewLink'])->middleware('throttle:20,60,post-me-site-preview-link');
     Route::post('/me/site/payment', [\App\Http\Controllers\Api\SiteController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-site-payment');
+    Route::get('/me/site/requests', [\App\Http\Controllers\Api\SiteLeadController::class, 'index'])->middleware('throttle:60,1,get-me-site-requests');
+    Route::patch('/me/site/requests/{id}', [\App\Http\Controllers\Api\SiteLeadController::class, 'update'])->whereNumber('id')->middleware('throttle:120,1,patch-me-site-requests');
     Route::get('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'domain'])->middleware('throttle:30,1,get-me-site-domain');
     Route::put('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'connectDomain'])->middleware('throttle:10,60,put-me-site-domain');
     Route::delete('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'removeDomain'])->middleware('throttle:10,60,delete-me-site-domain');

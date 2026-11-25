@@ -244,6 +244,27 @@ class Emails
         }
     }
 
+    /** A customer sent a request from the business's website. */
+    public static function siteLeadReceived(\App\Models\SiteLead $lead): void
+    {
+        $site = $lead->site;
+        self::send($site->shop->user, new RezlifyEmail(
+            'site_lead',
+            'New request'.($lead->service ? ": {$lead->service}" : '').' from '.$lead->name,
+            'Someone wants your services',
+            array_values(array_filter([
+                "{$lead->name} sent a request from your website, {$site->url()}.",
+                $lead->service ? "Service: {$lead->service}" : null,
+                "Phone: {$lead->phone}",
+                $lead->area ? "Area: {$lead->area}" : null,
+                $lead->details ? 'Details: '.mb_strimwidth($lead->details, 0, 400, '…') : null,
+                'Reply quickly: people often ask a few businesses at once.',
+            ])),
+            'See the request',
+            '/account/website/requests',
+        ));
+    }
+
     public static function siteSubmitted(\App\Models\Site $site): void
     {
         $shop = $site->shop;
