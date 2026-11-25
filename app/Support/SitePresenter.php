@@ -36,6 +36,8 @@ class SitePresenter
             'draft' => SiteContent::present($site->draft, $shop),
             'published' => SiteContent::present($site->published, $shop),
             'hasUnsubmittedChanges' => $site->hasUnsubmittedChanges(),
+            // Requests from the website's form that the owner hasn't opened yet.
+            'unreadRequests' => \App\Models\SiteLead::where('site_id', $site->id)->whereNull('read_at')->where('status', '!=', 'spam')->count(),
             'review' => [
                 'status' => $site->review_status,
                 'note' => $site->review_note,
