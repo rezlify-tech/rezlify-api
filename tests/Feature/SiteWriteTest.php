@@ -90,6 +90,26 @@ it('writes just the parts asked for', function () {
     Http::assertSent(fn ($req) => array_keys($req['tools'][0]['input_schema']['properties']) === ['faq']);
 });
 
+it('writes the text for each service page, for the services they have', function () {
+    fakeSiteWriter(['details' => [
+        ['title' => 'Wash & fold', 'text' => 'Everyday clothes washed, dried and folded. Call 08031234567.'],
+        ['title' => 'Ironing', 'text' => ''],
+    ]]);
+
+    $this->postJson('/api/me/site/write', ['parts' => ['details'], 'services' => ['Wash & fold', 'Ironing']])->assertOk()
+        ->assertJsonCount(1, 'data.details')
+        ->assertJsonPath('data.details.0.title', 'Wash & fold')
+        ->assertJsonPath('data.details.0.text', 'Everyday clothes washed, dried and folded. Call.');
+
+    Http::assertSent(fn ($req) => str_contains($req['messages'][0]['content'][0]['text'], 'with the same title: Wash & fold; Ironing'));
+});
+
+it('skips service pages when there are no services yet', function () {
+    Http::fake();
+    $this->postJson('/api/me/site/write', ['parts' => ['details']])->assertStatus(422);
+    Http::assertNothingSent();
+});
+
 it('has a daily limit, and is off when AI is off', function () {
     fakeSiteWriter(['headline' => 'Clean clothes, every time']);
     foreach (range(1, 3) as $i) {

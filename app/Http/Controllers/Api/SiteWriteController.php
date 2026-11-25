@@ -14,7 +14,7 @@ use Illuminate\Validation\Rule;
 use Throwable;
 
 /**
- * POST /api/me/site/write { answers: { different, customers, tone }, parts?: [...] }
+ * POST /api/me/site/write { answers: { different, customers, tone }, parts?: [...], services?: [titles] }
  * Drafts the website's words with AI. Nothing is saved: the owner previews and picks what to use.
  */
 class SiteWriteController extends Controller
@@ -36,6 +36,8 @@ class SiteWriteController extends Controller
             'answers.tone' => ['nullable', 'string', Rule::in(SiteWriter::TONES)],
             'parts' => ['sometimes', 'array', 'max:'.count(SiteWriter::PARTS)],
             'parts.*' => ['string', Rule::in(SiteWriter::PARTS)],
+            'services' => ['sometimes', 'array', 'max:24'],
+            'services.*' => ['nullable', 'string', 'max:80'],
         ], [
             'answers.different.max' => 'Keep "what makes you different" under 300 characters.',
             'answers.customers.max' => 'Keep "who your customers are" under 200 characters.',
@@ -49,7 +51,7 @@ class SiteWriteController extends Controller
         RateLimiter::hit($key, 86_400);
 
         try {
-            $draft = $writer->write($shop, $data['answers'] ?? [], $data['parts'] ?? []);
+            $draft = $writer->write($shop, $data['answers'] ?? [], $data['parts'] ?? [], $data['services'] ?? []);
         } catch (Throwable $e) {
             if (! $e instanceof AiUnavailable) {
                 report($e);
