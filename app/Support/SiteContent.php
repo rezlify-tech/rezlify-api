@@ -886,6 +886,10 @@ class SiteContent
             'picked' => self::resolvePicks($content['picks'] ?? [], $shop),
             // Stock photos for their trade: templates use them until the owner adds their own.
             'stockPhotos' => $content['template'] ? $stock->take(12)->values()->all() : [],
+            // Each of their trades' own questions, for the request form (the car, the type of place…).
+            'requestForms' => $content['template'] ? (object) collect([$shop->trade, ...($shop->extra_trades ?? [])])
+                ->filter(fn ($t) => $t && Trades::find($t))
+                ->mapWithKeys(fn ($t) => [$t => \App\Support\BookingForms::for($t)])->all() : (object) [],
             'galleryPhotos' => collect($content['gallery'])->map(fn ($id) => $photos->get($id))->filter()
                 ->map(fn ($p) => ['id' => $p->id, 'url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values()->all(),
             'testimonials' => array_map(fn ($t) => $t + ['photoUrl' => ImageStore::url($t['photo'] ?? null)], $content['testimonials']),

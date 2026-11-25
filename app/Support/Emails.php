@@ -257,6 +257,8 @@ class Emails
                 $lead->service ? "Service: {$lead->service}" : null,
                 "Phone: {$lead->phone}",
                 $lead->area ? "Area: {$lead->area}" : null,
+                ...array_map(fn ($x) => "{$x['label']}: {$x['value']}", $lead->answers ?? []),
+                $lead->photos ? count($lead->photos).' photo'.(count($lead->photos) === 1 ? '' : 's').' attached (see the request)' : null,
                 $lead->items ? 'Items: '.implode(', ', $lead->itemLines()) : null,
                 $lead->estimate !== null ? 'Estimate: ₦'.number_format($lead->estimate).($lead->estimate_partial ? ' plus items without a price' : '').' (from your price list; confirm the final price with them)' : null,
                 $lead->handover ? 'Handover: '.(\App\Models\SiteLead::HANDOVER_LABELS[$lead->handover] ?? $lead->handover) : null,

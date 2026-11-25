@@ -10,7 +10,10 @@ class SiteLead extends Model
 {
     public const STATUSES = ['new', 'contacted', 'won', 'lost', 'spam'];
 
-    protected $fillable = ['service', 'name', 'phone', 'area', 'details', 'items', 'estimate', 'estimate_partial', 'handover', 'wanted_on'];
+    /** Photos a customer can add to a request. */
+    public const MAX_PHOTOS = 3;
+
+    protected $fillable = ['service', 'trade', 'answers', 'photos', 'name', 'phone', 'area', 'details', 'items', 'estimate', 'estimate_partial', 'handover', 'wanted_on'];
 
     /** How the job reaches the business, in words. */
     public const HANDOVER_LABELS = ['pickup' => 'Pick up from me', 'dropoff' => "I'll drop it off", 'home' => 'Come to me'];
@@ -21,6 +24,8 @@ class SiteLead extends Model
             'read_at' => 'datetime',
             'status_changed_at' => 'datetime',
             'items' => 'array',
+            'answers' => 'array',
+            'photos' => 'array',
             'estimate' => 'integer',
             'estimate_partial' => 'boolean',
             'wanted_on' => 'date',

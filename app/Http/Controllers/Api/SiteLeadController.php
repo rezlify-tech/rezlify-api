@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Site;
 use App\Models\SiteLead;
 use App\Support\SiteContent;
+use App\Support\BookingForms;
 use App\Support\Emails;
+use App\Support\ImageStore;
 use App\Support\SiteNames;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +33,21 @@ class SiteLeadController extends Controller
         $site = Site::with('shop.user')->where('name', SiteNames::clean($name))->first();
         abort_unless($site && $site->isLive(), 404, 'This website isn\'t taking requests right now.');
 
+        // With photos, the form comes as multipart: its fields in one JSON "payload", and photos[].
+        if (is_string($request->input('payload'))) {
+            $request->merge((array) json_decode($request->input('payload'), true));
+        }
+        // The trade's own questions: only the trades this business does.
+        $trades = array_values(array_filter([$site->shop->trade, ...($site->shop->extra_trades ?? [])]));
+        $trade = in_array($request->input('trade'), $trades, true) ? $request->input('trade') : null;
+        $answers = is_array($request->input('answers')) ? $request->input('answers') : [];
+        $tradeRules = [];
+        if ($trade) {
+            foreach (BookingForms::rules($trade, $answers) as $key => $rule) {
+                $tradeRules[preg_replace('/^details/', 'answers', $key)] = $rule;
+            }
+        }
+
         $data = $request->validate([
             'service' => ['nullable', 'string', 'max:80'],
             'name' => ['required', 'string', 'min:2', 'max:80'],
@@ -46,7 +63,15 @@ class SiteLeadController extends Controller
             'date' => ['nullable', 'date', 'after_or_equal:today', 'before:+1 year'],
             // A hidden field people never see: bots fill it in.
             'website' => ['nullable', 'string', 'max:200'],
-        ]);
+            'trade' => ['nullable', 'string', 'max:60'],
+            'photos' => ['sometimes', 'array', 'max:'.SiteLead::MAX_PHOTOS],
+            'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+            ...$tradeRules,
+        ], [
+            'photos.max' => 'You can add up to '.SiteLead::MAX_PHOTOS.' photos.',
+            'photos.*.max' => 'Each photo must be 8MB or smaller.',
+            'photos.*.image' => 'Photos must be pictures (JPG, PNG or WebP).',
+        ], $trade ? collect(BookingForms::attributes($trade))->mapWithKeys(fn ($v, $k) => [preg_replace('/^details/', 'answers', $k) => $v])->all() : []);
 
         $phone = $this->phone($data['phone']);
         $ipHash = hash('sha256', (string) $request->ip().'|'.config('app.key'));
@@ -75,12 +100,22 @@ class SiteLeadController extends Controller
             'estimate' => $order['estimate'] ?? null,
             'estimate_partial' => (bool) ($order['unpriced'] ?? false),
             'handover' => in_array($data['handover'] ?? null, $list['handover'] ?? [], true) ? $data['handover'] : null,
-            'wanted_on' => ($list['dates'] ?? false) ? ($data['date'] ?? null) : null,
+            'wanted_on' => ($list['dates'] ?? false) || $trade ? ($data['date'] ?? null) : null,
+            'trade' => $trade,
+            'answers' => $trade ? (BookingForms::answers($trade, $answers) ?: null) : null,
         ]);
         $lead->site_id = $site->id;
         $lead->shop_id = $site->shop_id;
         $lead->ip_hash = $ipHash;
         $lead->save();
+
+        $photos = [];
+        foreach (array_slice(array_values($request->file('photos', [])), 0, SiteLead::MAX_PHOTOS) as $file) {
+            $photos[] = ImageStore::store($file, "site-leads/{$site->id}", 1600, 80)['path'];
+        }
+        if ($photos) {
+            $lead->forceFill(['photos' => $photos])->save();
+        }
 
         Emails::siteLeadReceived($lead->setRelation('site', $site));
 
@@ -154,6 +189,9 @@ class SiteLeadController extends Controller
             'phone' => $l->phone,
             'area' => $l->area,
             'details' => $l->details,
+            'trade' => $l->trade ? (\App\Support\Trades::find($l->trade)['name'] ?? null) : null,
+            'answers' => $l->answers ?? [],
+            'photos' => array_map(fn ($p) => ImageStore::url($p), $l->photos ?? []),
             'items' => $l->items,
             'estimate' => $l->estimate,
             'estimatePartial' => $l->estimate_partial,

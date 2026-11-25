@@ -522,3 +522,38 @@ it('saves a price list, and prices counted items from the live one', function ()
         ->assertJsonPath('data.0.handover', 'pickup')
         ->assertJsonPath('data.0.wantedOn', now()->addDays(2)->toDateString());
 });
+
+it('asks the trade\'s own questions on the request form, with photos', function () {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $this->shop->forceFill(['trade' => 'electrician'])->save();
+    Sanctum::actingAs($this->owner);
+    $this->postJson('/api/me/site', ['name' => 'adadesigns'])->assertCreated();
+    $this->putJson('/api/me/site', ['type' => 'business', 'template' => 'svc-clean'])->assertOk()
+        ->assertJsonPath('data.draft.requestForms.electrician.fields.0.key', 'property');
+
+    siteLive();
+    $this->app['auth']->forgetGuards();
+    $base = ['name' => 'Tolu', 'phone' => '08031234567', 'trade' => 'electrician', 'details' => 'Sockets sparking'];
+
+    // Required questions are checked, with their own names.
+    $this->postJson('/api/sites/adadesigns/requests', [...$base, 'answers' => ['property' => 'Castle']])
+        ->assertJsonValidationErrors(['answers.property', 'answers.urgency']);
+
+    // Multipart with photos: the fields come in one JSON payload.
+    $payload = json_encode([...$base, 'answers' => ['property' => 'Flat', 'urgency' => 'This week', 'invented' => 'x']]);
+    $this->post('/api/sites/adadesigns/requests', [
+        'payload' => $payload,
+        'photos' => [\Illuminate\Http\UploadedFile::fake()->image('a.jpg', 800, 600), \Illuminate\Http\UploadedFile::fake()->image('b.jpg', 800, 600)],
+    ], ['Accept' => 'application/json'])->assertCreated();
+
+    // A trade they don't do is ignored.
+    $this->postJson('/api/sites/adadesigns/requests', [...$base, 'phone' => '08039999999', 'trade' => 'mechanic', 'answers' => ['vehicle' => 'Camry']])->assertCreated();
+
+    Sanctum::actingAs($this->owner);
+    $list = $this->getJson('/api/me/site/requests')->assertOk();
+    $withPhotos = collect($list->json('data'))->firstWhere('phone', '08031234567');
+    expect($withPhotos['trade'])->toBe('Electrician')
+        ->and(collect($withPhotos['answers'])->pluck('value', 'key')->all())->toBe(['property' => 'Flat', 'urgency' => 'This week'])
+        ->and($withPhotos['photos'])->toHaveCount(2);
+    expect(collect($list->json('data'))->firstWhere('phone', '08039999999')['answers'])->toBe([]);
+});
