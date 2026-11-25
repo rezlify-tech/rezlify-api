@@ -110,6 +110,15 @@ class SiteContent
      */
     public const TEMPLATES = ['svc-clean', 'svc-bold', 'svc-booking'];
 
+    /**
+     * Photos the owner placed on a template, by spot: the top of the page (hero, plus hero2 and hero3
+     * for designs with three), the about section, and each service (offer0 to offer7). Each is one of
+     * their business photos or a photo uploaded for the page, with the point to keep in view.
+     */
+    public const PHOTO_SLOT = '/^(hero[23]?|about|offer[0-7])$/';
+
+    public const PHOTO_KINDS = ['shop', 'upload'];
+
     /** The designs each section can be drawn in (null: the template's choice). */
     public const SECTION_DESIGNS = [
         'top' => ['centered', 'split', 'overlap', 'photo'],
@@ -325,6 +334,8 @@ class SiteContent
             'sections' => self::sectionList(self::sectionsFor($shop, $type)),
             'template' => null,
             'heroDesign' => null,
+            'images' => [],
+            'heroShade' => null,
             'badges' => [],
             'steps' => [],
             'areas' => [],
@@ -363,6 +374,8 @@ class SiteContent
         $content['quickAction'] = array_merge(self::quickActionDefaults($content['contact']['whatsapp'] ?? null), $content['quickAction'] ?? []);
         $content['template'] = in_array($content['template'] ?? null, self::TEMPLATES, true) ? $content['template'] : null;
         $content['heroDesign'] = in_array($content['heroDesign'] ?? null, self::SECTION_DESIGNS['top'], true) ? $content['heroDesign'] : null;
+        $content['images'] ??= [];
+        $content['heroShade'] ??= null;
         foreach (['highlights', 'offerings', 'gallery', 'testimonials', 'faq', 'featured', 'collections', 'badges', 'steps', 'areas'] as $list) {
             $content[$list] ??= [];
         }
@@ -452,6 +465,13 @@ class SiteContent
             'steps.*.text' => ['nullable', 'string', 'max:160'],
             'areas' => ['sometimes', 'array', 'max:'.self::MAX['areas']],
             'areas.*' => ['nullable', 'string', 'max:40'],
+            'images' => ['sometimes', 'array', 'max:12'],
+            'images.*' => ['nullable', 'array'],
+            'images.*.kind' => ['required_with:images.*', 'string', 'in:'.implode(',', self::PHOTO_KINDS)],
+            'images.*.ref' => ['required_with:images.*', 'max:255'],
+            'images.*.x' => ['sometimes', 'integer', 'between:0,100'],
+            'images.*.y' => ['sometimes', 'integer', 'between:0,100'],
+            'heroShade' => ['sometimes', 'nullable', 'integer', 'between:0,85'],
 
             'featured' => ['sometimes', 'array', 'max:'.self::MAX['featured']],
             'featured.*' => ['string', 'size:26'],
@@ -572,6 +592,12 @@ class SiteContent
         }
         if (array_key_exists('heroDesign', $input)) {
             $next['heroDesign'] = $input['heroDesign'];
+        }
+        if (array_key_exists('heroShade', $input)) {
+            $next['heroShade'] = $input['heroShade'] === null ? null : (int) $input['heroShade'];
+        }
+        if (array_key_exists('images', $input)) {
+            $next['images'] = self::mergeImages($input['images'], $shop, $site);
         }
         foreach (['badges', 'areas'] as $list) {
             if (array_key_exists($list, $input)) {
@@ -777,6 +803,10 @@ class SiteContent
         return array_merge($content, [
             'theme' => array_merge($content['theme'], ['accent' => self::accentFor($content['theme']['color'] ?? null)]),
             'heroPhotoUrl' => $hero?->url(),
+            // Photos placed on the page, with their links (ones since deleted are left out).
+            'images' => (object) collect($content['images'])->map(fn ($img) => $img + [
+                'url' => $img['kind'] === 'shop' ? $photos->get((int) $img['ref'])?->url() : ImageStore::url($img['ref']),
+            ])->filter(fn ($img) => $img['url'] !== null)->all(),
             'galleryPhotos' => collect($content['gallery'])->map(fn ($id) => $photos->get($id))->filter()
                 ->map(fn ($p) => ['id' => $p->id, 'url' => $p->url(), 'width' => $p->width, 'height' => $p->height])->values()->all(),
             'testimonials' => array_map(fn ($t) => $t + ['photoUrl' => ImageStore::url($t['photo'] ?? null)], $content['testimonials']),
@@ -958,6 +988,30 @@ class SiteContent
         }
 
         return $qa;
+    }
+
+    /** Photos placed on the page: only spots that exist, and only this business's photos or uploads. */
+    private static function mergeImages(array $input, Shop $shop, ?Site $site): array
+    {
+        $out = [];
+        foreach ($input as $slot => $img) {
+            if (! is_string($slot) || ! preg_match(self::PHOTO_SLOT, $slot)) {
+                throw ValidationException::withMessages(["images.{$slot}" => 'That photo spot doesn\'t exist.']);
+            }
+            if ($img === null) {
+                continue;
+            }
+            $ref = (string) $img['ref'];
+            $ok = $img['kind'] === 'shop'
+                ? ctype_digit($ref) && $shop->photos()->whereKey((int) $ref)->exists()
+                : $site !== null && str_starts_with($ref, "sites/{$site->id}/");
+            if (! $ok) {
+                throw ValidationException::withMessages(["images.{$slot}" => $img['kind'] === 'shop' ? 'Choose one of your business photos.' : 'Upload the photo again.']);
+            }
+            $out[$slot] = ['kind' => $img['kind'], 'ref' => $ref, 'x' => (int) ($img['x'] ?? 50), 'y' => (int) ($img['y'] ?? 50)];
+        }
+
+        return $out;
     }
 
     /** A section's design, if it's one that section has (anything else: the template's choice). */

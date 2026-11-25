@@ -414,3 +414,24 @@ it('keeps the quick action button: on or off, its label, colour and where it lea
         ->assertJsonPath('data.draft.quickAction.on', false);
     $this->putJson('/api/me/site', ['quickAction' => ['color' => 'green']])->assertJsonValidationErrors('quickAction.color');
 });
+
+it('places photos on the page: their business photos or uploads, with the part to keep in view', function () {
+    $site = storeSite();
+    $this->getJson('/api/me/site')->assertOk()->assertJsonPath('data.draft.heroShade', null);
+
+    $res = $this->putJson('/api/me/site', [
+        'images' => ['hero' => ['kind' => 'upload', 'ref' => "sites/{$site->id}/hero.webp", 'x' => 30, 'y' => 70], 'about' => null],
+        'heroShade' => 40,
+    ])->assertOk()
+        ->assertJsonPath('data.draft.images.hero.ref', "sites/{$site->id}/hero.webp")
+        ->assertJsonPath('data.draft.images.hero.x', 30)
+        ->assertJsonPath('data.draft.heroShade', 40);
+    expect($res->json('data.draft.images.hero.url'))->toContain('hero.webp')
+        ->and($res->json('data.draft.images'))->not->toHaveKey('about');
+
+    $this->putJson('/api/me/site', ['images' => ['hero' => ['kind' => 'upload', 'ref' => 'sites/someone-else/x.webp']]])->assertJsonValidationErrors('images.hero');
+    $this->putJson('/api/me/site', ['images' => ['hero' => ['kind' => 'shop', 'ref' => '999999']]])->assertJsonValidationErrors('images.hero');
+    $this->putJson('/api/me/site', ['images' => ['banner' => ['kind' => 'upload', 'ref' => "sites/{$site->id}/x.webp"]]])->assertJsonValidationErrors('images.banner');
+    $this->putJson('/api/me/site', ['images' => ['hero' => ['kind' => 'upload', 'ref' => "sites/{$site->id}/x.webp", 'x' => 120]]])->assertJsonValidationErrors('images.hero.x');
+    $this->putJson('/api/me/site', ['heroShade' => 95])->assertJsonValidationErrors('heroShade');
+});

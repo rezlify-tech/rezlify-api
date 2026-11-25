@@ -319,12 +319,17 @@ class SiteController extends Controller
         [, $site] = $this->mySite($request);
         abort_if($site->suspended_at !== null, 403, 'This webpage is suspended. Contact support.');
         $request->validate(
-            ['photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'], 'kind' => ['nullable', 'in:photo,icon']],
-            ['photo.max' => 'Photos must be 5MB or smaller.', 'photo.image' => 'Choose a photo (JPG, PNG or WebP).'],
+            ['photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'], 'kind' => ['nullable', 'in:photo,icon,wide']],
+            ['photo.max' => 'Photos must be 10MB or smaller.', 'photo.image' => 'Choose a photo (JPG, PNG or WebP).'],
         );
 
         // Tab icons are shown tiny, so they're kept small.
-        $max = $request->input('kind') === 'icon' ? 256 : 800;
+        // Big photos (the top of the page, wide sections) are kept sharp on large screens.
+        $max = match ($request->input('kind')) {
+            'icon' => 256,
+            'wide' => 1920,
+            default => 800,
+        };
         $stored = \App\Support\ImageStore::store($request->file('photo'), "sites/{$site->id}", $max, $max === 256 ? 90 : 80);
 
         return response()->json(['path' => $stored['path'], 'url' => \App\Support\ImageStore::url($stored['path'])], 201);
