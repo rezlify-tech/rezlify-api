@@ -32,7 +32,25 @@ it('lists only the finished designs, with their kinds and pages', function () {
         ->assertJsonCount(7, 'data.templates.3.pages')
         ->assertJsonPath('data.templates.4.key', 'muse')
         ->assertJsonPath('data.templates.4.category', 'Beauty & Fashion')
-        ->assertJsonCount(7, 'data.templates.4.pages');
+        ->assertJsonCount(7, 'data.templates.4.pages')
+        ->assertJsonPath('data.templates.5.key', 'grace')
+        ->assertJsonPath('data.templates.5.category', 'Church')
+        ->assertJsonPath('data.templates.5.mode', 'dark')
+        ->assertJsonCount(7, 'data.templates.5.pages');
+});
+
+it('starts a Grace church website with its seven pages and a hero followed by the service times', function () {
+    $this->seed(StateCitySeeder::class);
+    $state = State::first();
+    $shop = new Shop(['name' => 'Grace Church', 'description' => 'A church.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Church Road']);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    Sanctum::actingAs($shop->user->fresh());
+
+    $site = $this->postJson('/api/me/site', ['template_key' => 'grace', 'title' => 'Grace Church'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+
+    expect(collect($site['pages'][0]['sections'])->pluck('type')->take(3)->all())->toBe(['hero', 'services', 'about'])
+        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'about', 'messages', 'groups', 'events', 'give', 'visit']);
 });
 
 it('shows a design filled with its starter words, in the mode asked for', function () {
@@ -46,7 +64,7 @@ it('shows a design filled with its starter words, in the mode asked for', functi
 
     $this->getJson('/api/site-templates/feast/preview?mode=dark')->assertOk()->assertJsonCount(7, 'data.pages');
     $this->getJson('/api/site-templates/anchor/preview')->assertOk()->assertJsonPath('data.mode', 'dark');
-    $this->getJson('/api/site-templates/grace/preview')->assertNotFound();
+    $this->getJson('/api/site-templates/zion/preview')->assertNotFound();
     $this->getJson('/api/site-templates/anchor/preview?mode=pink')->assertStatus(422);
 });
 
@@ -58,7 +76,7 @@ it('only starts a website from a design we have', function () {
     $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
     Sanctum::actingAs($shop->user->fresh());
 
-    $this->postJson('/api/me/site', ['template_key' => 'grace', 'title' => 'Grace Chapel'])->assertJsonValidationErrors('template_key');
+    $this->postJson('/api/me/site', ['template_key' => 'zion', 'title' => 'Grace Chapel'])->assertJsonValidationErrors('template_key');
     $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Grace Chapel'])->assertCreated()->assertJsonCount(7, 'data.pages');
 });
 

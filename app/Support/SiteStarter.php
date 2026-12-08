@@ -164,6 +164,116 @@ class SiteStarter
         ];
     }
 
+    /** Grace: a warm, rounded church website. Seven pages. */
+    private static function forGrace(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'welcome', [
+            'eyebrow' => '[Church name] · [City]',
+            'headlineStart' => 'A place to',
+            'headlineEnd' => 'belong.',
+            'intro' => '[A short, warm welcome, e.g. Come as you are. Worship, learn and grow with us every week.]',
+            'primaryLabel' => 'Plan your visit',
+            'secondaryLabel' => 'Watch a sermon',
+        ], $anim];
+
+        $times = ['services', 'times', ['items' => [
+            ['label' => 'Sunday service', 'value' => '8:00 AM · 10:30 AM'],
+            ['label' => 'Midweek Bible study', 'value' => 'Wed · 5:30 PM'],
+            ['label' => 'Prayer meeting', 'value' => 'Fri · 6:00 AM'],
+        ]], $anim];
+
+        $welcome = ['about', 'welcome', [
+            'eyebrow' => 'WELCOME',
+            'title' => 'We are glad you are here.',
+            'text' => '[Two or three lines about your church and what people can expect when they visit. Keep it warm and simple.]',
+            'name' => '[Pastor’s name]',
+            'role' => 'Senior Pastor',
+            'items' => [
+                ['title' => 'Faith', 'text' => '[One line]'],
+                ['title' => 'Family', 'text' => '[One line]'],
+                ['title' => 'Service', 'text' => '[One line]'],
+            ],
+        ], $anim];
+
+        $sermons = ['sermons', 'photo-player', [
+            'title' => 'Latest sermons',
+            'intro' => 'Watch online or listen on the go.',
+            'items' => array_map(fn ($n) => ['title' => '[Sermon title]', 'speaker' => '[Pastor name]', 'length' => '[42] min', 'date' => '[Date]'], range(1, 3)),
+        ], $anim];
+
+        $groups = ['ministries', 'tiles', [
+            'title' => 'Find your place',
+            'intro' => 'There is a group for everyone.',
+            'items' => [
+                ['name' => 'Children', 'text' => '[Who this group is for, when it meets and how to join.]'],
+                ['name' => 'Youth', 'text' => '[Who this group is for, when it meets and how to join.]'],
+                ['name' => 'Women', 'text' => '[Who this group is for, when it meets and how to join.]'],
+                ['name' => 'Men', 'text' => '[Who this group is for, when it meets and how to join.]'],
+                ['name' => 'Choir', 'text' => '[Who this group is for, when it meets and how to join.]'],
+                ['name' => 'Outreach', 'text' => '[Who this group is for, when it meets and how to join.]'],
+            ],
+        ], $anim];
+
+        $events = ['events', 'list', [
+            'title' => 'Coming up',
+            'intro' => 'See what is happening at church.',
+            'remindLabel' => 'Remind me',
+            'items' => array_map(fn ($n) => ['day' => '[12]', 'month' => '[DEC]', 'name' => '[Event name]', 'time' => '[6:00 PM]', 'place' => '[Main auditorium]'], range(1, 4)),
+        ], $anim];
+
+        $give = ['give', 'cards', [
+            'title' => 'Give cheerfully.',
+            'text' => 'Your gift keeps the doors open and helps people in need.',
+            'primaryLabel' => 'Give now',
+            'giveLink' => '',
+            'items' => [
+                ['title' => 'Tithe', 'text' => 'Return the first of your increase.'],
+                ['title' => 'Offering', 'text' => 'Give a freewill gift.'],
+                ['title' => 'Projects', 'text' => 'Support our building and outreach.'],
+            ],
+        ], $anim];
+
+        $prayer = ['booking', 'prayer', [
+            'title' => 'How can we pray for you?',
+            'intro' => '[Share your request. Our prayer team will pray with you. It stays private.]',
+            'buttonLabel' => 'Send request',
+            'thanks' => 'Thank you. We are praying for you.',
+            'note' => 'No account needed.',
+        ], $anim];
+
+        $stories = ['reviews', 'cards', [
+            'title' => 'Their stories',
+            'items' => array_map(fn ($n) => ['name' => '[Member name]', 'text' => '[A short testimony from a member of your church.]', 'role' => ''], range(1, 3)),
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'New here?',
+            'items' => [
+                ['q' => 'What should I wear?', 'a' => '[Your answer, e.g. Come as you are. Most people wear smart casual.]'],
+                ['q' => 'Do you have a children’s church?', 'a' => '[Your answer, e.g. Yes. Children from 3 to 12 have their own service during the 10:30 AM meeting.]'],
+                ['q' => 'How long is the service?', 'a' => '[Your answer, e.g. About 2 hours.]'],
+            ],
+        ], $anim];
+
+        $visit = ['contact', 'visit', [
+            'title' => 'Plan your visit.',
+            'buttonLabel' => 'Get directions',
+            'note' => '',
+        ], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $times, $welcome, $sermons, $groups, $events, $give, $prayer, $stories, $faq, $visit]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$welcome, $stories, $faq]],
+            ['key' => 'messages', 'slug' => 'sermons', 'title' => 'Sermons', 'sections' => [$sermons]],
+            ['key' => 'groups', 'slug' => 'groups', 'title' => 'Groups', 'sections' => [$groups]],
+            ['key' => 'events', 'slug' => 'events', 'title' => 'Events', 'sections' => [$events, $times]],
+            ['key' => 'give', 'slug' => 'give', 'title' => 'Give', 'sections' => [$give, $faq]],
+            ['key' => 'visit', 'slug' => 'visit', 'title' => 'Visit', 'sections' => [$times, $visit, $prayer]],
+        ];
+    }
+
     /** Market: a clean, friendly store website. Seven pages. */
     private static function forMarket(): array
     {

@@ -105,7 +105,7 @@ it('says so when a part the owner changed has no place in the new design, and br
 });
 
 it('turns away a design we do not have, the one already in use, and an undo with nothing to go back to', function () {
-    $this->postJson('/api/me/site/template', ['template_key' => 'grace'])->assertJsonValidationErrors('template_key');
+    $this->postJson('/api/me/site/template', ['template_key' => 'zion'])->assertJsonValidationErrors('template_key');
     $this->postJson('/api/me/site/template', ['template_key' => 'blank'])->assertJsonValidationErrors('template_key');
     $this->postJson('/api/me/site/template', ['template_key' => 'anchor'])->assertStatus(422);
     $this->postJson('/api/me/site/template/undo')->assertStatus(422);

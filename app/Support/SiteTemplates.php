@@ -56,6 +56,15 @@ class SiteTemplates
             'sample_title' => 'Amara Styles',
             'sample_tagline' => 'Beauty and fashion, made for you.',
         ],
+        'grace' => [
+            'name' => 'Grace',
+            'category' => 'Church',
+            'blurb' => 'Warm and rounded: a welcome over a big photo, service times, a sermon player, groups, events, giving and a prayer request form.',
+            'accent' => '#F2C14E',
+            'mode' => 'dark',
+            'sample_title' => 'Grace Church',
+            'sample_tagline' => 'A place to belong.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
