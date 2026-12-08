@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Support;
+
+/**
+ * The website designs owners can start from. A design is listed here only when it is finished:
+ * built in code on the web side, with starter content in SiteStarter. That keeps the picker honest.
+ * To add a design: build it, add its starter pages, then add one entry below.
+ */
+class SiteTemplates
+{
+    /** @var array<string, array{name: string, category: string, blurb: string, accent: string, mode: string, sample_title: string, sample_tagline: string}> */
+    private const DESIGNS = [
+        'anchor' => [
+            'name' => 'Anchor',
+            'category' => 'Church',
+            'blurb' => 'Big welcome, find-your-people groups and a latest message player.',
+            'accent' => '#D6B36A',
+            'mode' => 'dark',
+            'sample_title' => 'Grace Chapel',
+            'sample_tagline' => 'A church for every family.',
+        ],
+        'market' => [
+            'name' => 'Market',
+            'category' => 'Store',
+            'blurb' => 'A clean shop: product grid, basket and checkout, how-it-works steps, reviews and delivery answers.',
+            'accent' => '#B8431F',
+            'mode' => 'light',
+            'sample_title' => 'Bola Fresh Market',
+            'sample_tagline' => 'Fresh goods, delivered to your door.',
+        ],
+    ];
+
+    /** What a new website may start from: the finished designs, and a bare one with only a home page. */
+    public static function startable(): array
+    {
+        return [...array_keys(self::DESIGNS), 'blank'];
+    }
+
+    public static function has(string $key): bool
+    {
+        return isset(self::DESIGNS[$key]);
+    }
+
+    /** The designs and the kinds of website they cover, for the picker. */
+    public static function catalogue(): array
+    {
+        $designs = [];
+        foreach (self::DESIGNS as $key => $design) {
+            $designs[] = ['key' => $key] + array_diff_key($design, ['sample_title' => 1, 'sample_tagline' => 1])
+                + ['pages' => array_map(fn ($page) => ['key' => $page['key'], 'title' => $page['title']], SiteStarter::pages($key))];
+        }
+
+        return ['categories' => array_values(array_unique(array_column($designs, 'category'))), 'templates' => $designs];
+    }
+
+    /**
+     * A design as a visitor would see it, filled with its starter words, without making a website.
+     * Shaped like a published site so the same page code draws it.
+     */
+    public static function preview(string $key, ?string $mode = null): ?array
+    {
+        if (! self::has($key)) {
+            return null;
+        }
+        $design = self::DESIGNS[$key];
+        $mode ??= $design['mode'];
+        $id = 0;
+
+        return [
+            'name' => 'preview',
+            'template_key' => $key,
+            'mode' => $mode,
+            'colors' => [],
+            'title' => $design['sample_title'],
+            'tagline' => $design['sample_tagline'],
+            'logo_path' => null,
+            'contact' => ['phone' => '0803 000 0000', 'address' => '1 Market Road, Akure'],
+            'social' => [],
+            'pages' => array_map(fn (array $page) => [
+                'key' => $page['key'],
+                'slug' => $page['slug'],
+                'title' => $page['title'],
+                'show_in_menu' => $page['menu'] ?? true,
+                'seo_title' => null,
+                'seo_description' => null,
+                'sections' => array_map(function (array $section) use (&$id) {
+                    [$type, $variant, $content, $settings] = $section;
+
+                    return ['id' => ++$id, 'type' => $type, 'variant' => $variant, 'content' => $content, 'settings' => $settings];
+                }, $page['sections']),
+            ], SiteStarter::pages($key)),
+        ];
+    }
+}

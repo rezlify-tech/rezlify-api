@@ -11,6 +11,7 @@ use App\Models\SiteSocialLink;
 use App\Support\ImageStore;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteStarter;
+use App\Support\SiteTemplates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -52,7 +53,7 @@ class SiteBuilderController extends Controller
         abort_if($shop->site()->exists(), 422, 'You already have a website.');
 
         $data = $request->validate([
-            'template_key' => ['required', 'string', 'regex:/^[a-z0-9-]{2,40}$/'],
+            'template_key' => ['required', 'string', Rule::in(SiteTemplates::startable())],
             'mode' => ['sometimes', Rule::in(['light', 'dark'])],
             'title' => ['required', 'string', 'max:80'],
             'name' => $this->nameRules(null),

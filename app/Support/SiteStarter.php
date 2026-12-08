@@ -20,10 +20,16 @@ class SiteStarter
         return method_exists(self::class, 'for'.ucfirst($templateKey)) && $templateKey !== 'blank';
     }
 
+    /** The pages and sections a design starts with, as plain data (the home page comes first). */
+    public static function pages(string $templateKey): array
+    {
+        return self::has($templateKey) ? self::{'for'.ucfirst($templateKey)}() : [];
+    }
+
     /** Fills a site's pages. The site must already have its home page. */
     public static function seed(Site $site): void
     {
-        $pages = self::has($site->template_key) ? self::{'for'.ucfirst($site->template_key)}() : [];
+        $pages = self::pages($site->template_key);
         $home = $site->pages()->where('key', 'home')->first();
 
         foreach ($pages as $position => $page) {
@@ -149,6 +155,82 @@ class SiteStarter
             ['key' => 'events', 'slug' => 'events', 'title' => 'Events', 'sections' => [$events, $times]],
             ['key' => 'give', 'slug' => 'give', 'title' => 'Give', 'sections' => [$give, $faq]],
             ['key' => 'visit', 'slug' => 'visit', 'title' => 'Visit', 'sections' => [$times, $visit, $faq]],
+        ];
+    }
+
+    /** Market: a clean, friendly store website. Seven pages. */
+    private static function forMarket(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'split', [
+            'eyebrow' => '[Shop name] · [City]',
+            'headline' => 'Everything you need, delivered.',
+            'intro' => '[One or two sentences on what you sell and who it is for, e.g. Fresh, quality goods at fair prices, packed with care and delivered to your door.]',
+            'primaryLabel' => 'Shop now',
+            'secondaryLabel' => 'How to order',
+        ], $anim];
+
+        $trust = ['stats', 'strip', ['items' => [
+            ['value' => 'Pay online', 'label' => 'Safe card payment, no stress'],
+            ['value' => 'Fast delivery', 'label' => '[Tell customers where you deliver]'],
+            ['value' => 'Easy pickup', 'label' => '[Your shop address or pickup point]'],
+            ['value' => 'Chat with us', 'label' => 'We reply on WhatsApp'],
+        ]], $anim];
+
+        $featured = ['products', 'grid', ['title' => 'Our products', 'intro' => 'Pick what you like and order in a minute.', 'count' => 8], $anim];
+        $everything = ['products', 'grid', ['title' => 'Shop everything', 'intro' => 'Tap a product to see more and add it to your basket.', 'count' => 24], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'Our story',
+            'text' => "[Tell customers who you are and why you started. Two or three short sentences are enough.]\n\n[Then say what makes your products special, e.g. made fresh every day, or sourced straight from the maker.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We sell ',
+            'highlight' => '[what you are proud of]',
+            'after' => '. [Add one sentence on what customers can always count on.]',
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How ordering works',
+            'items' => [
+                ['title' => 'Pick your items', 'text' => 'Browse the shop and add what you like to your basket.'],
+                ['title' => 'Pay safely', 'text' => 'Pay online with your card or bank. You get a code for your order.'],
+                ['title' => 'We prepare it', 'text' => 'We pack your order and contact you to confirm.'],
+                ['title' => 'Get it', 'text' => '[Pick it up from our shop, or we deliver to you.]'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'Happy customers',
+            'intro' => 'What people say about us.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $gallery = ['gallery', 'grid', ['title' => 'Behind the scenes', 'intro' => '[@yourshop]'], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Delivery and returns',
+            'items' => [
+                ['q' => 'Where do you deliver?', 'a' => '[Your answer, e.g. Anywhere in Akure the same day, and nationwide in 2 to 4 days.]'],
+                ['q' => 'How much is delivery?', 'a' => '[Your answer, e.g. It depends on your area. We will tell you before you pay.]'],
+                ['q' => 'Can I return something?', 'a' => '[Your answer, e.g. Yes, within 3 days if it is unused. Message us and we will sort it out.]'],
+            ],
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat with us', 'note' => 'We usually reply within the hour.'], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Ready to order?', 'text' => 'Pick your favourites and we will take it from there.', 'buttonLabel' => 'Shop now'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $featured, $story, $steps, $reviews, $cta]],
+            ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$everything]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust, $cta]],
+            ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery', 'sections' => [$steps, $faq]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
+            ['key' => 'gallery', 'slug' => 'gallery', 'title' => 'Gallery', 'sections' => [$gallery, $cta]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
         ];
     }
 }

@@ -118,6 +118,8 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/site-requests/options', [\App\Http\Controllers\Api\SiteRequestController::class, 'options']);
     Route::post('/site-requests', [\App\Http\Controllers\Api\SiteRequestController::class, 'store'])->middleware('throttle:5,60,post-site-requests');
     // A business website, as published.
+    Route::get('/site-templates', [\App\Http\Controllers\Api\SiteTemplateController::class, 'index']);
+    Route::get('/site-templates/{key}/preview', [\App\Http\Controllers\Api\SiteTemplateController::class, 'preview'])->where('key', '[a-z0-9-]{2,40}');
     Route::get('/sites/{name}', [\App\Http\Controllers\Api\PublicSiteController::class, 'show'])->where('name', '[a-z0-9-]{3,30}');
     // Its shop window and basket (no account needed).
     Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'products'])->where('name', '[a-z0-9-]{3,30}');
