@@ -183,6 +183,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'store'])->middleware('throttle:10,60,post-me-site');
     Route::patch('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'update'])->middleware('throttle:120,60,patch-me-site');
     Route::put('/me/site/social', [\App\Http\Controllers\Api\SiteBuilderController::class, 'social'])->middleware('throttle:60,60,put-me-site-social');
+    Route::post('/me/site/ai-fill', [\App\Http\Controllers\Api\SiteAiController::class, 'fill'])->middleware('throttle:6,1,post-me-site-ai-fill');
     Route::post('/me/site/publish', [\App\Http\Controllers\Api\SiteBuilderController::class, 'publish'])->middleware('throttle:30,60,post-me-site-publish');
     Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteBuilderController::class, 'photo'])->middleware('throttle:60,60,post-me-site-photos');
     Route::post('/me/site/pages', [\App\Http\Controllers\Api\SiteBuilderController::class, 'storePage'])->middleware('throttle:60,60,post-me-site-pages');

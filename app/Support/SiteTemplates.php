@@ -37,6 +37,12 @@ class SiteTemplates
         return [...array_keys(self::DESIGNS), 'blank'];
     }
 
+    /** What kind of website a design is for, e.g. "Store". */
+    public static function category(string $key): ?string
+    {
+        return self::DESIGNS[$key]['category'] ?? null;
+    }
+
     public static function has(string $key): bool
     {
         return isset(self::DESIGNS[$key]);

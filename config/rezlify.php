@@ -62,6 +62,8 @@ return [
         ],
         // Per seller, to keep costs predictable.
         'suggestions_per_day' => (int) env('AI_SUGGESTIONS_PER_DAY', 20),
+        // "Fill in with AI" on a website: per owner, to keep costs predictable.
+        'site_fills_per_day' => (int) env('AI_SITE_FILLS_PER_DAY', 6),
         // Search with a photo: per person (signed in or not) and for the whole site.
         'photo_searches_per_day' => (int) env('AI_PHOTO_SEARCHES_PER_DAY', 10),
         'photo_searches_per_day_total' => (int) env('AI_PHOTO_SEARCHES_PER_DAY_TOTAL', 500),
