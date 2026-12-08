@@ -62,6 +62,48 @@ it('goes back to the earlier design with the owner\'s words, colours and hidden 
     $this->postJson('/api/me/site/template/undo')->assertOk()->assertJsonPath('data.template_key', 'market');
 });
 
+it('carries what the owner wrote into the new design, and leaves starter words to the new design', function () {
+    $hero = SiteSection::where('type', 'hero')->first();
+    $hero->update(['content' => ['eyebrow' => 'Grace Chapel · Akure', 'intro' => 'My own welcome.'] + $hero->content, 'is_visible' => false]);
+
+    $res = $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk();
+    $site = $res->json('data');
+    $newHero = $site['pages'][0]['sections'][0];
+
+    expect($newHero['type'])->toBe('hero')
+        ->and($newHero['content']['eyebrow'])->toBe('Grace Chapel · Akure')           // the owner's words came with them
+        ->and($newHero['content']['intro'])->toBe('My own welcome.')
+        ->and($newHero['content']['headline'])->toBe('Everything you need, delivered.') // a field Anchor does not have: the new design's own
+        ->and($newHero['content']['primaryLabel'])->toBe('Shop now')                  // Anchor's starter label is not carried
+        ->and($newHero['is_visible'])->toBeFalse();                                   // hiding it came too
+
+    expect($res->json('message'))->toContain('came with you');
+});
+
+it('keeps a page the owner made, with its words', function () {
+    $page = $this->postJson('/api/me/site/pages', ['title' => 'Our menu'])->assertCreated()->json('created');
+    $this->postJson("/api/me/site/pages/{$page}/sections", ['type' => 'text', 'variant' => 'default', 'content' => ['text' => 'Jollof and soups.']])->assertCreated();
+
+    $site = $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk()->json('data');
+    $mine = collect($site['pages'])->firstWhere('title', 'Our menu');
+
+    expect($mine)->not->toBeNull()
+        ->and($mine['sections'][0]['content']['text'])->toBe('Jollof and soups.');
+});
+
+it('says so when a part the owner changed has no place in the new design, and brings it back on undo', function () {
+    $sermon = SiteSection::where('type', 'sermons')->first();
+    $sermon->update(['content' => ['title' => 'Sunday messages'] + $sermon->content]);
+
+    $res = $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk();
+
+    expect($res->json('message'))->toContain('1 part')
+        ->and(SiteSection::where('type', 'sermons')->count())->toBe(0);
+
+    $this->postJson('/api/me/site/template/undo')->assertOk();
+    expect(SiteSection::where('type', 'sermons')->first()->content['title'])->toBe('Sunday messages');
+});
+
 it('turns away a design we do not have, the one already in use, and an undo with nothing to go back to', function () {
     $this->postJson('/api/me/site/template', ['template_key' => 'grace'])->assertJsonValidationErrors('template_key');
     $this->postJson('/api/me/site/template', ['template_key' => 'blank'])->assertJsonValidationErrors('template_key');

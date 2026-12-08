@@ -10,6 +10,7 @@ use App\Models\SiteSection;
 use App\Models\SiteSocialLink;
 use App\Support\ImageStore;
 use App\Support\SiteSectionTypes;
+use App\Support\SiteCarryOver;
 use App\Support\SiteStarter;
 use App\Support\SiteTemplates;
 use Illuminate\Http\JsonResponse;
@@ -69,7 +70,7 @@ class SiteBuilderController extends Controller
 
     /**
      * POST /api/me/site/template { template_key }
-     * Moves the website to another design. Pages and words become the new design's starter ones; the business's
+     * Moves the website to another design. Pages and words come across where the new design has a place for them (what the owner wrote stays, starter words become the new design's own); the business's
      * name, address, contact details, social links, logo, products and orders stay. The old design is kept so
      * the owner can go back. The live website doesn't change until they publish.
      */
@@ -82,16 +83,28 @@ class SiteBuilderController extends Controller
         );
         abort_if($data['template_key'] === $site->template_key, 422, 'That is already your design.');
 
-        DB::transaction(function () use ($site, $data) {
+        $carried = DB::transaction(function () use ($site, $data) {
             $backup = $site->designBackup();
 
             $site->pages()->delete();
             $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
             $site->forceFill(['template_key' => $data['template_key'], 'colors' => null, 'previous_design' => $backup])->save();
-            SiteStarter::seed($site->fresh());
+            $fresh = $site->fresh();
+            SiteStarter::seed($fresh);
+
+            // What the owner wrote comes with them; only starter words are replaced by the new design's own.
+            return SiteCarryOver::apply($fresh->fresh(), $backup);
         });
 
-        return response()->json(['data' => $site->fresh()->present(), 'message' => 'Design changed. Your old design is saved, so you can go back any time.']);
+        $message = 'Design changed.';
+        if ($carried['kept'] > 0) {
+            $message .= ' Your words, photos and settings came with you.';
+        }
+        if ($carried['left'] > 0) {
+            $message .= ' '.$carried['left'].($carried['left'] === 1 ? ' part of your old design has' : ' parts of your old design have').' no place in this one; '.($carried['left'] === 1 ? 'it is' : 'they are').' saved if you go back.';
+        }
+
+        return response()->json(['data' => $site->fresh()->present(), 'message' => $message.' Your old design is saved, so you can go back any time.']);
     }
 
     /** POST /api/me/site/template/undo: back to the design before the last change. The one you leave is kept, so it can be undone too. */
