@@ -33,7 +33,7 @@ beforeEach(function () {
 
 function startSite($test, string $name = 'gracechapel'): array
 {
-    return $test->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Grace Chapel', 'name' => $name])
+    return $test->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'Grace Chapel', 'name' => $name])
         ->assertCreated()->json('data');
 }
 
@@ -44,17 +44,18 @@ it('needs a website to be started first, and starts one with a home page', funct
 
     expect($site['pages'])->toHaveCount(1)
         ->and($site['pages'][0]['key'])->toBe('home')
+        ->and($site['pages'][0]['sections'])->toBe([])
         ->and($site['mode'])->toBe('dark');
-    $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Again'])->assertStatus(422);
+    $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'Again'])->assertStatus(422);
 });
 
 it('keeps addresses unique and away from our own names', function () {
     startSite($this);
     Sanctum::actingAs(shopOwner('Other Church'));
 
-    $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Other', 'name' => 'gracechapel'])->assertJsonValidationErrors('name');
-    $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Other', 'name' => 'admin'])->assertJsonValidationErrors('name');
-    $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Other', 'name' => 'Bad Name!'])->assertJsonValidationErrors('name');
+    $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'Other', 'name' => 'gracechapel'])->assertJsonValidationErrors('name');
+    $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'Other', 'name' => 'admin'])->assertJsonValidationErrors('name');
+    $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'Other', 'name' => 'Bad Name!'])->assertJsonValidationErrors('name');
 });
 
 it('changes colours, mode and contact details', function () {
@@ -176,8 +177,37 @@ it('publishes only when ready, shows the public the published version, and track
 });
 
 it('needs the owner to choose an address before publishing', function () {
-    $site = $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'No Address'])->assertCreated()->json('data');
+    $site = $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'No Address'])->assertCreated()->json('data');
     $this->postJson('/api/me/site/pages/'.$site['pages'][0]['id'].'/sections', ['type' => 'hero', 'variant' => 'a'])->assertCreated();
 
     $this->postJson('/api/me/site/publish')->assertStatus(422)->assertJsonPath('message', 'Choose your website address first.');
+});
+
+it('starts an Anchor website with seven pages of sections to edit', function () {
+    $site = $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Grace Chapel', 'name' => 'gracechapel'])->assertCreated()->json('data');
+
+    expect(collect($site['pages'])->pluck('slug')->all())->toBe(['', 'about', 'messages', 'groups', 'events', 'give', 'visit'])
+        ->and(collect($site['pages'][0]['sections'])->pluck('type')->all())->toBe(['hero', 'about', 'services', 'ministries', 'sermons', 'events', 'steps', 'about', 'give', 'gallery', 'faq', 'contact'])
+        ->and($site['pages'][0]['sections'][0]['variant'])->toBe('photo-pill')
+        ->and($site['pages'][0]['sections'][0]['content']['headlineStart'])->toBe('Welcome')
+        ->and($site['pages'][0]['sections'][0]['settings']['marquee'])->toBeTrue();
+
+    // Every starter section is a kind the builder knows, and it can be published as it is.
+    foreach ($site['pages'] as $page) {
+        foreach ($page['sections'] as $section) {
+            expect($section['type'])->toBeIn(\App\Support\SiteSectionTypes::TYPES);
+        }
+    }
+    $this->postJson('/api/me/site/publish')->assertOk();
+    $this->getJson('/api/sites/gracechapel')->assertOk()->assertJsonCount(7, 'data.pages');
+});
+
+it('keeps starter words and styles apart, so swapping a hero never loses what was typed', function () {
+    $site = $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Grace Chapel'])->json('data');
+    $hero = $site['pages'][0]['sections'][0];
+
+    $this->patchJson("/api/me/site/sections/{$hero['id']}", ['content' => $hero['content'] + [], 'variant' => 'photo-overlay'])
+        ->assertOk()
+        ->assertJsonPath('data.pages.0.sections.0.variant', 'photo-overlay')
+        ->assertJsonPath('data.pages.0.sections.0.content.headlineStart', 'Welcome');
 });

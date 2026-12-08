@@ -9,6 +9,7 @@ use App\Models\SitePage;
 use App\Models\SiteSection;
 use App\Models\SiteSocialLink;
 use App\Support\SiteSectionTypes;
+use App\Support\SiteStarter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  * The owner's website builder.
  *
  *   GET    /api/me/site                                   everything being edited (404 until started)
- *   POST   /api/me/site            { template_key, mode?, title, name? }     start the website
+ *   POST   /api/me/site            { template_key, mode?, title, name? }     start the website (with the design's pages and sections)
  *   PATCH  /api/me/site            { mode?, colors?, title?, tagline?, logo_path?, contact?, name? }
  *   PUT    /api/me/site/social     { links: { facebook: "gracechapel", whatsapp: "0814…" } }
  *   POST   /api/me/site/publish                           what the public sees becomes what is edited now
@@ -57,6 +58,7 @@ class SiteBuilderController extends Controller
 
         $site = $shop->site()->create($data + ['mode' => 'dark']);
         $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
+        SiteStarter::seed($site);
 
         return response()->json(['data' => $site->fresh()->present(), 'message' => 'Your website is started.'], 201);
     }
