@@ -35,6 +35,8 @@ class SiteOrder extends Model
 
     public const REFUND_DUE = 'refund_due';
 
+    public const REFUNDED = 'refunded';
+
     /** From each status, where the owner may move an order next. */
     public const NEXT = [
         self::NEW => [self::CONFIRMED, self::CANCELLED],
@@ -43,11 +45,11 @@ class SiteOrder extends Model
         self::CANCELLED => [],
     ];
 
-    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at'];
+    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer', 'owner_amount' => 'integer', 'release_at' => 'datetime'];
+        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer', 'owner_amount' => 'integer', 'release_at' => 'datetime', 'refunded_at' => 'datetime'];
     }
 
     public function site(): BelongsTo

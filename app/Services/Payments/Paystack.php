@@ -87,6 +87,25 @@ class Paystack
         ];
     }
 
+    /**
+     * Sends a customer's money back to the card or bank it came from. Paystack may take days to finish;
+     * we only need to know it accepted the refund. $amount is in kobo.
+     *
+     * @throws PaymentUnavailable when Paystack could not be reached or refused (we try again later)
+     */
+    public function refund(string $reference, int $amount): void
+    {
+        try {
+            $response = $this->http()->post('/refund', ['transaction' => $reference, 'amount' => $amount, 'currency' => 'NGN']);
+        } catch (Throwable $e) {
+            throw new PaymentUnavailable('Could not reach Paystack: '.$e->getMessage(), 0, $e);
+        }
+
+        if (! $response->successful() || ! $response->json('status') || $response->json('data.status') === 'failed') {
+            throw new PaymentUnavailable('Paystack did not accept the refund: '.($response->json('message') ?? $response->status()));
+        }
+    }
+
     /** Paystack signs every notification: HMAC-SHA512 of the raw body with our secret key. */
     public function validSignature(string $body, ?string $signature): bool
     {

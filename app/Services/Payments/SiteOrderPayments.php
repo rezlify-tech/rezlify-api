@@ -38,7 +38,7 @@ class SiteOrderPayments
             Emails::siteOrderPlaced($order->fresh(['items', 'site.shop.user']), paid: true);
         } elseif ($result === SiteOrder::REFUND_DUE) {
             // Paid after the order had expired: the business can't fill it, so the money goes back to the customer.
-            report(new \RuntimeException("Site order {$order->code} was paid after it expired. A refund is due (reference {$order->payment_reference})."));
+            app(SiteOrderRefunds::class)->refund($order->fresh());
         }
     }
 }

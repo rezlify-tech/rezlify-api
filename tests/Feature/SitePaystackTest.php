@@ -60,14 +60,17 @@ function payer(array $over = []): array
  * Paystack's answers. Laravel keeps the first matching fake, so the answers live in a variable the fake reads:
  * calling this again simply changes what Paystack says next.
  */
-function fakePaystack(string $verifyStatus = 'success', int $amount = PAYSTACK_TOTAL, bool $startFails = false, int $fees = 0): void
+function fakePaystack(string $verifyStatus = 'success', int $amount = PAYSTACK_TOTAL, bool $startFails = false, int $fees = 0, bool $refundFails = false): void
 {
-    $GLOBALS['paystack'] = ['verify' => $verifyStatus, 'amount' => $amount, 'startFails' => $startFails, 'fees' => $fees];
+    $GLOBALS['paystack'] = ['verify' => $verifyStatus, 'amount' => $amount, 'startFails' => $startFails, 'fees' => $fees, 'refundFails' => $refundFails];
 
     Http::fake([
         'api.paystack.co/transaction/initialize' => fn () => $GLOBALS['paystack']['startFails']
             ? Http::response(['status' => false, 'message' => 'Down'], 500)
             : Http::response(['status' => true, 'data' => ['authorization_url' => 'https://checkout.paystack.com/abc123', 'reference' => 'ref']]),
+        'api.paystack.co/refund' => fn () => $GLOBALS['paystack']['refundFails']
+            ? Http::response(['status' => false, 'message' => 'Down'], 500)
+            : Http::response(['status' => true, 'data' => ['status' => 'pending']]),
         'api.paystack.co/transaction/verify/*' => fn () => Http::response(['status' => true, 'data' => ['status' => $GLOBALS['paystack']['verify'], 'amount' => $GLOBALS['paystack']['amount'], 'currency' => 'NGN', 'fees' => $GLOBALS['paystack']['fees']]]),
     ]);
 }
@@ -198,7 +201,7 @@ it('cancels orders that were never paid and puts the stock back, but not ones th
     expect($second->fresh()->payment_status)->toBe('paid')->and($second->fresh()->status)->toBe('new');
 });
 
-it('flags a refund when payment arrives after the order expired, or the owner cancels a paid order', function () {
+it('refunds the customer when payment arrives after the order expired, or the owner cancels a paid order', function () {
     $order = placePaidOrder($this);
     fakePaystack('abandoned');
     $this->travel(31)->minutes();
@@ -207,7 +210,7 @@ it('flags a refund when payment arrives after the order expired, or the owner ca
 
     fakePaystack();
     paystackNotice($this, $order->payment_reference)->assertOk();
-    expect($order->fresh()->payment_status)->toBe('refund_due');
+    expect($order->fresh()->payment_status)->toBe('refunded');
 
     // A paid order the owner cancels: the customer is owed their money.
     $this->travelBack();
@@ -220,7 +223,7 @@ it('flags a refund when payment arrives after the order expired, or the owner ca
 
     Sanctum::actingAs($this->owner);
     $this->patchJson("/api/me/site/orders/{$paid->id}", ['status' => 'cancelled'])->assertOk();
-    expect($paid->fresh()->payment_status)->toBe('refund_due');
+    expect($paid->fresh()->payment_status)->toBe('refunded');
 });
 
 it('keeps settling orders directly with the business when Paystack is not set up', function () {
@@ -352,4 +355,65 @@ it('never pays out an order that is not paid, not done, or was cancelled', funct
     $order->fresh()->moveTo('cancelled');
     $this->artisan('siteorders:payout');
     expect(SiteOrderPayout::count())->toBe(0)->and($order->fresh()->payment_status)->toBe('refund_due');
+});
+
+it('shows the owner what is waiting, on its way and paid out', function () {
+    config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => false]);
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/me/site/earnings')->assertOk()->assertJsonPath('data.has_bank_account', false)->assertJsonPath('data.waiting', 0);
+
+    $order = doneOrder($this);
+    $this->getJson('/api/me/site/earnings')
+        ->assertJsonPath('data.on_its_way', PAYSTACK_TOTAL)->assertJsonPath('data.paid_out', 0)->assertJsonPath('data.release_hours', 24);
+
+    bankAccount($this->owner);
+    $this->travel(25)->hours();
+    $this->artisan('siteorders:payout');
+    $this->getJson('/api/me/site/earnings')
+        ->assertJsonPath('data.has_bank_account', true)->assertJsonPath('data.on_its_way', 0)->assertJsonPath('data.paid_out', PAYSTACK_TOTAL)
+        ->assertJsonPath('data.recent.0.code', $order->code)->assertJsonPath('data.recent.0.status', 'successful');
+});
+
+it('sends the money back through Paystack, tells the customer once, and tries again if Paystack is down', function () {
+    $order = placePaidOrder($this);
+    paystackNotice($this, $order->payment_reference)->assertOk();
+    Notification::fake();
+    fakePaystack(refundFails: true);
+
+    Sanctum::actingAs($this->owner);
+    $this->patchJson("/api/me/site/orders/{$order->id}", ['status' => 'cancelled'])->assertOk();
+    expect($order->fresh()->payment_status)->toBe('refund_due');
+    Notification::assertNothingSent();
+
+    fakePaystack();
+    $this->artisan('siteorders:refund')->assertSuccessful();
+    $this->artisan('siteorders:refund')->assertSuccessful();
+
+    expect($order->fresh()->payment_status)->toBe('refunded')->and($order->fresh()->refunded_at)->not->toBeNull();
+    Notification::assertSentOnDemandTimes(RezlifyEmail::class, 1);
+    Http::assertSent(fn ($r) => str_ends_with($r->url(), '/refund') && $r['transaction'] === $order->payment_reference && $r['amount'] === PAYSTACK_TOTAL);
+});
+
+it('emails the customer when the business confirms or finishes their order, and when an unpaid one is cancelled', function () {
+    Notification::fake();
+    $order = placePaidOrder($this);
+    paystackNotice($this, $order->payment_reference)->assertOk();
+    Notification::fake();
+
+    Sanctum::actingAs($this->owner);
+    $this->patchJson("/api/me/site/orders/{$order->id}", ['status' => 'confirmed'])->assertOk();
+    $this->patchJson("/api/me/site/orders/{$order->id}", ['status' => 'completed'])->assertOk();
+    Notification::assertSentOnDemandTimes(RezlifyEmail::class, 2);
+
+    // Paid and cancelled: the refund email covers it, not a second one saying "cancelled".
+    Notification::fake();
+    fakePaystack();
+    $this->medium->update(['stock' => 5]);
+    $headers = payBasket($this);
+    $this->postJson('/api/sites/tundefashion/checkout', payer(['phone' => '0803 999 0000']), $headers)->assertCreated();
+    $second = SiteOrder::where('phone', '!=', $order->phone)->first();
+    paystackNotice($this, $second->payment_reference)->assertOk();
+    Notification::fake();
+    $this->patchJson("/api/me/site/orders/{$second->id}", ['status' => 'cancelled'])->assertOk();
+    Notification::assertSentOnDemandTimes(RezlifyEmail::class, 1);
 });

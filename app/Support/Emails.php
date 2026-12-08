@@ -24,6 +24,68 @@ class Emails
 
     /* ----------------------------- website orders ----------------------------- */
 
+    /** The business moved a website order on: the customer is told if they left an email. A paid cancellation is covered by the refund email. */
+    public static function siteOrderStatus(SiteOrder $order): void
+    {
+        if (! $order->email || ! in_array($order->status, [SiteOrder::CONFIRMED, SiteOrder::COMPLETED, SiteOrder::CANCELLED], true)) {
+            return;
+        }
+        if ($order->status === SiteOrder::CANCELLED && in_array($order->payment_status, [SiteOrder::REFUND_DUE, SiteOrder::REFUNDED], true)) {
+            return;
+        }
+        $order->loadMissing('site');
+        $shop = $order->site?->title;
+        $pickup = $order->delivery_method === 'pickup';
+
+        [$subject, $title, $lines] = match ($order->status) {
+            SiteOrder::CONFIRMED => [
+                "{$shop} confirmed your order {$order->code}",
+                'Your order is confirmed',
+                ["{$shop} has confirmed order {$order->code}.", $pickup ? 'They will tell you when it is ready to pick up.' : 'They will arrange delivery with you.'],
+            ],
+            SiteOrder::COMPLETED => [
+                "Your order {$order->code} with {$shop} is done",
+                'Your order is done',
+                ["{$shop} has marked order {$order->code} as done.", 'If something is not right, contact them on the phone number on their website.'],
+            ],
+            default => [
+                "Your order {$order->code} with {$shop} was cancelled",
+                'Your order was cancelled',
+                ["{$shop} could not complete order {$order->code}, so it was cancelled.", 'Nothing was charged on the website. You can order again or contact them.'],
+            ],
+        };
+
+        try {
+            \Illuminate\Support\Facades\Notification::route('mail', $order->email)->notify(new RezlifyEmail('site_order_status', $subject, $title, $lines));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** The customer's money for a website order is on its way back to them. */
+    public static function siteOrderRefunded(SiteOrder $order): void
+    {
+        if (! $order->email) {
+            return;
+        }
+        $order->loadMissing('site');
+        $total = self::naira((int) $order->amount_paid);
+
+        try {
+            \Illuminate\Support\Facades\Notification::route('mail', $order->email)->notify(new RezlifyEmail(
+                'site_order_refund',
+                "Your refund for order {$order->code}",
+                'Your money is on its way back',
+                [
+                    "Order {$order->code} with {$order->site?->title} could not be completed, so we are refunding your {$total}.",
+                    'It goes back to the card or bank account you paid with. Your bank can take a few days to show it.',
+                ],
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     /** A visitor ordered on a business website: the owner hears at once; the customer gets their code if they left an email. */
     public static function siteOrderPlaced(SiteOrder $order, bool $paid = false): void
     {
