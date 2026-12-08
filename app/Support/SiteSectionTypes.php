@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Support;
+
+/** The kinds of section a page can hold. What each one looks like is chosen by its "variant". */
+class SiteSectionTypes
+{
+    public const TYPES = [
+        'hero', 'about', 'services', 'products', 'gallery', 'reviews', 'faq', 'contact', 'give', 'events',
+        'team', 'pricing', 'stats', 'logos', 'steps', 'cta', 'text', 'map', 'sermons', 'ministries',
+        'listings', 'menu', 'footer',
+    ];
+
+    /** Names that would clash with our own addresses. */
+    public const RESERVED_NAMES = ['www', 'api', 'app', 'admin', 'mail', 'blog', 'help', 'support', 'shop', 'store', 'static', 'cdn', 'rezlify'];
+
+    /** The colours an owner may change; each a #RRGGBB value. */
+    public const COLOUR_KEYS = ['accent', 'button', 'button_text', 'background', 'text'];
+
+    public const MAX_PAGES = 12;
+
+    public const MAX_SECTIONS_PER_PAGE = 40;
+
+    /** The most a section's words, photos and items may take up when saved. */
+    public const MAX_CONTENT_BYTES = 60000;
+}

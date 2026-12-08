@@ -1,0 +1,316 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Shop;
+use App\Models\Site;
+use App\Models\SiteProduct;
+use App\Models\SiteProductOption;
+use App\Support\ImageStore;
+use App\Support\SiteUnits;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The owner's products. Money coming in is in naira (like the forms); everything going out is in kobo.
+ *
+ *   GET    /api/me/site/products
+ *   POST   /api/me/site/products              { name, description?, price_naira, compare_at_price_naira?, unit?, min_quantity?,
+ *                                               quantity_step?, track_stock?, stock?, is_visible?, options?: [{ name, kind, values: [{ label, swatch? }] }] }
+ *   PATCH  /api/me/site/products/{id}         the same fields, without options
+ *   PUT    /api/me/site/products/{id}/options { options: [...] }   replaces the options and rebuilds every variant (their stock and prices start again)
+ *   PATCH  /api/me/site/products/{id}/variants/{variant}   { price_naira? (null = the product's price), stock?, sku?, is_visible? }
+ *   POST   /api/me/site/products/{id}/photos  multipart photos[]   (up to 8 per product)
+ *   PATCH  /api/me/site/products/{id}/photos  { keep: [paths in the order wanted] }
+ *   POST   /api/me/site/products/order        { ids[] }
+ *   DELETE /api/me/site/products/{id}
+ */
+class SiteProductController extends Controller
+{
+    public const MAX_PRODUCTS = 300;
+
+    public const MAX_PHOTOS = 8;
+
+    public const MAX_OPTIONS = 3;
+
+    public const MAX_VARIANTS = 100;
+
+    public function index(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+
+        return response()->json([
+            'data' => $site->products()->get()->map(fn (SiteProduct $product) => $product->present(owner: true))->values(),
+            'units' => SiteUnits::options(),
+            'max' => self::MAX_PRODUCTS,
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        if ($site->products()->count() >= self::MAX_PRODUCTS) {
+            throw ValidationException::withMessages(['name' => 'You can have up to '.self::MAX_PRODUCTS.' products.']);
+        }
+
+        $data = $this->validated($request, creating: true);
+        $options = $data['options'] ?? [];
+        unset($data['options']);
+
+        $product = DB::transaction(function () use ($site, $data, $options) {
+            $product = new SiteProduct($this->columns($data));
+            if (! array_key_exists('min_quantity', $data) && ! array_key_exists('quantity_step', $data)) {
+                $product->applyUnitDefaults();
+            }
+            $product->slug = $this->freeSlug($site, Str::slug($data['name']) ?: 'product');
+            $product->position = (int) $site->products()->max('position') + 1;
+            $product->site_id = $site->id;
+            $product->save();
+            $this->replaceOptions($product, $options);
+
+            return $product;
+        });
+        $site->touch();
+
+        return response()->json(['data' => $product->fresh()->present(owner: true), 'message' => 'Product added.'], 201);
+    }
+
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+
+        $data = $this->validated($request, creating: false);
+        $product->fill($this->columns($data));
+        if (isset($data['unit']) && ! array_key_exists('min_quantity', $data) && ! array_key_exists('quantity_step', $data) && $product->isDirty('unit')) {
+            $product->applyUnitDefaults();
+        }
+        $product->save();
+        $site->touch();
+
+        return response()->json(['data' => $product->fresh()->present(owner: true)]);
+    }
+
+    public function options(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+
+        $request->validate(['options' => ['present', 'array', 'max:'.self::MAX_OPTIONS], ...$this->optionRules()]);
+        DB::transaction(fn () => $this->replaceOptions($product, $request->input('options')));
+        $site->touch();
+
+        return response()->json(['data' => $product->fresh()->present(owner: true)]);
+    }
+
+    public function variant(Request $request, int $id, int $variantId): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+        $variant = $product->variants()->whereKey($variantId)->firstOrFail();
+
+        $data = $request->validate([
+            'price_naira' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
+            'stock' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:1000000'],
+            'sku' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'is_visible' => ['sometimes', 'boolean'],
+        ]);
+
+        if (array_key_exists('price_naira', $data)) {
+            $variant->price = $data['price_naira'] === null ? null : $data['price_naira'] * 100;
+        }
+        foreach (['stock', 'sku', 'is_visible'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $variant->{$field} = $data[$field];
+            }
+        }
+        $variant->save();
+        $site->touch();
+
+        return response()->json(['data' => $product->fresh()->present(owner: true)]);
+    }
+
+    public function addPhotos(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+
+        $request->validate([
+            'photos' => ['required', 'array', 'min:1', 'max:'.self::MAX_PHOTOS],
+            'photos.*' => ['image', 'max:8192'],
+        ], ['photos.*.image' => 'Photos must be pictures (JPG, PNG or WebP).', 'photos.*.max' => 'Each photo can be up to 8 MB.']);
+
+        $paths = $product->photos ?? [];
+        if (count($paths) + count($request->file('photos')) > self::MAX_PHOTOS) {
+            throw ValidationException::withMessages(['photos' => 'A product can have up to '.self::MAX_PHOTOS.' photos.']);
+        }
+        foreach ($request->file('photos') as $file) {
+            $paths[] = ImageStore::store($file, "sites/{$site->id}/products")['path'];
+        }
+        $product->update(['photos' => $paths]);
+        $site->touch();
+
+        return response()->json(['data' => $product->fresh()->present(owner: true)], 201);
+    }
+
+    public function keepPhotos(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+
+        $request->validate(['keep' => ['present', 'array', 'max:'.self::MAX_PHOTOS], 'keep.*' => ['string']]);
+        $current = $product->photos ?? [];
+        $keep = collect($request->input('keep'))->filter(fn ($path) => in_array($path, $current, true))->unique()->values()->all();
+
+        Storage::disk(ImageStore::disk())->delete(array_values(array_diff($current, $keep)));
+        $product->update(['photos' => $keep]);
+        $site->touch();
+
+        return response()->json(['data' => $product->fresh()->present(owner: true)]);
+    }
+
+    public function order(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $request->validate(['ids' => ['required', 'array', 'max:'.self::MAX_PRODUCTS], 'ids.*' => ['integer']]);
+        $ids = array_map('intval', $request->input('ids'));
+
+        $mine = $site->products()->pluck('id')->all();
+        sort($mine);
+        $given = $ids;
+        sort($given);
+        if ($given !== $mine) {
+            throw ValidationException::withMessages(['ids' => 'The list must have each product exactly once.']);
+        }
+        foreach ($ids as $position => $id) {
+            $site->products()->whereKey($id)->update(['position' => $position]);
+        }
+
+        return response()->json(['data' => $site->products()->get()->map(fn (SiteProduct $product) => $product->present(owner: true))->values()]);
+    }
+
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+
+        Storage::disk(ImageStore::disk())->delete($product->photos ?? []);
+        $product->delete();
+        $site->touch();
+
+        return response()->json(['message' => 'Product removed.']);
+    }
+
+    /* --------------------------------- helpers -------------------------------- */
+
+    private function validated(Request $request, bool $creating): array
+    {
+        $required = $creating ? 'required' : 'sometimes';
+
+        $data = $request->validate([
+            'name' => [$required, 'string', 'max:120'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
+            'price_naira' => [$required, 'integer', 'min:1', 'max:100000000'],
+            'compare_at_price_naira' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
+            'unit' => ['sometimes', Rule::in(array_keys(SiteUnits::UNITS))],
+            'min_quantity' => ['sometimes', 'numeric', 'gt:0', 'max:100000'],
+            'quantity_step' => ['sometimes', 'numeric', 'gt:0', 'max:100000'],
+            'track_stock' => ['sometimes', 'boolean'],
+            'stock' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:1000000'],
+            'is_visible' => ['sometimes', 'boolean'],
+            ...($creating ? ['options' => ['sometimes', 'array', 'max:'.self::MAX_OPTIONS], ...$this->optionRules()] : []),
+        ], [
+            'price_naira.min' => 'Give the price in naira, at least ₦1.',
+            'min_quantity.gt' => 'The least a customer can buy must be more than zero.',
+            'quantity_step.gt' => 'The step must be more than zero.',
+        ]);
+
+        if (isset($data['compare_at_price_naira'], $data['price_naira']) && $data['compare_at_price_naira'] <= $data['price_naira']) {
+            throw ValidationException::withMessages(['compare_at_price_naira' => 'The "was" price must be more than the price.']);
+        }
+
+        return $data;
+    }
+
+    private function optionRules(): array
+    {
+        return [
+            'options.*.name' => ['required', 'string', 'max:40'],
+            'options.*.kind' => ['required', Rule::in(SiteProductOption::KINDS)],
+            'options.*.values' => ['required', 'array', 'min:1', 'max:20'],
+            'options.*.values.*.label' => ['required', 'string', 'max:40'],
+            'options.*.values.*.swatch' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+        ];
+    }
+
+    /** Naira in the request become kobo in the table; the other fields pass straight through. */
+    private function columns(array $data): array
+    {
+        $columns = collect($data)->only(['name', 'description', 'unit', 'min_quantity', 'quantity_step', 'track_stock', 'stock', 'is_visible'])->all();
+        if (array_key_exists('price_naira', $data)) {
+            $columns['price'] = $data['price_naira'] * 100;
+        }
+        if (array_key_exists('compare_at_price_naira', $data)) {
+            $columns['compare_at_price'] = $data['compare_at_price_naira'] === null ? null : $data['compare_at_price_naira'] * 100;
+        }
+
+        return $columns;
+    }
+
+    /** @param  array<int, array{name: string, kind: string, values: array<int, array{label: string, swatch?: ?string}>}>  $options */
+    private function replaceOptions(SiteProduct $product, array $options): void
+    {
+        $combinations = array_product(array_map(fn (array $option) => count($option['values']), $options) ?: [1]);
+        if ($combinations > self::MAX_VARIANTS) {
+            throw ValidationException::withMessages(['options' => 'That makes '.$combinations.' combinations. The most is '.self::MAX_VARIANTS.'.']);
+        }
+
+        $product->options()->delete();
+        $product->variants()->delete();
+
+        foreach ($options as $option) {
+            $values = [];
+            foreach ($option['values'] as $value) {
+                $swatch = $option['kind'] === 'colour' ? ($value['swatch'] ?? null) : null;
+                // addOption reads a string key as the swatch colour.
+                if ($swatch) {
+                    $values[$value['label']] = $swatch;
+                } else {
+                    $values[] = $value['label'];
+                }
+            }
+            $product->addOption($option['name'], $option['kind'], $values);
+        }
+    }
+
+    private function mySite(Request $request): Site
+    {
+        $shop = Shop::query()->where('user_id', $request->user()->id)->first();
+        abort_unless($shop, 404, 'Set up your business page first.');
+        abort_unless($shop->site, 404, 'Start your website first.');
+
+        return $shop->site;
+    }
+
+    private function myProduct(Site $site, int $id): SiteProduct
+    {
+        return $site->products()->whereKey($id)->firstOrFail();
+    }
+
+    private function freeSlug(Site $site, string $slug): string
+    {
+        $candidate = $slug;
+        $n = 2;
+        while ($site->products()->where('slug', $candidate)->exists()) {
+            $candidate = $slug.'-'.$n++;
+        }
+
+        return $candidate;
+    }
+}

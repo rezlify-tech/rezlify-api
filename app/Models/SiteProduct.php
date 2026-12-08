@@ -156,6 +156,70 @@ class SiteProduct extends Model
         return $available === null || $quantity <= $available;
     }
 
+    /**
+     * What the website and the editor receive. Money is in kobo (price_naira is for the editor's form).
+     * The owner also sees hidden variants and the stock figures; visitors only see what they can buy.
+     */
+    public function present(bool $owner = false): array
+    {
+        $disk = \Illuminate\Support\Facades\Storage::disk(\App\Support\ImageStore::disk());
+        $options = $this->options()->with('values')->get();
+        $variants = $this->variants()->get()->when(! $owner, fn ($all) => $all->where('is_visible', true))->values();
+
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'slug' => $this->slug,
+            'description' => $this->description,
+            'price' => $this->price,
+            'price_naira' => intdiv($this->price, 100),
+            'compare_at_price' => $this->compare_at_price,
+            'unit' => $this->unit,
+            'min_quantity' => $this->min_quantity,
+            'quantity_step' => $this->quantity_step,
+            'photos' => collect($this->photos ?? [])->map(fn (string $path) => ['path' => $path, 'url' => $disk->url($path)])->all(),
+            'in_stock' => $this->inStock($variants),
+            'options' => $options->map(fn (SiteProductOption $option) => [
+                'id' => $option->id,
+                'name' => $option->name,
+                'kind' => $option->kind,
+                'values' => $option->values->map(fn (SiteProductOptionValue $value) => [
+                    'id' => $value->id, 'label' => $value->label, 'swatch' => $value->swatch,
+                ])->all(),
+            ])->all(),
+            'variants' => $variants->map(fn (SiteProductVariant $variant) => array_filter([
+                'id' => $variant->id,
+                'value_ids' => $variant->value_ids,
+                'label' => $variant->label(),
+                'price' => $this->unitPrice($variant),
+                'in_stock' => ! $this->track_stock || ($variant->stock ?? 0) >= $this->min_quantity,
+            ] + ($owner ? [
+                'sku' => $variant->sku,
+                'stock' => $variant->stock,
+                'own_price' => $variant->price,
+                'is_visible' => $variant->is_visible,
+            ] : []), fn ($value) => $value !== null))->all(),
+        ] + ($owner ? [
+            'track_stock' => $this->track_stock,
+            'stock' => $this->stock,
+            'is_visible' => $this->is_visible,
+            'position' => $this->position,
+        ] : []);
+    }
+
+    /** Whether any way of buying it is still available. */
+    private function inStock($variants): bool
+    {
+        if (! $this->track_stock) {
+            return true;
+        }
+        if ($this->options()->exists()) {
+            return $variants->contains(fn (SiteProductVariant $variant) => ($variant->stock ?? 0) >= $this->min_quantity);
+        }
+
+        return ($this->stock ?? 0) >= $this->min_quantity;
+    }
+
     public function applyUnitDefaults(): void
     {
         if (SiteUnits::exists($this->unit)) {

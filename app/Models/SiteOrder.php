@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\SiteUnits;
+use DomainException;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+
+class SiteOrder extends Model
+{
+    use HasUlids;
+
+    public const NEW = 'new';
+
+    public const CONFIRMED = 'confirmed';
+
+    public const COMPLETED = 'completed';
+
+    public const CANCELLED = 'cancelled';
+
+    /** From each status, where the owner may move an order next. */
+    public const NEXT = [
+        self::NEW => [self::CONFIRMED, self::CANCELLED],
+        self::CONFIRMED => [self::COMPLETED, self::CANCELLED],
+        self::COMPLETED => [],
+        self::CANCELLED => [],
+    ];
+
+    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at'];
+
+    protected function casts(): array
+    {
+        return ['subtotal' => 'integer', 'status_changed_at' => 'datetime'];
+    }
+
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(Site::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(SiteOrderItem::class);
+    }
+
+    /**
+     * Turns the basket into an order. Everything is checked again against the live products and stock,
+     * the price of each line is copied, stock is taken off, and the basket is emptied, all or nothing.
+     * If two customers want the last item, the second is told it is gone.
+     *
+     * @param  array{customer_name: string, phone: string, email?: ?string, delivery_method: string, address?: ?string, note?: ?string}  $customer
+     *
+     * @throws DomainException with a message the customer can read
+     */
+    public static function placeFrom(SiteBasket $basket, array $customer, ?string $ipHash = null): self
+    {
+        return DB::transaction(function () use ($basket, $customer, $ipHash) {
+            $lines = $basket->items()->get();
+            if ($lines->isEmpty()) {
+                throw new DomainException('Your basket is empty.');
+            }
+
+            $order = new self($customer);
+            $order->site_id = $basket->site_id;
+            $order->code = self::freeCode($basket->site_id);
+            $order->subtotal = 0;
+            $order->ip_hash = $ipHash;
+            $order->save();
+
+            foreach ($lines as $line) {
+                // Locked so two checkouts can't both take the last one.
+                $product = SiteProduct::query()->whereKey($line->site_product_id)->lockForUpdate()->first();
+                $variant = $line->site_product_variant_id
+                    ? SiteProductVariant::query()->whereKey($line->site_product_variant_id)->lockForUpdate()->first()
+                    : null;
+
+                if (! $product || ! $product->is_visible || ($line->site_product_variant_id && (! $variant || ! $variant->is_visible))) {
+                    throw new DomainException('Something in your basket is no longer available. Please check it and try again.');
+                }
+                if (! $product->acceptsQuantity($line->quantity, $variant)) {
+                    $name = $product->name.($variant ? ' ('.$variant->label().')' : '');
+                    throw new DomainException("There isn't enough of {$name} left. Please change the amount and try again.");
+                }
+
+                $unitPrice = $product->unitPrice($variant);
+                $order->items()->create([
+                    'site_product_id' => $product->id,
+                    'site_product_variant_id' => $variant?->id,
+                    'name' => $product->name,
+                    'variant_label' => $variant?->label(),
+                    'unit' => $product->unit,
+                    'quantity' => $line->quantity,
+                    'unit_price' => $unitPrice,
+                    'line_total' => (int) round($unitPrice * $line->quantity),
+                ]);
+
+                if ($product->track_stock) {
+                    $variant
+                        ? $variant->update(['stock' => ($variant->stock ?? 0) - $line->quantity])
+                        : $product->update(['stock' => ($product->stock ?? 0) - $line->quantity]);
+                }
+            }
+
+            $order->update(['subtotal' => (int) $order->items()->sum('line_total')]);
+            $basket->clear();
+
+            return $order->fresh('items');
+        });
+    }
+
+    /**
+     * Moves the order on. Cancelling puts the stock back.
+     *
+     * @throws DomainException when the move isn't allowed
+     */
+    public function moveTo(string $status): void
+    {
+        if (! in_array($status, self::NEXT[$this->status] ?? [], true)) {
+            throw new DomainException("An order that is {$this->status} can't be marked {$status}.");
+        }
+
+        DB::transaction(function () use ($status) {
+            if ($status === self::CANCELLED) {
+                $this->putStockBack();
+            }
+            $this->update(['status' => $status, 'status_changed_at' => now()]);
+        });
+    }
+
+    private function putStockBack(): void
+    {
+        foreach ($this->items()->get() as $item) {
+            $product = $item->site_product_id ? SiteProduct::query()->whereKey($item->site_product_id)->lockForUpdate()->first() : null;
+            if (! $product || ! $product->track_stock) {
+                continue;
+            }
+            $variant = $item->site_product_variant_id ? SiteProductVariant::query()->whereKey($item->site_product_variant_id)->lockForUpdate()->first() : null;
+
+            if ($variant) {
+                $variant->update(['stock' => ($variant->stock ?? 0) + $item->quantity]);
+            } elseif (! $item->site_product_variant_id) {
+                $product->update(['stock' => ($product->stock ?? 0) + $item->quantity]);
+            }
+        }
+    }
+
+    public function present(bool $owner = false): array
+    {
+        return [
+            'id' => $this->id,
+            'code' => $this->code,
+            'status' => $this->status,
+            'payment_status' => $this->payment_status,
+            'delivery_method' => $this->delivery_method,
+            'subtotal' => $this->subtotal,
+            'created_at' => $this->created_at?->toIso8601String(),
+            'items' => $this->items->map(fn (SiteOrderItem $item) => [
+                'name' => $item->name,
+                'variant' => $item->variant_label,
+                'quantity' => $item->quantity,
+                'quantity_label' => SiteUnits::label($item->unit, $item->quantity),
+                'unit_price' => $item->unit_price,
+                'line_total' => $item->line_total,
+            ])->all(),
+        ] + ($owner ? [
+            'customer_name' => $this->customer_name,
+            'phone' => $this->phone,
+            'email' => $this->email,
+            'address' => $this->address,
+            'note' => $this->note,
+            'next' => self::NEXT[$this->status] ?? [],
+        ] : []);
+    }
+
+    private static function freeCode(string $siteId): string
+    {
+        do {
+            // No 0, O, 1, I or L: easy to read out loud.
+            $code = '';
+            for ($i = 0; $i < 6; $i++) {
+                $code .= 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[random_int(0, 30)];
+            }
+        } while (self::query()->where('site_id', $siteId)->where('code', $code)->exists());
+
+        return $code;
+    }
+}

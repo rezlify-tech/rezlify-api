@@ -61,6 +61,11 @@ class Site extends Model
         return $this->hasMany(SiteBasket::class);
     }
 
+    public function orders(): HasMany
+    {
+        return $this->hasMany(SiteOrder::class)->latest();
+    }
+
     public function socialLinks(): HasMany
     {
         return $this->hasMany(SiteSocialLink::class)->orderBy('position');
@@ -84,6 +89,45 @@ class Site extends Model
             }
             $this->socialLinks()->create(['platform' => $platform, 'url' => $url, 'position' => $position++]);
         }
+    }
+
+    /** Everything the owner edits: all pages and sections, hidden ones included. */
+    public function present(): array
+    {
+        return [
+            'id' => $this->id,
+            'template_key' => $this->template_key,
+            'mode' => $this->mode,
+            'colors' => $this->colors ?? [],
+            'title' => $this->title,
+            'tagline' => $this->tagline,
+            'logo_path' => $this->logo_path,
+            'contact' => $this->contact ?? [],
+            'name' => $this->name,
+            'published_at' => $this->published_at?->toIso8601String(),
+            'has_unpublished_changes' => $this->hasUnpublishedChanges(),
+            'social' => $this->socialLinks->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
+            'pages' => $this->pages()->with('sections')->get()->map(fn (SitePage $page) => [
+                'id' => $page->id,
+                'key' => $page->key,
+                'slug' => $page->slug,
+                'title' => $page->title,
+                'position' => $page->position,
+                'is_visible' => $page->is_visible,
+                'show_in_menu' => $page->show_in_menu,
+                'seo_title' => $page->seo_title,
+                'seo_description' => $page->seo_description,
+                'sections' => $page->sections->map(fn (SiteSection $section) => [
+                    'id' => $section->id,
+                    'type' => $section->type,
+                    'variant' => $section->variant,
+                    'position' => $section->position,
+                    'is_visible' => $section->is_visible,
+                    'content' => $section->content,
+                    'settings' => $section->settings ?? [],
+                ])->all(),
+            ])->all(),
+        ];
     }
 
     /** The pages and sections the public may see, in order, hidden ones left out. */
@@ -110,22 +154,46 @@ class Site extends Model
             ])->all();
     }
 
+    /** What the public would see if the owner published right now. */
+    public function snapshot(): array
+    {
+        return [
+            'template_key' => $this->template_key,
+            'mode' => $this->mode,
+            'colors' => $this->colors ?? [],
+            'title' => $this->title,
+            'tagline' => $this->tagline,
+            'logo_path' => $this->logo_path,
+            'contact' => $this->contact ?? [],
+            'social' => $this->socialLinks()->get()->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
+            'pages' => $this->visibleTree(),
+        ];
+    }
+
+    /** True when editing has changed something the public doesn't see yet. */
+    public function hasUnpublishedChanges(): bool
+    {
+        return $this->published === null
+            || json_encode(self::canonical($this->snapshot())) !== json_encode(self::canonical($this->published));
+    }
+
+    /** Sorts object keys at every level (the database may store them in another order); lists keep their order. */
+    private static function canonical(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        $value = array_map(fn ($item) => self::canonical($item), $value);
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
+    }
+
     /** Takes the snapshot the public sees. Editing afterwards changes nothing until this runs again. */
     public function publish(): void
     {
-        $this->forceFill([
-            'published' => [
-                'template_key' => $this->template_key,
-                'mode' => $this->mode,
-                'colors' => $this->colors ?? [],
-                'title' => $this->title,
-                'tagline' => $this->tagline,
-                'logo_path' => $this->logo_path,
-                'contact' => $this->contact ?? [],
-                'social' => $this->socialLinks->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
-                'pages' => $this->visibleTree(),
-            ],
-            'published_at' => now(),
-        ])->save();
+        $this->forceFill(['published' => $this->snapshot(), 'published_at' => now()])->save();
     }
 }

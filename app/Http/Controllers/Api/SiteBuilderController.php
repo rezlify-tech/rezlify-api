@@ -1,0 +1,389 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Shop;
+use App\Models\Site;
+use App\Models\SitePage;
+use App\Models\SiteSection;
+use App\Models\SiteSocialLink;
+use App\Support\SiteSectionTypes;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The owner's website builder.
+ *
+ *   GET    /api/me/site                                   everything being edited (404 until started)
+ *   POST   /api/me/site            { template_key, mode?, title, name? }     start the website
+ *   PATCH  /api/me/site            { mode?, colors?, title?, tagline?, logo_path?, contact?, name? }
+ *   PUT    /api/me/site/social     { links: { facebook: "gracechapel", whatsapp: "0814…" } }
+ *   POST   /api/me/site/publish                           what the public sees becomes what is edited now
+ *
+ *   POST   /api/me/site/pages                  { title, show_in_menu? }
+ *   PATCH  /api/me/site/pages/{id}             { title?, slug?, is_visible?, show_in_menu?, seo_title?, seo_description? }
+ *   DELETE /api/me/site/pages/{id}             (the home page stays)
+ *   POST   /api/me/site/pages/order            { ids[] }
+ *
+ *   POST   /api/me/site/pages/{id}/sections    { type, variant, content?, settings? }
+ *   PATCH  /api/me/site/sections/{id}          { variant?, is_visible?, content?, settings? }
+ *   DELETE /api/me/site/sections/{id}
+ *   POST   /api/me/site/pages/{id}/sections/order   { ids[] }
+ *
+ * Editing never changes the live website; only publishing does.
+ */
+class SiteBuilderController extends Controller
+{
+    public function show(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->mySite($request)->present()]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $shop = $this->myShop($request);
+        abort_if($shop->site()->exists(), 422, 'You already have a website.');
+
+        $data = $request->validate([
+            'template_key' => ['required', 'string', 'regex:/^[a-z0-9-]{2,40}$/'],
+            'mode' => ['sometimes', Rule::in(['light', 'dark'])],
+            'title' => ['required', 'string', 'max:80'],
+            'name' => $this->nameRules(null),
+        ]);
+
+        $site = $shop->site()->create($data + ['mode' => 'dark']);
+        $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
+
+        return response()->json(['data' => $site->fresh()->present(), 'message' => 'Your website is started.'], 201);
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+
+        $data = $request->validate([
+            'mode' => ['sometimes', Rule::in(['light', 'dark'])],
+            'colors' => ['sometimes', 'nullable', 'array'],
+            'colors.*' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'title' => ['sometimes', 'string', 'max:80'],
+            'tagline' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'logo_path' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'contact' => ['sometimes', 'nullable', 'array'],
+            'contact.phone' => ['nullable', 'string', 'max:30'],
+            'contact.whatsapp' => ['nullable', 'string', 'max:30'],
+            'contact.email' => ['nullable', 'email', 'max:160'],
+            'contact.address' => ['nullable', 'string', 'max:200'],
+            'contact.hours' => ['nullable', 'string', 'max:200'],
+            'name' => $this->nameRules($site),
+        ], [
+            'colors.*.regex' => 'Colours look like #1B1B1B.',
+        ]);
+
+        if (isset($data['colors'])) {
+            $unknown = array_diff(array_keys($data['colors']), SiteSectionTypes::COLOUR_KEYS);
+            if ($unknown !== []) {
+                throw ValidationException::withMessages(['colors' => 'You can change: '.implode(', ', SiteSectionTypes::COLOUR_KEYS).'.']);
+            }
+        }
+        if (isset($data['contact'])) {
+            $data['contact'] = array_filter($data['contact'], fn ($value) => $value !== null && $value !== '');
+        }
+
+        $site->fill($data)->save();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    public function social(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+
+        $request->validate([
+            'links' => ['present', 'array', 'max:'.count(SiteSocialLink::PLATFORMS)],
+            'links.*' => ['nullable', 'string', 'max:300'],
+        ]);
+        $links = $request->input('links');
+
+        $unknown = array_diff(array_keys($links), array_keys(SiteSocialLink::PLATFORMS));
+        if ($unknown !== []) {
+            throw ValidationException::withMessages(['links' => 'We don\'t have: '.implode(', ', $unknown).'.']);
+        }
+
+        // A value that can't become a safe link is an error the owner should see, not a silent drop.
+        foreach ($links as $platform => $value) {
+            if (trim((string) $value) !== '' && SiteSocialLink::normalise($platform, (string) $value) === null) {
+                throw ValidationException::withMessages(["links.$platform" => 'That doesn\'t look like a valid '.$platform.' link.']);
+            }
+        }
+
+        $site->syncSocialLinks($links);
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    public function publish(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        abort_unless($site->name, 422, 'Choose your website address first.');
+        abort_if($site->suspended_at, 403, 'Your website is switched off. Contact us to find out why.');
+
+        $hasVisibleSection = $site->sections()->where('site_sections.is_visible', true)->exists();
+        abort_unless($hasVisibleSection, 422, 'Add at least one section before publishing.');
+
+        $site->publish();
+
+        return response()->json(['data' => $site->fresh()->present(), 'message' => 'Your website is live.']);
+    }
+
+    /* ---------------------------------- pages --------------------------------- */
+
+    public function storePage(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        if ($site->pages()->count() >= SiteSectionTypes::MAX_PAGES) {
+            throw ValidationException::withMessages(['title' => 'You can have up to '.SiteSectionTypes::MAX_PAGES.' pages.']);
+        }
+
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:80'],
+            'show_in_menu' => ['sometimes', 'boolean'],
+        ]);
+
+        $slug = $this->freeSlug($site, Str::slug($data['title']) ?: 'page');
+        $page = $site->pages()->create($data + [
+            'key' => $slug,
+            'slug' => $slug,
+            'position' => (int) $site->pages()->max('position') + 1,
+        ]);
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present(), 'created' => $page->id], 201);
+    }
+
+    public function updatePage(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $page = $site->pages()->whereKey($id)->firstOrFail();
+
+        $data = $request->validate([
+            'title' => ['sometimes', 'string', 'max:80'],
+            'slug' => ['sometimes', 'string', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', 'max:60'],
+            'is_visible' => ['sometimes', 'boolean'],
+            'show_in_menu' => ['sometimes', 'boolean'],
+            'seo_title' => ['sometimes', 'nullable', 'string', 'max:70'],
+            'seo_description' => ['sometimes', 'nullable', 'string', 'max:160'],
+        ]);
+
+        if ($page->key === 'home') {
+            // The home page is always the front door: it keeps its address and stays on.
+            unset($data['slug']);
+            if (($data['is_visible'] ?? true) === false) {
+                throw ValidationException::withMessages(['is_visible' => 'The home page can\'t be hidden.']);
+            }
+        } elseif (isset($data['slug']) && $site->pages()->where('slug', $data['slug'])->whereKeyNot($page->id)->exists()) {
+            throw ValidationException::withMessages(['slug' => 'Another page already uses that address.']);
+        }
+
+        $page->update($data);
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    public function destroyPage(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $page = $site->pages()->whereKey($id)->firstOrFail();
+        abort_if($page->key === 'home', 422, 'The home page can\'t be removed.');
+
+        $page->delete();
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    public function orderPages(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $ids = $this->idList($request);
+
+        $mine = $site->pages()->pluck('id')->all();
+        $this->assertSameSet($ids, $mine);
+
+        foreach ($ids as $position => $id) {
+            $site->pages()->whereKey($id)->update(['position' => $position]);
+        }
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    /* -------------------------------- sections -------------------------------- */
+
+    public function storeSection(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $page = $site->pages()->whereKey($id)->firstOrFail();
+
+        if ($page->sections()->count() >= SiteSectionTypes::MAX_SECTIONS_PER_PAGE) {
+            throw ValidationException::withMessages(['type' => 'This page is full. Remove a section to add another.']);
+        }
+
+        $data = $request->validate([
+            'type' => ['required', Rule::in(SiteSectionTypes::TYPES)],
+            'variant' => ['required', 'string', 'regex:/^[a-z0-9-]{1,30}$/'],
+            'content' => ['sometimes', 'array'],
+            'settings' => ['sometimes', 'array', 'max:20'],
+        ]);
+        $this->checkSize($data['content'] ?? []);
+        $this->checkSettings($data['settings'] ?? []);
+
+        $page->sections()->create([
+            'type' => $data['type'],
+            'variant' => $data['variant'],
+            'content' => $data['content'] ?? [],
+            'settings' => $data['settings'] ?? [],
+            'position' => (int) $page->sections()->max('position') + 1,
+        ]);
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()], 201);
+    }
+
+    public function updateSection(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $section = $this->mySection($site, $id);
+
+        $data = $request->validate([
+            'variant' => ['sometimes', 'string', 'regex:/^[a-z0-9-]{1,30}$/'],
+            'is_visible' => ['sometimes', 'boolean'],
+            'content' => ['sometimes', 'array'],
+            'settings' => ['sometimes', 'array', 'max:20'],
+        ]);
+        $this->checkSize($data['content'] ?? []);
+        $this->checkSettings($data['settings'] ?? []);
+
+        // Settings are merged, so switching off one moving part leaves the others alone.
+        if (array_key_exists('settings', $data)) {
+            $data['settings'] = array_merge($section->settings ?? [], $data['settings']);
+        }
+
+        $section->update($data);
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    public function destroySection(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $this->mySection($site, $id)->delete();
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    public function orderSections(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $page = $site->pages()->whereKey($id)->firstOrFail();
+        $ids = $this->idList($request);
+
+        $this->assertSameSet($ids, $page->sections()->pluck('id')->all());
+
+        foreach ($ids as $position => $sectionId) {
+            $page->sections()->whereKey($sectionId)->update(['position' => $position]);
+        }
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    /* --------------------------------- helpers -------------------------------- */
+
+    private function myShop(Request $request): Shop
+    {
+        $shop = Shop::query()->where('user_id', $request->user()->id)->first();
+        abort_unless($shop, 404, 'Set up your business page first.');
+
+        return $shop;
+    }
+
+    private function mySite(Request $request): Site
+    {
+        $site = $this->myShop($request)->site;
+        abort_unless($site, 404, 'Start your website first.');
+
+        return $site;
+    }
+
+    private function mySection(Site $site, int $id): SiteSection
+    {
+        return $site->sections()->where('site_sections.id', $id)->firstOrFail();
+    }
+
+    private function nameRules(?Site $site): array
+    {
+        return [
+            $site ? 'sometimes' : 'nullable',
+            'nullable',
+            'string',
+            'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/',
+            'min:3',
+            'max:30',
+            Rule::notIn(SiteSectionTypes::RESERVED_NAMES),
+            Rule::unique('sites', 'name')->ignore($site?->id, 'id'),
+        ];
+    }
+
+    private function freeSlug(Site $site, string $slug): string
+    {
+        $candidate = $slug;
+        $n = 2;
+        while ($site->pages()->where(fn ($q) => $q->where('slug', $candidate)->orWhere('key', $candidate))->exists()) {
+            $candidate = $slug.'-'.$n++;
+        }
+
+        return $candidate;
+    }
+
+    /** @return array<int, int> */
+    private function idList(Request $request): array
+    {
+        $request->validate(['ids' => ['required', 'array', 'max:60'], 'ids.*' => ['integer']]);
+
+        return array_map('intval', $request->input('ids'));
+    }
+
+    private function assertSameSet(array $given, array $mine): void
+    {
+        sort($given);
+        sort($mine);
+        if ($given !== $mine) {
+            throw ValidationException::withMessages(['ids' => 'The list must have each item exactly once.']);
+        }
+    }
+
+    private function checkSize(array $content): void
+    {
+        if (strlen((string) json_encode($content)) > SiteSectionTypes::MAX_CONTENT_BYTES) {
+            throw ValidationException::withMessages(['content' => 'This section holds too much. Shorten it or split it in two.']);
+        }
+    }
+
+    /** Settings are small on/off or choice values: marquee, animations, rail… */
+    private function checkSettings(array $settings): void
+    {
+        foreach ($settings as $key => $value) {
+            if (! is_string($key) || ! preg_match('/^[a-z0-9_]{1,30}$/', $key) || ! (is_bool($value) || is_int($value) || (is_string($value) && strlen($value) <= 40))) {
+                throw ValidationException::withMessages(['settings' => 'Options are simple on/off or short choices.']);
+            }
+        }
+    }
+}

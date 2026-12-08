@@ -116,6 +116,17 @@ Route::middleware('throttle:api')->group(function () {
     // "Talk to our experts": a custom website built and hosted by our team
     Route::get('/site-requests/options', [\App\Http\Controllers\Api\SiteRequestController::class, 'options']);
     Route::post('/site-requests', [\App\Http\Controllers\Api\SiteRequestController::class, 'store'])->middleware('throttle:5,60,post-site-requests');
+    // A business website, as published.
+    Route::get('/sites/{name}', [\App\Http\Controllers\Api\PublicSiteController::class, 'show'])->where('name', '[a-z0-9-]{3,30}');
+    // Its shop window and basket (no account needed).
+    Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'products'])->where('name', '[a-z0-9-]{3,30}');
+    Route::get('/sites/{name}/products/{slug}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'product'])->where(['name' => '[a-z0-9-]{3,30}', 'slug' => '[a-z0-9-]{1,140}']);
+    Route::get('/sites/{name}/basket', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'basket'])->where('name', '[a-z0-9-]{3,30}');
+    Route::post('/sites/{name}/basket/items', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'addItem'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:60,1,post-site-basket-items');
+    Route::patch('/sites/{name}/basket/items/{id}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'setItem'])->where(['name' => '[a-z0-9-]{3,30}', 'id' => '[0-9]+'])->middleware('throttle:120,1,patch-site-basket-items');
+    Route::delete('/sites/{name}/basket/items/{id}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'removeItem'])->where(['name' => '[a-z0-9-]{3,30}', 'id' => '[0-9]+'])->middleware('throttle:120,1,delete-site-basket-items');
+    Route::post('/sites/{name}/checkout', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'checkout'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-checkout');
+    Route::get('/sites/{name}/orders/{code}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'order'])->where(['name' => '[a-z0-9-]{3,30}', 'code' => '[A-Za-z0-9]{6,8}'])->middleware('throttle:30,1,get-site-orders-code');
     // The feed: only while staff have it switched on (Settings → Feed).
     Route::middleware(EnsureFeedOn::class)->group(function () {
         Route::get('/feed', [PostController::class, 'feed']);
@@ -164,6 +175,32 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/lawyer', [LawyerController::class, 'mine']);
     Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60,post-me-lawyer');
     Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-lawyer-payment');
+    // The website builder
+    Route::get('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'show']);
+    Route::post('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'store'])->middleware('throttle:10,60,post-me-site');
+    Route::patch('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'update'])->middleware('throttle:120,60,patch-me-site');
+    Route::put('/me/site/social', [\App\Http\Controllers\Api\SiteBuilderController::class, 'social'])->middleware('throttle:60,60,put-me-site-social');
+    Route::post('/me/site/publish', [\App\Http\Controllers\Api\SiteBuilderController::class, 'publish'])->middleware('throttle:30,60,post-me-site-publish');
+    Route::post('/me/site/pages', [\App\Http\Controllers\Api\SiteBuilderController::class, 'storePage'])->middleware('throttle:60,60,post-me-site-pages');
+    Route::post('/me/site/pages/order', [\App\Http\Controllers\Api\SiteBuilderController::class, 'orderPages']);
+    Route::patch('/me/site/pages/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'updatePage'])->whereNumber('id')->middleware('throttle:120,60,patch-me-site-pages-id');
+    Route::delete('/me/site/pages/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'destroyPage'])->whereNumber('id');
+    Route::post('/me/site/pages/{id}/sections', [\App\Http\Controllers\Api\SiteBuilderController::class, 'storeSection'])->whereNumber('id')->middleware('throttle:120,60,post-me-site-sections');
+    Route::post('/me/site/pages/{id}/sections/order', [\App\Http\Controllers\Api\SiteBuilderController::class, 'orderSections'])->whereNumber('id');
+    Route::patch('/me/site/sections/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'updateSection'])->whereNumber('id')->middleware('throttle:300,60,patch-me-site-sections-id');
+    Route::delete('/me/site/sections/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'destroySection'])->whereNumber('id');
+    Route::get('/me/site/products', [\App\Http\Controllers\Api\SiteProductController::class, 'index']);
+    Route::post('/me/site/products', [\App\Http\Controllers\Api\SiteProductController::class, 'store'])->middleware('throttle:120,60,post-me-site-products');
+    Route::post('/me/site/products/order', [\App\Http\Controllers\Api\SiteProductController::class, 'order']);
+    Route::patch('/me/site/products/{id}', [\App\Http\Controllers\Api\SiteProductController::class, 'update'])->whereNumber('id')->middleware('throttle:300,60,patch-me-site-products-id');
+    Route::delete('/me/site/products/{id}', [\App\Http\Controllers\Api\SiteProductController::class, 'destroy'])->whereNumber('id');
+    Route::put('/me/site/products/{id}/options', [\App\Http\Controllers\Api\SiteProductController::class, 'options'])->whereNumber('id')->middleware('throttle:60,60,put-me-site-products-options');
+    Route::patch('/me/site/products/{id}/variants/{variantId}', [\App\Http\Controllers\Api\SiteProductController::class, 'variant'])->whereNumber(['id', 'variantId'])->middleware('throttle:600,60,patch-me-site-variants');
+    Route::post('/me/site/products/{id}/photos', [\App\Http\Controllers\Api\SiteProductController::class, 'addPhotos'])->whereNumber('id')->middleware('throttle:60,60,post-me-site-products-photos');
+    Route::patch('/me/site/products/{id}/photos', [\App\Http\Controllers\Api\SiteProductController::class, 'keepPhotos'])->whereNumber('id');
+    Route::get('/me/site/orders', [\App\Http\Controllers\Api\SiteOrderController::class, 'index']);
+    Route::get('/me/site/orders/{id}', [\App\Http\Controllers\Api\SiteOrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::patch('/me/site/orders/{id}', [\App\Http\Controllers\Api\SiteOrderController::class, 'update'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,60,patch-me-site-orders-id');
     Route::get('/me/packages', [\App\Http\Controllers\Api\PackageController::class, 'mine']);
     Route::post('/me/packages', [\App\Http\Controllers\Api\PackageController::class, 'store'])->middleware('throttle:30,60,post-me-packages');
     Route::post('/me/packages/order', [\App\Http\Controllers\Api\PackageController::class, 'order']);
