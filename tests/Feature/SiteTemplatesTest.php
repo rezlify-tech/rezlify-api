@@ -98,3 +98,14 @@ it('starts a services website with a booking form on its home and book pages', f
     $this->postJson('/api/me/site/publish')->assertOk();
     $this->postJson('/api/sites/glowstudio/enquiries', ['name' => 'Ada', 'phone' => '08031234567'])->assertCreated();
 });
+
+it('starts the store and services designs with icons on their steps and numbers', function () {
+    foreach (['market', 'studio'] as $key) {
+        $sections = collect(\App\Support\SiteStarter::pages($key))->flatMap(fn ($page) => $page['sections']);
+        foreach (['steps', 'stats'] as $type) {
+            $items = $sections->filter(fn ($s) => $s[0] === $type)->flatMap(fn ($s) => $s[2]['items']);
+            expect($items)->not->toBeEmpty();
+            $items->each(fn ($item) => expect($item['icon'] ?? '')->not->toBe(''));
+        }
+    }
+});

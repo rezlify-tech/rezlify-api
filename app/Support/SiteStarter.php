@@ -172,10 +172,10 @@ class SiteStarter
         ], $anim];
 
         $trust = ['stats', 'strip', ['items' => [
-            ['value' => 'Pay online', 'label' => 'Safe card payment, no stress'],
-            ['value' => 'Fast delivery', 'label' => '[Tell customers where you deliver]'],
-            ['value' => 'Easy pickup', 'label' => '[Your shop address or pickup point]'],
-            ['value' => 'Chat with us', 'label' => 'We reply on WhatsApp'],
+            ['icon' => 'shield', 'value' => 'Pay online', 'label' => 'Safe card payment, no stress'],
+            ['icon' => 'truck', 'value' => 'Fast delivery', 'label' => '[Tell customers where you deliver]'],
+            ['icon' => 'pin', 'value' => 'Easy pickup', 'label' => '[Your shop address or pickup point]'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'We reply on WhatsApp'],
         ]], $anim];
 
         $featured = ['products', 'grid', ['title' => 'Our products', 'intro' => 'Pick what you like and order in a minute.', 'count' => 8], $anim];
@@ -195,10 +195,10 @@ class SiteStarter
         $steps = ['steps', 'cards', [
             'title' => 'How ordering works',
             'items' => [
-                ['title' => 'Pick your items', 'text' => 'Browse the shop and add what you like to your basket.'],
-                ['title' => 'Pay safely', 'text' => 'Pay online with your card or bank. You get a code for your order.'],
-                ['title' => 'We prepare it', 'text' => 'We pack your order and contact you to confirm.'],
-                ['title' => 'Get it', 'text' => '[Pick it up from our shop, or we deliver to you.]'],
+                ['icon' => 'cart', 'title' => 'Pick your items', 'text' => 'Browse the shop and add what you like to your basket.'],
+                ['icon' => 'card', 'title' => 'Pay safely', 'text' => 'Pay online with your card or bank. You get a code for your order.'],
+                ['icon' => 'box', 'title' => 'We prepare it', 'text' => 'We pack your order and contact you to confirm.'],
+                ['icon' => 'truck', 'title' => 'Get it', 'text' => '[Pick it up from our shop, or we deliver to you.]'],
             ],
         ], $anim];
 
@@ -248,10 +248,10 @@ class SiteStarter
         ], $anim];
 
         $trust = ['stats', 'strip', ['items' => [
-            ['value' => '[5+ years]', 'label' => 'Doing this every day'],
-            ['value' => 'On time', 'label' => 'We respect your time'],
-            ['value' => 'Fair prices', 'label' => 'Clear prices, no surprises'],
-            ['value' => 'Reply fast', 'label' => 'We answer on WhatsApp'],
+            ['icon' => 'award', 'value' => '[5+ years]', 'label' => 'Doing this every day'],
+            ['icon' => 'clock', 'value' => 'On time', 'label' => 'We respect your time'],
+            ['icon' => 'check', 'value' => 'Fair prices', 'label' => 'Clear prices, no surprises'],
+            ['icon' => 'bolt', 'value' => 'Reply fast', 'label' => 'We answer on WhatsApp'],
         ]], $anim];
 
         $services = ['pricing', 'list', [
@@ -285,10 +285,10 @@ class SiteStarter
         $steps = ['steps', 'cards', [
             'title' => 'How it works',
             'items' => [
-                ['title' => 'Send a message', 'text' => 'Tell us what you need and when. It takes one minute.'],
-                ['title' => 'We call you', 'text' => 'We confirm the time and the price with you.'],
-                ['title' => 'We do the work', 'text' => '[Describe where it happens, e.g. at our studio, or we come to you.]'],
-                ['title' => 'You are happy', 'text' => 'Not happy? Tell us and we will make it right.'],
+                ['icon' => 'chat', 'title' => 'Send a message', 'text' => 'Tell us what you need and when. It takes one minute.'],
+                ['icon' => 'phone', 'title' => 'We call you', 'text' => 'We confirm the time and the price with you.'],
+                ['icon' => 'sparkle', 'title' => 'We do the work', 'text' => '[Describe where it happens, e.g. at our studio, or we come to you.]'],
+                ['icon' => 'smile', 'title' => 'You are happy', 'text' => 'Not happy? Tell us and we will make it right.'],
             ],
         ], $anim];
 
