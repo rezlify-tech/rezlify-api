@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Shop;
 use App\Models\Site;
 use App\Models\SiteEnquiry;
 use App\Support\ClientIp;
@@ -10,6 +11,7 @@ use App\Support\Emails;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -20,6 +22,8 @@ class SiteEnquiryController extends Controller
 {
     /** One person can send this many a day to one website. */
     private const PER_SENDER_PER_DAY = 5;
+
+    private const STATUSES = [SiteEnquiry::NEW, SiteEnquiry::CONTACTED, SiteEnquiry::WON, SiteEnquiry::LOST];
 
     public function store(Request $request, string $name): JsonResponse
     {
@@ -67,5 +71,70 @@ class SiteEnquiryController extends Controller
         Emails::siteEnquiryReceived($enquiry->load('site.shop.user'));
 
         return response()->json(['message' => 'Thank you. '.($site->title).' will contact you soon.'], 201);
+    }
+
+    /** GET /api/me/site/enquiries?status= : the business's messages from visitors, newest first. */
+    public function index(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $status = $request->query('status');
+
+        $list = SiteEnquiry::query()->where('site_id', $site->id)
+            ->when(in_array($status, self::STATUSES, true), fn ($q) => $q->where('status', $status))
+            ->latest()->latest('id')->limit(100)->get();
+
+        $counts = SiteEnquiry::query()->where('site_id', $site->id)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
+
+        return response()->json([
+            'data' => $list->map(fn (SiteEnquiry $e) => self::present($e))->all(),
+            'counts' => collect(self::STATUSES)->mapWithKeys(fn ($s) => [$s => (int) ($counts[$s] ?? 0)])->all(),
+            'unread' => SiteEnquiry::query()->where('site_id', $site->id)->whereNull('read_at')->count(),
+        ]);
+    }
+
+    /** PATCH /api/me/site/enquiries/{id} { status?, read? } : mark it contacted, won or lost, or as read. */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $enquiry = SiteEnquiry::query()->where('site_id', $this->mySite($request)->id)->findOrFail($id);
+        $data = $request->validate([
+            'status' => ['nullable', Rule::in(self::STATUSES)],
+            'read' => ['nullable', 'boolean'],
+        ]);
+
+        if (! empty($data['status']) && $data['status'] !== $enquiry->status) {
+            $enquiry->status = $data['status'];
+            $enquiry->status_changed_at = now();
+        }
+        if (! empty($data['status']) || ! empty($data['read'])) {
+            $enquiry->read_at ??= now();
+        }
+        $enquiry->save();
+
+        return response()->json(['data' => self::present($enquiry)]);
+    }
+
+    private static function present(SiteEnquiry $e): array
+    {
+        return [
+            'id' => $e->id,
+            'service' => $e->service,
+            'name' => $e->name,
+            'phone' => $e->phone,
+            'email' => $e->email,
+            'wanted_on' => $e->wanted_on?->toDateString(),
+            'details' => $e->details,
+            'status' => $e->status,
+            'is_new' => $e->read_at === null,
+            'created_at' => $e->created_at?->toIso8601String(),
+        ];
+    }
+
+    private function mySite(Request $request): Site
+    {
+        $shop = Shop::query()->where('user_id', $request->user()->id)->first();
+        abort_unless($shop, 404, 'Set up your business page first.');
+        abort_unless($shop->site, 404, 'Start your website first.');
+
+        return $shop->site;
     }
 }

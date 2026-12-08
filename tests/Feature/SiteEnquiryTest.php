@@ -10,6 +10,7 @@ use App\Notifications\RezlifyEmail;
 use Database\Seeders\StateCitySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
@@ -84,4 +85,57 @@ it('only works on published sites', function () {
 
 it('rejects a date in the past', function () {
     $this->postJson('/api/sites/glowsalon/enquiries', enquiry(['wanted_on' => now()->subDays(2)->toDateString()]))->assertUnprocessable()->assertJsonValidationErrors('wanted_on');
+});
+
+function otherOwner(): User
+{
+    $shop = new Shop(['name' => 'Other Shop', 'description' => 'x.', 'kind' => 'shop', 'state_id' => State::first()->id, 'city_id' => City::where('state_id', State::first()->id)->value('id'), 'address' => '9 Road']);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    $shop->site()->create(['template_key' => 'blank', 'mode' => 'light', 'title' => 'Other', 'name' => 'othershop']);
+
+    return $shop->user->fresh();
+}
+
+it('lets the owner read their enquiries, with counts and unread', function () {
+    Notification::fake();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry(['name' => 'Ada']))->assertCreated();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry(['name' => 'Bisi']))->assertCreated();
+    SiteEnquiry::where('name', 'Ada')->update(['status' => 'won']);
+
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/me/site/enquiries')->assertOk()
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.name', 'Bisi')
+        ->assertJsonPath('data.0.is_new', true)
+        ->assertJsonPath('counts.new', 1)
+        ->assertJsonPath('counts.won', 1)
+        ->assertJsonPath('unread', 2);
+    $this->getJson('/api/me/site/enquiries?status=won')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.name', 'Ada');
+});
+
+it('lets the owner mark an enquiry read or move it along', function () {
+    Notification::fake();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry())->assertCreated();
+    $id = SiteEnquiry::value('id');
+
+    Sanctum::actingAs($this->owner);
+    $this->patchJson("/api/me/site/enquiries/{$id}", ['read' => true])->assertOk()->assertJsonPath('data.is_new', false)->assertJsonPath('data.status', 'new');
+    $this->patchJson("/api/me/site/enquiries/{$id}", ['status' => 'contacted'])->assertOk()->assertJsonPath('data.status', 'contacted');
+    $this->patchJson("/api/me/site/enquiries/{$id}", ['status' => 'bogus'])->assertUnprocessable();
+    expect(SiteEnquiry::first()->status_changed_at)->not->toBeNull();
+});
+
+it('keeps one business out of another\'s enquiries', function () {
+    Notification::fake();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry())->assertCreated();
+    $id = SiteEnquiry::value('id');
+
+    Sanctum::actingAs(otherOwner());
+    $this->getJson('/api/me/site/enquiries')->assertOk()->assertJsonCount(0, 'data');
+    $this->patchJson("/api/me/site/enquiries/{$id}", ['status' => 'won'])->assertNotFound();
+});
+
+it('needs a sign-in to read enquiries', function () {
+    $this->getJson('/api/me/site/enquiries')->assertUnauthorized();
 });

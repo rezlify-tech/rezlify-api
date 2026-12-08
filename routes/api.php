@@ -207,6 +207,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/site/products/{id}/photos', [\App\Http\Controllers\Api\SiteProductController::class, 'addPhotos'])->whereNumber('id')->middleware('throttle:60,60,post-me-site-products-photos');
     Route::patch('/me/site/products/{id}/photos', [\App\Http\Controllers\Api\SiteProductController::class, 'keepPhotos'])->whereNumber('id');
     Route::get('/me/site/orders', [\App\Http\Controllers\Api\SiteOrderController::class, 'index']);
+    Route::get('/me/site/enquiries', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'index']);
+    Route::patch('/me/site/enquiries/{id}', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'update'])->where('id', '[0-9]{1,12}')->middleware('throttle:120,60,patch-me-site-enquiries-id');
     Route::get('/me/site/earnings', [\App\Http\Controllers\Api\SiteOrderController::class, 'earnings']);
     Route::get('/me/site/orders/{id}', [\App\Http\Controllers\Api\SiteOrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::patch('/me/site/orders/{id}', [\App\Http\Controllers\Api\SiteOrderController::class, 'update'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,60,patch-me-site-orders-id');
