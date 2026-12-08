@@ -128,6 +128,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::post('/sites/{name}/basket/items', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'addItem'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:60,1,post-site-basket-items');
     Route::patch('/sites/{name}/basket/items/{id}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'setItem'])->where(['name' => '[a-z0-9-]{3,30}', 'id' => '[0-9]+'])->middleware('throttle:120,1,patch-site-basket-items');
     Route::delete('/sites/{name}/basket/items/{id}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'removeItem'])->where(['name' => '[a-z0-9-]{3,30}', 'id' => '[0-9]+'])->middleware('throttle:120,1,delete-site-basket-items');
+    Route::post('/sites/{name}/enquiries', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'store'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-enquiries');
     Route::post('/sites/{name}/checkout', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'checkout'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-checkout');
     Route::get('/sites/{name}/orders/{code}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'order'])->where(['name' => '[a-z0-9-]{3,30}', 'code' => '[A-Za-z0-9]{6,8}'])->middleware('throttle:30,1,get-site-orders-code');
     // The feed: only while staff have it switched on (Settings → Feed).

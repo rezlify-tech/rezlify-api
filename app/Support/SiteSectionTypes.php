@@ -8,7 +8,7 @@ class SiteSectionTypes
     public const TYPES = [
         'hero', 'about', 'services', 'products', 'gallery', 'reviews', 'faq', 'contact', 'give', 'events',
         'team', 'pricing', 'stats', 'logos', 'steps', 'cta', 'text', 'map', 'sermons', 'ministries',
-        'listings', 'menu', 'footer',
+        'listings', 'menu', 'footer', 'booking',
     ];
 
     /** Names that would clash with our own addresses. */

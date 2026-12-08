@@ -14,7 +14,7 @@ uses(RefreshDatabase::class);
 it('lists only the finished designs, with their kinds and pages', function () {
     $this->getJson('/api/site-templates')
         ->assertOk()
-        ->assertJsonPath('data.categories', ['Church', 'Store'])
+        ->assertJsonPath('data.categories', ['Church', 'Store', 'Services'])
         ->assertJsonPath('data.templates.0.key', 'anchor')
         ->assertJsonPath('data.templates.0.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.0.pages')
@@ -22,7 +22,10 @@ it('lists only the finished designs, with their kinds and pages', function () {
         ->assertJsonPath('data.templates.1.key', 'market')
         ->assertJsonPath('data.templates.1.category', 'Store')
         ->assertJsonPath('data.templates.1.mode', 'light')
-        ->assertJsonCount(7, 'data.templates.1.pages');
+        ->assertJsonCount(7, 'data.templates.1.pages')
+        ->assertJsonPath('data.templates.2.key', 'studio')
+        ->assertJsonPath('data.templates.2.category', 'Services')
+        ->assertJsonCount(7, 'data.templates.2.pages');
 });
 
 it('shows a design filled with its starter words, in the mode asked for', function () {
@@ -73,4 +76,25 @@ it('starts a store website with its seven pages, and its shop page holds the pro
 
 it('previews the store design too', function () {
     $this->getJson('/api/site-templates/market/preview')->assertOk()->assertJsonPath('data.mode', 'light')->assertJsonPath('data.title', 'Bola Fresh Market');
+});
+
+it('starts a services website with a booking form on its home and book pages', function () {
+    $this->seed(StateCitySeeder::class);
+    $state = State::first();
+    $shop = new Shop(['name' => 'Glow Studio', 'description' => 'Salon.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Market Road']);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    Sanctum::actingAs($shop->user->fresh());
+
+    $site = $this->postJson('/api/me/site', ['template_key' => 'studio', 'mode' => 'light', 'title' => 'Glow Studio', 'name' => 'glowstudio'])
+        ->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+
+    $pages = collect($site['pages'])->keyBy('slug');
+    expect($pages->keys()->all())->toBe(['', 'services', 'about', 'team', 'gallery', 'reviews', 'book']);
+    foreach (['', 'book'] as $slug) {
+        expect(collect($pages[$slug]['sections'])->pluck('type')->all())->toContain('booking');
+    }
+
+    $this->postJson('/api/me/site/publish')->assertOk();
+    $this->postJson('/api/sites/glowstudio/enquiries', ['name' => 'Ada', 'phone' => '08031234567'])->assertCreated();
 });

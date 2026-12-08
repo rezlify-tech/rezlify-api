@@ -29,6 +29,15 @@ class SiteTemplates
             'sample_title' => 'Bola Fresh Market',
             'sample_tagline' => 'Fresh goods, delivered to your door.',
         ],
+        'studio' => [
+            'name' => 'Studio',
+            'category' => 'Services',
+            'blurb' => 'For salons, plumbers, tutors and consultants: service list with prices, your team, reviews and a booking form that emails you.',
+            'accent' => '#0F766E',
+            'mode' => 'light',
+            'sample_title' => 'Glow Beauty Studio',
+            'sample_tagline' => 'Look good. Feel good. Book in a minute.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

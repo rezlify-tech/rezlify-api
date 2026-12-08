@@ -1,0 +1,87 @@
+<?php
+
+use App\Enums\ShopStatus;
+use App\Models\City;
+use App\Models\Shop;
+use App\Models\SiteEnquiry;
+use App\Models\State;
+use App\Models\User;
+use App\Notifications\RezlifyEmail;
+use Database\Seeders\StateCitySeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->seed(StateCitySeeder::class);
+    $state = State::first();
+    $shop = new Shop([
+        'name' => 'Glow Salon', 'description' => 'Hair and nails.', 'kind' => 'shop', 'state_id' => $state->id,
+        'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '3 Market Road',
+    ]);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    $this->owner = $shop->user->fresh();
+
+    $this->site = $shop->site()->create(['template_key' => 'blank', 'mode' => 'light', 'title' => 'Glow Salon', 'name' => 'glowsalon']);
+    $this->site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home'])->sections()->create(['type' => 'hero', 'variant' => 'a', 'content' => []]);
+    $this->site->publish();
+});
+
+function enquiry(array $over = []): array
+{
+    return $over + ['name' => 'Ada Obi', 'phone' => '0803 123 4567', 'service' => 'Braids', 'details' => 'Saturday morning please.'];
+}
+
+it('saves an enquiry and emails the owner', function () {
+    Notification::fake();
+
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry(['email' => 'ada@example.com']))->assertCreated();
+
+    $saved = SiteEnquiry::first();
+    expect($saved->site_id)->toBe($this->site->id)
+        ->and($saved->phone)->toBe('+2348031234567')
+        ->and($saved->status)->toBe('new')
+        ->and($saved->ip_hash)->not->toBe('127.0.0.1');
+    Notification::assertSentTo($this->owner, RezlifyEmail::class);
+    Notification::assertSentOnDemandTimes(RezlifyEmail::class, 1);
+});
+
+it('does not email the sender when no email was given', function () {
+    Notification::fake();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry())->assertCreated();
+    Notification::assertSentOnDemandTimes(RezlifyEmail::class, 0);
+});
+
+it('needs a name and a real phone number', function () {
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry(['name' => '']))->assertUnprocessable()->assertJsonValidationErrors('name');
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry(['phone' => '12345']))->assertUnprocessable()->assertJsonValidationErrors('phone');
+    expect(SiteEnquiry::count())->toBe(0);
+});
+
+it('quietly drops bots that fill the hidden field', function () {
+    Notification::fake();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry(['website' => 'http://spam.example']))->assertCreated();
+    expect(SiteEnquiry::count())->toBe(0);
+    Notification::assertNothingSent();
+});
+
+it('limits how many one sender can send in a day', function () {
+    Notification::fake();
+    foreach (range(1, 5) as $i) {
+        $this->postJson('/api/sites/glowsalon/enquiries', enquiry())->assertCreated();
+    }
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry())->assertStatus(429);
+    expect(SiteEnquiry::count())->toBe(5);
+});
+
+it('only works on published sites', function () {
+    $this->site->forceFill(['published' => null])->save();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry())->assertNotFound();
+    $this->postJson('/api/sites/nosuchsite/enquiries', enquiry())->assertNotFound();
+});
+
+it('rejects a date in the past', function () {
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry(['wanted_on' => now()->subDays(2)->toDateString()]))->assertUnprocessable()->assertJsonValidationErrors('wanted_on');
+});

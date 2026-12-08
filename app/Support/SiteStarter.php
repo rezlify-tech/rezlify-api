@@ -233,4 +233,100 @@ class SiteStarter
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
         ];
     }
+
+    /** Studio: a clean website for people who sell their time and skill. Seven pages, with a booking form. */
+    private static function forStudio(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'split', [
+            'eyebrow' => '[Business name] · [City]',
+            'headline' => 'Quality service you can trust.',
+            'intro' => '[One or two sentences on what you do and who it is for, e.g. Hair, nails and skin care for busy women in Akure. Friendly, on time, every time.]',
+            'primaryLabel' => 'Book now',
+            'secondaryLabel' => 'See our prices',
+        ], $anim];
+
+        $trust = ['stats', 'strip', ['items' => [
+            ['value' => '[5+ years]', 'label' => 'Doing this every day'],
+            ['value' => 'On time', 'label' => 'We respect your time'],
+            ['value' => 'Fair prices', 'label' => 'Clear prices, no surprises'],
+            ['value' => 'Reply fast', 'label' => 'We answer on WhatsApp'],
+        ]], $anim];
+
+        $services = ['pricing', 'list', [
+            'title' => 'What we do',
+            'intro' => 'Tap Book now on any service and we will fix a time.',
+            'items' => [
+                ['name' => '[Service one]', 'text' => '[A short line on what is included.]', 'price' => '[₦5,000]'],
+                ['name' => '[Service two]', 'text' => '[A short line on what is included.]', 'price' => '[₦8,000]'],
+                ['name' => '[Service three]', 'text' => '[A short line on what is included.]', 'price' => '[₦12,000]'],
+                ['name' => '[Service four]', 'text' => '[A short line on what is included.]', 'price' => '[From ₦15,000]'],
+            ],
+        ], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'About us',
+            'text' => "[Tell people who you are and how you started. Two or three short sentences are enough.]\n\n[Then say what makes your work different, e.g. trained experts, clean tools, or a free repeat visit if you are not happy.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We care about ',
+            'highlight' => '[what you are proud of]',
+            'after' => '. [Add one sentence on what every client can count on.]',
+        ], $anim];
+
+        $team = ['team', 'cards', [
+            'title' => 'Meet the team',
+            'intro' => 'The people you will be talking to.',
+            'items' => array_map(fn ($n) => ['name' => '[Name]', 'role' => '[What they do]', 'text' => '[One friendly line about them.]'], range(1, 3)),
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How it works',
+            'items' => [
+                ['title' => 'Send a message', 'text' => 'Tell us what you need and when. It takes one minute.'],
+                ['title' => 'We call you', 'text' => 'We confirm the time and the price with you.'],
+                ['title' => 'We do the work', 'text' => '[Describe where it happens, e.g. at our studio, or we come to you.]'],
+                ['title' => 'You are happy', 'text' => 'Not happy? Tell us and we will make it right.'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What clients say',
+            'intro' => 'Real words from people we have served.',
+            'items' => array_map(fn ($n) => ['name' => '[Client name]', 'text' => '[A short, honest review from a real client.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $gallery = ['gallery', 'grid', ['title' => 'Our work', 'intro' => '[@yourbusiness]'], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'How do I book?', 'a' => 'Fill in the form on this page. We will call you to confirm the time.'],
+                ['q' => 'Do I pay before the work?', 'a' => '[Your answer, e.g. You pay after the work. For bigger jobs we ask for a small deposit.]'],
+                ['q' => 'What if I need to change my time?', 'a' => '[Your answer, e.g. Just tell us a day before and we will move it.]'],
+            ],
+        ], $anim];
+
+        $booking = ['booking', 'form', [
+            'title' => 'Book or ask us anything',
+            'intro' => 'Fill this in and we will call you soon.',
+            'buttonLabel' => 'Send',
+            'thanks' => 'Thank you! We will call you soon.',
+            'services' => "[Service one]\n[Service two]\n[Service three]",
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat with us', 'note' => 'We usually reply within the hour.'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $services, $story, $steps, $reviews, $booking]],
+            ['key' => 'services', 'slug' => 'services', 'title' => 'Services', 'sections' => [$services, $steps, $faq]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust]],
+            ['key' => 'team', 'slug' => 'team', 'title' => 'Team', 'sections' => [$team, $statement]],
+            ['key' => 'gallery', 'slug' => 'gallery', 'title' => 'Gallery', 'sections' => [$gallery, $reviews]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $booking]],
+            ['key' => 'book', 'slug' => 'book', 'title' => 'Book', 'sections' => [$booking, $contact, $faq]],
+        ];
+    }
 }

@@ -24,6 +24,40 @@ class Emails
 
     /* ----------------------------- website orders ----------------------------- */
 
+    /** A visitor wrote to the business from its website: the owner hears at once, and the sender gets a short thank-you if they left an email. */
+    public static function siteEnquiryReceived(\App\Models\SiteEnquiry $enquiry): void
+    {
+        $enquiry->loadMissing('site.shop.user');
+        $site = $enquiry->site;
+
+        self::send($site?->shop?->user, new RezlifyEmail(
+            'site_enquiry_owner',
+            "New enquiry from {$enquiry->name}",
+            'You have a new enquiry',
+            array_values(array_filter([
+                "{$enquiry->name} wrote to you from your website.",
+                $enquiry->service ? "They are asking about: {$enquiry->service}" : null,
+                $enquiry->wanted_on ? 'They would like: '.$enquiry->wanted_on->format('l, j F Y') : null,
+                $enquiry->details ? 'Their message: '.$enquiry->details : null,
+                "Phone: {$enquiry->phone}".($enquiry->email ? " · Email: {$enquiry->email}" : ''),
+                'Call or message them soon. People usually go with whoever replies first.',
+            ])),
+        ));
+
+        if ($enquiry->email) {
+            try {
+                \Illuminate\Support\Facades\Notification::route('mail', $enquiry->email)->notify(new RezlifyEmail(
+                    'site_enquiry_customer',
+                    "We got your message, {$enquiry->name}",
+                    'Thank you for writing to us',
+                    ["{$site?->title} received your message and will contact you on {$enquiry->phone}."],
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
+
     /** The business moved a website order on: the customer is told if they left an email. A paid cancellation is covered by the refund email. */
     public static function siteOrderStatus(SiteOrder $order): void
     {
