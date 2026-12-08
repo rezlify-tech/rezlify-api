@@ -23,16 +23,16 @@ class SiteOrderPayments
 
         $seen = $this->paystack->verify($order->payment_reference);
         if ($seen['status'] === 'success' && $seen['currency'] === 'NGN') {
-            $this->settle($order, $seen['amount']);
+            $this->settle($order, $seen['amount'], $seen['fees'] ?? 0);
         }
 
         return $order->fresh('items');
     }
 
     /** Marks it paid, and only the first time tells the owner and the customer. */
-    public function settle(SiteOrder $order, int $amount): void
+    public function settle(SiteOrder $order, int $amount, int $fees = 0): void
     {
-        $result = $order->markPaid($amount);
+        $result = $order->markPaid($amount, $fees);
 
         if ($result === SiteOrder::PAID) {
             Emails::siteOrderPlaced($order->fresh(['items', 'site.shop.user']), paid: true);

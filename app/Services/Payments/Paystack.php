@@ -68,20 +68,22 @@ class Paystack
         } catch (Throwable $e) {
             report($e);
 
-            return ['status' => 'unknown', 'amount' => 0, 'currency' => ''];
+            return ['status' => 'unknown', 'amount' => 0, 'currency' => '', 'fees' => 0];
         }
 
         if ($response->status() === 404) {
-            return ['status' => 'not_found', 'amount' => 0, 'currency' => ''];
+            return ['status' => 'not_found', 'amount' => 0, 'currency' => '', 'fees' => 0];
         }
         if (! $response->successful() || ! $response->json('status')) {
-            return ['status' => 'unknown', 'amount' => 0, 'currency' => ''];
+            return ['status' => 'unknown', 'amount' => 0, 'currency' => '', 'fees' => 0];
         }
 
         return [
             'status' => (string) $response->json('data.status', 'unknown'),
             'amount' => (int) $response->json('data.amount', 0),
             'currency' => (string) $response->json('data.currency', ''),
+            // What Paystack charges us for this payment, in kobo.
+            'fees' => (int) $response->json('data.fees', 0),
         ];
     }
 

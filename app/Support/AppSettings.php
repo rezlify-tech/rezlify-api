@@ -129,6 +129,31 @@ class AppSettings
                 'type' => 'integer', 'min' => 12, 'max' => 168,
                 'default' => 48,
             ],
+            'site_order_fee_percent' => [
+                'group' => 'Website orders',
+                'label' => 'Rezlify fee on website orders (%)',
+                'hint' => 'Kept from what the business receives when a customer pays online. 0 means Rezlify keeps nothing.',
+                'type' => 'decimal', 'min' => 0, 'max' => 20,
+                'default' => 0,
+            ],
+            'site_order_fee_payer' => [
+                'group' => 'Website orders',
+                'label' => 'Who pays Paystack\'s charge',
+                'hint' => 'Paystack charges Rezlify for every card payment. Choose whether that comes out of the business\'s payout or Rezlify absorbs it.',
+                'type' => 'choice',
+                'options' => [
+                    'owner' => 'The business (taken from the payout)',
+                    'rezlify' => 'Rezlify (the business gets the full amount)',
+                ],
+                'default' => 'owner',
+            ],
+            'site_order_release_hours' => [
+                'group' => 'Website orders',
+                'label' => 'Hours before the business is paid',
+                'hint' => 'After the business marks an order done, Rezlify waits this long, then pays them. 0 pays straight away.',
+                'type' => 'integer', 'min' => 0, 'max' => 168,
+                'default' => 24,
+            ],
             'award_min_stars' => [
                 'group' => 'Bookings (artisans)',
                 'label' => 'Stars needed to win a month',

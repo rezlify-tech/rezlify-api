@@ -2,8 +2,11 @@
 
 use App\Enums\ShopStatus;
 use App\Models\City;
+use App\Models\PayoutAccount;
+use App\Models\Setting;
 use App\Models\Shop;
 use App\Models\SiteOrder;
+use App\Models\SiteOrderPayout;
 use App\Models\State;
 use App\Models\User;
 use App\Notifications\RezlifyEmail;
@@ -57,15 +60,15 @@ function payer(array $over = []): array
  * Paystack's answers. Laravel keeps the first matching fake, so the answers live in a variable the fake reads:
  * calling this again simply changes what Paystack says next.
  */
-function fakePaystack(string $verifyStatus = 'success', int $amount = PAYSTACK_TOTAL, bool $startFails = false): void
+function fakePaystack(string $verifyStatus = 'success', int $amount = PAYSTACK_TOTAL, bool $startFails = false, int $fees = 0): void
 {
-    $GLOBALS['paystack'] = ['verify' => $verifyStatus, 'amount' => $amount, 'startFails' => $startFails];
+    $GLOBALS['paystack'] = ['verify' => $verifyStatus, 'amount' => $amount, 'startFails' => $startFails, 'fees' => $fees];
 
     Http::fake([
         'api.paystack.co/transaction/initialize' => fn () => $GLOBALS['paystack']['startFails']
             ? Http::response(['status' => false, 'message' => 'Down'], 500)
             : Http::response(['status' => true, 'data' => ['authorization_url' => 'https://checkout.paystack.com/abc123', 'reference' => 'ref']]),
-        'api.paystack.co/transaction/verify/*' => fn () => Http::response(['status' => true, 'data' => ['status' => $GLOBALS['paystack']['verify'], 'amount' => $GLOBALS['paystack']['amount'], 'currency' => 'NGN']]),
+        'api.paystack.co/transaction/verify/*' => fn () => Http::response(['status' => true, 'data' => ['status' => $GLOBALS['paystack']['verify'], 'amount' => $GLOBALS['paystack']['amount'], 'currency' => 'NGN', 'fees' => $GLOBALS['paystack']['fees']]]),
     ]);
 }
 
@@ -228,4 +231,125 @@ it('keeps settling orders directly with the business when Paystack is not set up
     $this->postJson('/api/sites/tundefashion/checkout', payer(['email' => null]), $headers)->assertCreated()->assertJsonMissingPath('payment');
     expect(SiteOrder::first()->payment_status)->toBe('unpaid');
     Http::assertNothingSent();
+});
+
+
+// ---- Paying the business ----
+
+/** A paid order the owner has marked done, with Paystack charging us $fees. */
+function doneOrder($test, int $fees = 0): SiteOrder
+{
+    fakePaystack(fees: $fees);
+    $headers = payBasket($test);
+    $test->postJson('/api/sites/tundefashion/checkout', payer(), $headers)->assertCreated();
+    $order = SiteOrder::first();
+    paystackNotice($test, $order->payment_reference)->assertOk();
+
+    $order = $order->fresh();
+    $order->moveTo('confirmed');
+    $order->fresh()->moveTo('completed');
+
+    return $order->fresh();
+}
+
+function bankAccount($owner): PayoutAccount
+{
+    $account = new PayoutAccount(['user_id' => $owner->id, 'bank_code' => '058', 'bank_name' => 'GTBank', 'account_number' => '0123456789', 'account_name' => 'Tunde Fashion', 'is_default' => true]);
+    $account->forceFill(['verified_at' => now()])->save();
+
+    return $account;
+}
+
+it('keeps nothing for Rezlify by default, and takes Paystack\'s charge from the business', function () {
+    $order = doneOrder($this, fees: 63_375);
+
+    expect($order->rezlify_fee)->toBe(0)
+        ->and($order->provider_fee)->toBe(63_375)
+        ->and($order->owner_amount)->toBe(PAYSTACK_TOTAL - 63_375)
+        ->and($order->release_at->between(now()->addHours(23), now()->addHours(25)))->toBeTrue();
+});
+
+it('follows the settings the admin changes: a fee percent, and Rezlify paying Paystack\'s charge', function () {
+    Setting::set('site_order_fee_percent', '2.5');
+    Setting::set('site_order_fee_payer', 'rezlify');
+    Setting::set('site_order_release_hours', '0');
+
+    $order = doneOrder($this, fees: 63_375);
+
+    expect($order->rezlify_fee)->toBe((int) round(PAYSTACK_TOTAL * 0.025))
+        ->and($order->owner_amount)->toBe(PAYSTACK_TOTAL - $order->rezlify_fee)
+        ->and($order->release_at->lte(now()->addSecond()))->toBeTrue();
+});
+
+it('pays the business once the waiting time is over, and only once', function () {
+    config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => false]);
+    bankAccount($this->owner);
+    $order = doneOrder($this, fees: 63_375);
+
+    $this->artisan('siteorders:payout');
+    expect(SiteOrderPayout::count())->toBe(0); // too early
+
+    $this->travel(25)->hours();
+    $this->artisan('siteorders:payout');
+    $this->artisan('siteorders:payout');
+
+    $payout = SiteOrderPayout::first();
+    expect(SiteOrderPayout::count())->toBe(1)
+        ->and($payout->status)->toBe('successful')
+        ->and($payout->amount)->toBe(PAYSTACK_TOTAL - 63_375)
+        ->and($payout->sent_at)->not->toBeNull();
+
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/me/site/orders')
+        ->assertJsonPath('data.0.earnings.you_receive', PAYSTACK_TOTAL - 63_375)
+        ->assertJsonPath('data.0.earnings.payment_fee', 63_375)
+        ->assertJsonPath('data.0.earnings.payout_status', 'successful');
+});
+
+it('waits for a bank account, and pays as soon as the business adds one', function () {
+    config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => false]);
+    doneOrder($this);
+    $this->travel(25)->hours();
+
+    $this->artisan('siteorders:payout');
+    expect(SiteOrderPayout::first()->status)->toBe('failed')->and(SiteOrderPayout::first()->failure_reason)->toBe('No bank account on file');
+
+    bankAccount($this->owner);
+    $this->artisan('siteorders:payout');
+    expect(SiteOrderPayout::count())->toBe(1)->and(SiteOrderPayout::first()->status)->toBe('successful');
+});
+
+it('tries again when the bank transfer fails', function () {
+    bankAccount($this->owner);
+    doneOrder($this);
+    $this->travel(25)->hours();
+
+    config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => true]);
+    $this->artisan('siteorders:payout');
+    expect(SiteOrderPayout::first()->status)->toBe('failed');
+
+    config(['rezlify.payments.fake_transfers_fail' => false]);
+    $this->artisan('siteorders:payout');
+    expect(SiteOrderPayout::count())->toBe(1)->and(SiteOrderPayout::first()->status)->toBe('successful');
+});
+
+it('never pays out an order that is not paid, not done, or was cancelled', function () {
+    config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => false]);
+    bankAccount($this->owner);
+
+    // Paid but only confirmed, not done.
+    fakePaystack();
+    $headers = payBasket($this);
+    $this->postJson('/api/sites/tundefashion/checkout', payer(), $headers)->assertCreated();
+    $order = SiteOrder::first();
+    paystackNotice($this, $order->payment_reference)->assertOk();
+    $order->fresh()->moveTo('confirmed');
+    $this->travel(200)->hours();
+    $this->artisan('siteorders:payout');
+    expect(SiteOrderPayout::count())->toBe(0);
+
+    // Cancelled after payment: refund due, no payout.
+    $order->fresh()->moveTo('cancelled');
+    $this->artisan('siteorders:payout');
+    expect(SiteOrderPayout::count())->toBe(0)->and($order->fresh()->payment_status)->toBe('refund_due');
 });

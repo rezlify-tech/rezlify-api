@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Support\AppSettings;
 use App\Support\SiteUnits;
 use DomainException;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
 
 class SiteOrder extends Model
@@ -41,11 +43,11 @@ class SiteOrder extends Model
         self::CANCELLED => [],
     ];
 
-    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at'];
+    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime'];
+        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer', 'owner_amount' => 'integer', 'release_at' => 'datetime'];
     }
 
     public function site(): BelongsTo
@@ -56,6 +58,30 @@ class SiteOrder extends Model
     public function items(): HasMany
     {
         return $this->hasMany(SiteOrderItem::class);
+    }
+
+    public function payout(): HasOne
+    {
+        return $this->hasOne(SiteOrderPayout::class);
+    }
+
+    /**
+     * What the business receives for goods worth $subtotal when Paystack charged us $providerFee (all kobo).
+     * Uses the admin's settings as they are right now, so the split is fixed when the customer pays.
+     *
+     * @return array{rezlify_fee: int, provider_fee: int, owner_amount: int}
+     */
+    public static function split(int $subtotal, int $providerFee): array
+    {
+        $percent = (float) AppSettings::get('site_order_fee_percent');
+        $rezlifyFee = (int) round($subtotal * $percent / 100);
+        $ownerPays = AppSettings::get('site_order_fee_payer') === 'owner' ? $providerFee : 0;
+
+        return [
+            'rezlify_fee' => $rezlifyFee,
+            'provider_fee' => $providerFee,
+            'owner_amount' => max(0, $subtotal - $rezlifyFee - $ownerPays),
+        ];
     }
 
     /**
@@ -137,16 +163,20 @@ class SiteOrder extends Model
      * Records the customer's payment. Returns PAID the first time, REFUND_DUE if the order had already
      * been cancelled (the money must go back), or null when nothing changed (already settled, or too little).
      */
-    public function markPaid(int $amount): ?string
+    public function markPaid(int $amount, int $providerFee = 0): ?string
     {
-        return DB::transaction(function () use ($amount) {
+        return DB::transaction(function () use ($amount, $providerFee) {
             $order = self::query()->whereKey($this->id)->lockForUpdate()->first();
             if (! $order || in_array($order->payment_status, [self::PAID, self::REFUND_DUE], true) || $amount < $order->subtotal) {
                 return null;
             }
 
             $late = $order->status === self::CANCELLED;
-            $order->update(['payment_status' => $late ? self::REFUND_DUE : self::PAID, 'amount_paid' => $amount, 'paid_at' => now()]);
+            $order->update([
+                'payment_status' => $late ? self::REFUND_DUE : self::PAID,
+                'amount_paid' => $amount,
+                'paid_at' => now(),
+            ] + ($late ? [] : self::split((int) $order->subtotal, $providerFee)));
             $this->refresh();
 
             return $late ? self::REFUND_DUE : self::PAID;
@@ -195,6 +225,8 @@ class SiteOrder extends Model
                 'status_changed_at' => now(),
                 // A paid order that is cancelled means the customer is owed their money back.
                 ...($status === self::CANCELLED && $this->payment_status === self::PAID ? ['payment_status' => self::REFUND_DUE] : []),
+                // A paid order that is done is paid out to the business once the waiting time is over.
+                ...($status === self::COMPLETED && $this->payment_status === self::PAID ? ['release_at' => now()->addHours((int) AppSettings::get('site_order_release_hours'))] : []),
             ]);
         });
     }
@@ -241,6 +273,13 @@ class SiteOrder extends Model
             'address' => $this->address,
             'note' => $this->note,
             'next' => self::NEXT[$this->status] ?? [],
+            'earnings' => $this->payment_status === self::PAID ? [
+                'you_receive' => $this->owner_amount,
+                'rezlify_fee' => $this->rezlify_fee,
+                'payment_fee' => max(0, (int) $this->subtotal - (int) $this->rezlify_fee - (int) $this->owner_amount), // Paystack's charge, when it comes out of the payout
+                'payout_status' => $this->payout?->status ?? ($this->status === self::COMPLETED ? 'waiting' : 'not_due'),
+                'release_at' => $this->release_at?->toIso8601String(),
+            ] : null,
         ] : []);
     }
 

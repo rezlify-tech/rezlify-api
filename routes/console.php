@@ -19,6 +19,8 @@ Schedule::command('payouts:retry')->everyFifteenMinutes()->withoutOverlapping();
 
 // Website orders: cancel the ones customers never paid for.
 Schedule::command('siteorders:expire')->everyFiveMinutes()->withoutOverlapping();
+// ...and pay the businesses for paid orders that are done (also retries failed transfers).
+Schedule::command('siteorders:payout')->everyFifteenMinutes()->withoutOverlapping();
 
 // Business accounts: renewal reminders, and the "ads hidden" email when the grace days are over.
 Schedule::command('businesses:remind')->dailyAt('09:00')->timezone('Africa/Lagos')->withoutOverlapping();
