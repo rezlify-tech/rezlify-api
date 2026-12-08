@@ -387,6 +387,98 @@ class SiteStarter
         ];
     }
 
+    /** Volt: a bold, modern website for trades and services. Seven pages. */
+    private static function forVolt(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'glow', [
+            'badge' => 'Taking jobs this week in [City]',
+            'title' => 'Work that just works.',
+            'intro' => '[What you do and who for, e.g. Repairs, installs and servicing for homes and businesses. Clear prices, on-time visits, work we stand behind.]',
+            'primaryLabel' => 'Get a free quote',
+            'secondaryLabel' => 'Message us',
+            'trustLabel' => 'Verified on Rezlify',
+            'priceTitle' => 'Price agreed first',
+            'priceText' => 'Then pay safely through Rezlify',
+        ], $anim];
+
+        $ticker = ['text', 'ticker', ['items' => array_map(fn ($w) => ['word' => $w], ['[Service one]', '[Service two]', '[Service three]', '[Service four]', '[Service five]', '[Service six]'])], ['marquee' => true]];
+
+        $services = ['pricing', 'cards', [
+            'title' => 'What we do',
+            'buttonLabel' => 'All services',
+            'items' => [
+                ['name' => '[Service one]', 'text' => '[One line on what this includes.]', 'price' => ''],
+                ['name' => '[Service two]', 'text' => '[One line on what this includes.]', 'price' => ''],
+                ['name' => '[Service three]', 'text' => '[One line on what this includes.]', 'price' => ''],
+                ['name' => '[Service four]', 'text' => '[One line on what this includes.]', 'price' => ''],
+            ],
+        ], $anim];
+
+        $about = ['about', 'split', [
+            'eyebrow' => 'About us',
+            'text' => 'We are a small team in [your city]. We tell you the price before we start, turn up on the day we promise and check every job before we leave.',
+            'buttonLabel' => 'More about us',
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'From problem to fixed in three steps',
+            'intro' => 'No surprises about the price, the day or who is coming.',
+            'items' => [
+                ['title' => 'Tell us what you need', 'text' => 'Send the form or a message. A photo helps us price it faster.'],
+                ['title' => 'Agree price and day', 'text' => 'We send a price, or visit first if needed. You pick the day.'],
+                ['title' => 'Pay when it is done', 'text' => 'Pay through Rezlify. The money is released after you confirm.'],
+            ],
+        ], $anim];
+
+        $work = ['gallery', 'work', [
+            'title' => 'Recent work',
+            'buttonLabel' => 'See all',
+            'items' => array_map(fn ($n) => ['title' => '[What you did]', 'place' => '[Area]', 'photo' => ''], range(1, 3)),
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What customers say',
+            'badge' => 'Verified Rezlify reviews',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer, in their own words.]', 'role' => '[Area]'], range(1, 3)),
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Questions people ask',
+            'items' => [
+                ['q' => 'Do you charge to come and look?', 'a' => '[Your answer, e.g. whether you charge a visit fee and if it comes off the final price.]'],
+                ['q' => 'How soon can you come?', 'a' => '[Your usual waiting time.]'],
+                ['q' => 'How do I pay?', 'a' => 'Through Rezlify. Your money is held safely and released after you confirm the work.'],
+                ['q' => 'Do you bring the materials?', 'a' => '[Your answer.]'],
+            ],
+        ], $anim];
+
+        $quote = ['booking', 'quote', [
+            'title' => 'Tell us what you need.',
+            'intro' => 'We reply with a price. No account needed.',
+            'buttonLabel' => 'Send request',
+            'thanks' => 'Thank you. We will reply with a price shortly.',
+            'note' => 'No account needed.',
+        ], $anim];
+
+        $contact = ['contact', 'find', [
+            'title' => 'Find us.',
+            'buttonLabel' => 'Get directions',
+            'note' => '',
+        ], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $ticker, $services, $about, $steps, $work, $reviews, $faq, $quote]],
+            ['key' => 'services', 'slug' => 'services', 'title' => 'Services', 'sections' => [$services, $steps, $faq]],
+            ['key' => 'work', 'slug' => 'work', 'title' => 'Our work', 'sections' => [$work, $reviews]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$about, $steps]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews]],
+            ['key' => 'quote', 'slug' => 'quote', 'title' => 'Get a quote', 'sections' => [$quote, $faq]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $quote]],
+        ];
+    }
+
     /** Market: a clean, friendly store website. Seven pages. */
     private static function forMarket(): array
     {

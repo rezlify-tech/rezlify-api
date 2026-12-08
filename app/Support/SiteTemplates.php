@@ -74,6 +74,15 @@ class SiteTemplates
             'sample_title' => 'Shiloh Church',
             'sample_tagline' => 'Join us this Sunday.',
         ],
+        'volt' => [
+            'name' => 'Volt',
+            'category' => 'Services',
+            'blurb' => 'Bold and modern, for trades and repairs: a big headline with floating notes, sliding services, three steps, recent work, reviews and a quote form.',
+            'accent' => '#CCFF4D',
+            'mode' => 'dark',
+            'sample_title' => 'Volt Repairs',
+            'sample_tagline' => 'Work that just works.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
