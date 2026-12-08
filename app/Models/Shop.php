@@ -278,6 +278,12 @@ class Shop extends Model
         return $this->hasMany(ShopPhoto::class)->orderBy('sort_order');
     }
 
+    /** The business website (name.rezlify.com), once they start one. */
+    public function site(): HasOne
+    {
+        return $this->hasOne(Site::class);
+    }
+
     /** Its lawyer listing, if the owner is a lawyer. */
     public function lawyer(): HasOne
     {
