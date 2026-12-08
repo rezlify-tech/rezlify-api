@@ -7,6 +7,7 @@ use App\Models\Listing;
 use App\Models\Message;
 use App\Models\Order;
 use App\Models\Shop;
+use App\Models\SiteOrder;
 use App\Models\User;
 use App\Notifications\RezlifyEmail;
 use Illuminate\Support\Facades\Cache;
@@ -20,6 +21,51 @@ class Emails
     private const SAFETY = 'Rezlify will never ask you to pay outside the app or share your password.';
 
     /* --------------------------------- orders --------------------------------- */
+
+    /* ----------------------------- website orders ----------------------------- */
+
+    /** A visitor ordered on a business website: the owner hears at once; the customer gets their code if they left an email. */
+    public static function siteOrderPlaced(SiteOrder $order): void
+    {
+        $order->loadMissing(['items', 'site.shop.user']);
+        $site = $order->site;
+        $total = self::naira($order->subtotal);
+        $count = $order->items->count();
+        $what = $order->items->first()?->name.($count > 1 ? ' and '.($count - 1).' more' : '');
+        $how = $order->delivery_method === 'delivery' ? 'Deliver to: '.$order->address : 'They will pick it up.';
+
+        self::send($site?->shop?->user, new RezlifyEmail(
+            'site_order_owner',
+            "New order {$order->code}: {$total}",
+            'You have a new order',
+            array_values(array_filter([
+                "{$order->customer_name} ordered {$what} on your website, {$total} in all (order {$order->code}).",
+                "Phone: {$order->phone}".($order->email ? " · Email: {$order->email}" : ''),
+                $how,
+                $order->note ? 'Their note: '.$order->note : null,
+                'Contact them to confirm the order, then mark it as confirmed so they know it is on its way.',
+            ])),
+            'See the order',
+            '/account/website/orders',
+        ));
+
+        if ($order->email) {
+            try {
+                \Illuminate\Support\Facades\Notification::route('mail', $order->email)->notify(new RezlifyEmail(
+                    'site_order_customer',
+                    "Your order {$order->code} with {$site?->title}",
+                    'Thank you for your order',
+                    [
+                        "{$site?->title} has your order {$order->code}, {$total} in all.",
+                        'They will contact you on '.$order->phone.' to confirm it. You pay them directly. Nothing was charged on the website.',
+                        'Keep your order code: you will need it if you get in touch.',
+                    ],
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+    }
 
     /** The buyer paid: the seller should hand the item over; the buyer gets a receipt. */
     public static function orderPaid(Order $order): void

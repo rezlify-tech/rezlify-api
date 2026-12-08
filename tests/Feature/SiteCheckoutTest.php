@@ -177,3 +177,23 @@ it('keeps the order readable after a product is deleted, and keeps owners apart'
     $this->patchJson("/api/me/site/orders/{$order->id}", ['status' => 'confirmed'])->assertNotFound();
     expect($this->getJson('/api/me/site/orders')->json('data'))->toBe([]);
 });
+
+it('emails the owner about a new order, and the customer when they left an email', function () {
+    \Illuminate\Support\Facades\Notification::fake();
+    $headers = fillBasket($this);
+
+    $this->postJson('/api/sites/tundefashion/checkout', customer(['email' => 'ada@example.com']), $headers)->assertCreated();
+
+    \Illuminate\Support\Facades\Notification::assertSentTo($this->owner, \App\Notifications\RezlifyEmail::class, fn ($email) => $email->kind === 'site_order_owner' && str_contains($email->subject, 'New order'));
+    \Illuminate\Support\Facades\Notification::assertSentOnDemand(\App\Notifications\RezlifyEmail::class, fn ($email, $channels, $notifiable) => $email->kind === 'site_order_customer' && $notifiable->routes['mail'] === 'ada@example.com');
+});
+
+it('tells only the owner when the customer left no email', function () {
+    \Illuminate\Support\Facades\Notification::fake();
+    $headers = fillBasket($this);
+
+    $this->postJson('/api/sites/tundefashion/checkout', customer(), $headers)->assertCreated();
+
+    \Illuminate\Support\Facades\Notification::assertSentTo($this->owner, \App\Notifications\RezlifyEmail::class);
+    \Illuminate\Support\Facades\Notification::assertSentOnDemandTimes(\App\Notifications\RezlifyEmail::class, 0);
+});

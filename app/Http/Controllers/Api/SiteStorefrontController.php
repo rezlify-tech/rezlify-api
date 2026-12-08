@@ -8,6 +8,7 @@ use App\Models\SiteBasket;
 use App\Models\SiteOrder;
 use App\Models\SiteProduct;
 use App\Support\ClientIp;
+use App\Support\Emails;
 use App\Support\Phone;
 use DomainException;
 use Illuminate\Http\JsonResponse;
@@ -162,6 +163,8 @@ class SiteStorefrontController extends Controller
         } catch (DomainException $e) {
             throw ValidationException::withMessages(['basket' => $e->getMessage()]);
         }
+
+        Emails::siteOrderPlaced($order);
 
         return response()->json(['data' => $order->present(), 'message' => 'Order received. '.$site->title.' will confirm it with you.'], 201);
     }
