@@ -37,6 +37,17 @@ class SiteTemplates
         return [...array_keys(self::DESIGNS), 'blank'];
     }
 
+    /** The keys of the finished designs. */
+    public static function keys(): array
+    {
+        return array_keys(self::DESIGNS);
+    }
+
+    public static function name(string $key): ?string
+    {
+        return self::DESIGNS[$key]['name'] ?? null;
+    }
+
     /** What kind of website a design is for, e.g. "Store". */
     public static function category(string $key): ?string
     {

@@ -14,6 +14,7 @@ use App\Support\SiteStarter;
 use App\Support\SiteTemplates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -64,6 +65,54 @@ class SiteBuilderController extends Controller
         SiteStarter::seed($site);
 
         return response()->json(['data' => $site->fresh()->present(), 'message' => 'Your website is started.'], 201);
+    }
+
+    /**
+     * POST /api/me/site/template { template_key }
+     * Moves the website to another design. Pages and words become the new design's starter ones; the business's
+     * name, address, contact details, social links, logo, products and orders stay. The old design is kept so
+     * the owner can go back. The live website doesn't change until they publish.
+     */
+    public function changeTemplate(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $data = $request->validate(
+            ['template_key' => ['required', 'string', Rule::in(SiteTemplates::keys())]],
+            ['template_key.in' => 'We don\'t have that design.'],
+        );
+        abort_if($data['template_key'] === $site->template_key, 422, 'That is already your design.');
+
+        DB::transaction(function () use ($site, $data) {
+            $backup = $site->designBackup();
+
+            $site->pages()->delete();
+            $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
+            $site->forceFill(['template_key' => $data['template_key'], 'colors' => null, 'previous_design' => $backup])->save();
+            SiteStarter::seed($site->fresh());
+        });
+
+        return response()->json(['data' => $site->fresh()->present(), 'message' => 'Design changed. Your old design is saved, so you can go back any time.']);
+    }
+
+    /** POST /api/me/site/template/undo: back to the design before the last change. The one you leave is kept, so it can be undone too. */
+    public function undoTemplate(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $previous = $site->previous_design;
+        abort_unless(is_array($previous) && isset($previous['pages']), 422, 'There is no earlier design to go back to.');
+
+        DB::transaction(function () use ($site, $previous) {
+            $current = $site->designBackup();
+            $site->restorePages($previous['pages']);
+            $site->forceFill([
+                'template_key' => $previous['template_key'],
+                'mode' => $previous['mode'],
+                'colors' => $previous['colors'] ?: null,
+                'previous_design' => $current,
+            ])->save();
+        });
+
+        return response()->json(['data' => $site->fresh()->present(), 'message' => 'Back to your earlier design.']);
     }
 
     public function update(Request $request): JsonResponse

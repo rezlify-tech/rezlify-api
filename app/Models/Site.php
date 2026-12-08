@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Support\Arr;
 
 class Site extends Model
 {
@@ -29,6 +30,7 @@ class Site extends Model
             'colors' => 'array',
             'contact' => 'array',
             'published' => 'array',
+            'previous_design' => 'array',
             'published_at' => 'datetime',
             'domain_verified_at' => 'datetime',
             'paid_until' => 'date',
@@ -112,6 +114,7 @@ class Site extends Model
             'name' => $this->name,
             'published_at' => $this->published_at?->toIso8601String(),
             'has_unpublished_changes' => $this->hasUnpublishedChanges(),
+            'previous_template_key' => $this->previous_design['template_key'] ?? null,
             'social' => $this->socialLinks->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
             'pages' => $this->pages()->with('sections')->get()->map(fn (SitePage $page) => [
                 'id' => $page->id,
@@ -134,6 +137,47 @@ class Site extends Model
                 ])->all(),
             ])->all(),
         ];
+    }
+
+    /** The whole design as it is now: which one, its colours, and every page and section with the owner's words. Used to go back. */
+    public function designBackup(): array
+    {
+        return [
+            'template_key' => $this->template_key,
+            'mode' => $this->mode,
+            'colors' => $this->colors ?? [],
+            'pages' => $this->pages()->with('sections')->get()->map(fn (SitePage $page) => [
+                'key' => $page->key,
+                'slug' => $page->slug,
+                'title' => $page->title,
+                'position' => $page->position,
+                'is_visible' => $page->is_visible,
+                'show_in_menu' => $page->show_in_menu,
+                'seo_title' => $page->seo_title,
+                'seo_description' => $page->seo_description,
+                'sections' => $page->sections->map(fn (SiteSection $section) => [
+                    'type' => $section->type,
+                    'variant' => $section->variant,
+                    'position' => $section->position,
+                    'is_visible' => $section->is_visible,
+                    'content' => $section->content,
+                    'settings' => $section->settings ?? [],
+                ])->all(),
+            ])->all(),
+        ];
+    }
+
+    /** Replaces every page and section with the ones in a backup made by designBackup(). */
+    public function restorePages(array $pages): void
+    {
+        $this->pages()->delete();
+
+        foreach ($pages as $page) {
+            $row = $this->pages()->create(Arr::only($page, ['key', 'slug', 'title', 'position', 'is_visible', 'show_in_menu', 'seo_title', 'seo_description']));
+            foreach ($page['sections'] ?? [] as $section) {
+                $row->sections()->create(Arr::only($section, ['type', 'variant', 'position', 'is_visible', 'content', 'settings']));
+            }
+        }
     }
 
     /** The pages and sections the public may see, in order, hidden ones left out. */
