@@ -9,6 +9,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SiteProduct extends Model
 {
+    /** The same starting values the table has, so a product made in code behaves before it is reloaded. */
+    protected $attributes = [
+        'unit' => 'piece',
+        'min_quantity' => 1,
+        'quantity_step' => 1,
+        'track_stock' => true,
+        'is_visible' => true,
+        'position' => 0,
+    ];
+
     protected $fillable = [
         'name', 'slug', 'description', 'price', 'compare_at_price', 'unit', 'min_quantity', 'quantity_step',
         'track_stock', 'stock', 'photos', 'is_visible', 'position',
@@ -135,7 +145,8 @@ class SiteProduct extends Model
             return false;
         }
 
-        $steps = ($quantity - $this->min_quantity) / $this->quantity_step;
+        $step = $this->quantity_step > 0 ? $this->quantity_step : 1;
+        $steps = ($quantity - $this->min_quantity) / $step;
         if (abs($steps - round($steps)) > 0.0001) {
             return false;
         }
