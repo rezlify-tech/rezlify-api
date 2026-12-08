@@ -52,7 +52,7 @@ it('swaps a hero style without losing its words', function () {
 
 it('hides a section and switches off a moving part', function () {
     $this->hero->setting('marquee', false);
-    $this->site->sections()->where('type', 'events')->first()->setVisible(false);
+    $this->site->sections()->where('type', 'events')->first()->showOrHide(false);
 
     $tree = $this->site->visibleTree();
 

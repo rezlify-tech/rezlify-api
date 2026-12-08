@@ -26,7 +26,7 @@ class SiteSection extends Model
     }
 
     /** Hides or shows the whole section without deleting it. */
-    public function setVisible(bool $visible): void
+    public function showOrHide(bool $visible): void
     {
         $this->update(['is_visible' => $visible]);
     }
