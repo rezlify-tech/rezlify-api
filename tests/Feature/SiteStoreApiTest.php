@@ -178,3 +178,12 @@ it('reorders and removes products', function () {
     $this->deleteJson("/api/me/site/products/{$a['id']}")->assertOk();
     expect($this->getJson('/api/me/site/products')->json('data'))->toHaveCount(1);
 });
+
+it('tells the owner how many products the shop has', function () {
+    $this->getJson('/api/me/site')->assertOk()->assertJsonPath('data.product_count', 0);
+
+    addShirt($this);
+    $this->postJson('/api/me/site/products', ['name' => 'Cap', 'price_naira' => 3000])->assertCreated();
+
+    $this->getJson('/api/me/site')->assertOk()->assertJsonPath('data.product_count', 2);
+});

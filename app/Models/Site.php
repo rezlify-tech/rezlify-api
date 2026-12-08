@@ -121,6 +121,7 @@ class Site extends Model
             'has_unpublished_changes' => $this->hasUnpublishedChanges(),
             'previous_template_key' => $this->previous_design['template_key'] ?? null,
             'new_enquiries' => $this->enquiries()->whereNull('read_at')->count(),
+            'product_count' => $this->products()->count(),
             'social' => $this->socialLinks->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
             'pages' => $this->pages()->with('sections')->get()->map(fn (SitePage $page) => [
                 'id' => $page->id,
