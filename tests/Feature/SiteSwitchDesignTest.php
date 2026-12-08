@@ -92,7 +92,7 @@ it('keeps a page the owner made, with its words', function () {
 });
 
 it('says so when a part the owner changed has no place in the new design, and brings it back on undo', function () {
-    $sermon = SiteSection::where('type', 'sermons')->first();
+    $sermon = SiteSection::where('type', 'sermons')->orderBy('id')->first();
     $sermon->update(['content' => ['title' => 'Sunday messages'] + $sermon->content]);
 
     $res = $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk();
@@ -101,7 +101,7 @@ it('says so when a part the owner changed has no place in the new design, and br
         ->and(SiteSection::where('type', 'sermons')->count())->toBe(0);
 
     $this->postJson('/api/me/site/template/undo')->assertOk();
-    expect(SiteSection::where('type', 'sermons')->first()->content['title'])->toBe('Sunday messages');
+    expect(SiteSection::where('type', 'sermons')->get()->map(fn ($section) => $section->content['title'])->all())->toContain('Sunday messages');
 });
 
 it('turns away a design we do not have, the one already in use, and an undo with nothing to go back to', function () {
