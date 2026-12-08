@@ -44,6 +44,7 @@ it('shows a design filled with its starter words, in the mode asked for', functi
         ->and($light['pages'][0]['slug'])->toBe('')
         ->and($light['pages'][0]['sections'][0])->toHaveKeys(['id', 'type', 'variant', 'content', 'settings']);
 
+    $this->getJson('/api/site-templates/feast/preview?mode=dark')->assertOk()->assertJsonCount(7, 'data.pages');
     $this->getJson('/api/site-templates/anchor/preview')->assertOk()->assertJsonPath('data.mode', 'dark');
     $this->getJson('/api/site-templates/grace/preview')->assertNotFound();
     $this->getJson('/api/site-templates/anchor/preview?mode=pink')->assertStatus(422);
@@ -126,15 +127,21 @@ it('starts a restaurant website with a menu, grouped dishes, and a reservation f
     Sanctum::actingAs($shop->user->fresh());
 
     $site = $this->postJson('/api/me/site', ['template_key' => 'feast', 'mode' => 'dark', 'title' => 'Mama Put', 'name' => 'mamaput'])
-        ->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+        ->assertCreated()->assertJsonCount(8, 'data.pages')->json('data');
 
     $pages = collect($site['pages'])->keyBy('slug');
-    expect($pages->keys()->all())->toBe(['', 'menu', 'about', 'gallery', 'reviews', 'reserve', 'contact']);
+    expect($pages->keys()->all())->toBe(['', 'menu', 'about', 'gallery', 'reviews', 'reserve', 'contact', 'shop'])
+        ->and($pages['shop']['is_visible'])->toBeFalse()
+        ->and(collect($pages['shop']['sections'])->pluck('type')->all())->toContain('products');
 
     $menu = collect($pages['menu']['sections'])->firstWhere('type', 'menu');
     expect($menu['content']['orderLabel'])->toBe('Order');
     expect(collect($menu['content']['items'])->pluck('group')->unique()->values()->all())->toBe(['Starters', 'Mains', 'Drinks', 'Desserts'])
         ->and(collect($pages['reserve']['sections'])->pluck('type')->all())->toContain('booking');
+
+    // The shop page stays out of sight until the owner shows it.
+    $this->postJson('/api/me/site/publish')->assertOk();
+    $this->getJson('/api/sites/mamaput')->assertOk()->assertJsonCount(7, 'data.pages');
 });
 
 it('starts a beauty and fashion website with a lookbook and a booking form', function () {
@@ -146,10 +153,11 @@ it('starts a beauty and fashion website with a lookbook and a booking form', fun
     Sanctum::actingAs($shop->user->fresh());
 
     $site = $this->postJson('/api/me/site', ['template_key' => 'muse', 'mode' => 'light', 'title' => 'Amara Styles', 'name' => 'amarastyles'])
-        ->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+        ->assertCreated()->assertJsonCount(8, 'data.pages')->json('data');
 
     $pages = collect($site['pages'])->keyBy('slug');
-    expect($pages->keys()->all())->toBe(['', 'services', 'lookbook', 'about', 'team', 'reviews', 'book'])
+    expect($pages->keys()->all())->toBe(['', 'services', 'lookbook', 'about', 'team', 'reviews', 'book', 'shop'])
+        ->and($pages['shop']['is_visible'])->toBeFalse()
         ->and(collect($pages['lookbook']['sections'])->firstWhere('type', 'gallery')['variant'])->toBe('lookbook')
         ->and(collect($pages['book']['sections'])->pluck('type')->all())->toContain('booking');
 });

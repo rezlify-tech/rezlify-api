@@ -92,7 +92,7 @@ class SiteTemplates
         $designs = [];
         foreach (self::DESIGNS as $key => $design) {
             $designs[] = ['key' => $key] + array_diff_key($design, ['sample_title' => 1, 'sample_tagline' => 1])
-                + ['pages' => array_map(fn ($page) => ['key' => $page['key'], 'title' => $page['title']], SiteStarter::pages($key))];
+                + ['pages' => array_map(fn ($page) => ['key' => $page['key'], 'title' => $page['title']], SiteStarter::designPages($key))];
         }
 
         return ['categories' => array_values(array_unique(array_column($designs, 'category'))), 'templates' => $designs];
@@ -133,7 +133,7 @@ class SiteTemplates
 
                     return ['id' => ++$id, 'type' => $type, 'variant' => $variant, 'content' => $content, 'settings' => $settings];
                 }, $page['sections']),
-            ], SiteStarter::pages($key)),
+            ], SiteStarter::designPages($key)),
         ];
     }
 }

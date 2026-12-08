@@ -26,6 +26,12 @@ class SiteStarter
         return self::has($templateKey) ? self::{'for'.ucfirst($templateKey)}() : [];
     }
 
+    /** The pages a design shows off in the picker: the ones a visitor would see. Pages that start hidden are left out. */
+    public static function designPages(string $templateKey): array
+    {
+        return array_values(array_filter(self::pages($templateKey), fn (array $page) => $page['visible'] ?? true));
+    }
+
     /** Fills a site's pages. The site must already have its home page. */
     public static function seed(Site $site): void
     {
@@ -41,7 +47,7 @@ class SiteStarter
                     'title' => $page['title'],
                     'position' => $position,
                     'show_in_menu' => $page['menu'] ?? true,
-                ]);
+                ] + (($page['visible'] ?? true) ? [] : ['is_visible' => false]));
 
             foreach ($page['sections'] as $order => [$type, $variant, $content, $settings]) {
                 $row->sections()->create([
@@ -434,7 +440,19 @@ class SiteStarter
             ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
             ['key' => 'book', 'slug' => 'reserve', 'title' => 'Reserve', 'sections' => [$booking, $steps, $faq]],
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+            self::shopPage('Order online', 'Order online', 'Pick what you like and place your order. We confirm it by phone.', $cta),
         ];
+    }
+
+    /**
+     * An online shop page that starts hidden. The owner adds products, then shows the page; until then
+     * visitors never see an empty shop.
+     */
+    private static function shopPage(string $title, string $heading, string $intro, array $cta): array
+    {
+        $products = ['products', 'grid', ['title' => $heading, 'intro' => $intro, 'count' => 24], ['animations' => true]];
+
+        return ['key' => 'shop', 'slug' => 'shop', 'title' => $title, 'visible' => false, 'sections' => [$products, $cta]];
     }
 
     /** Muse: an editorial website for beauty and fashion. Seven pages, with a lookbook and a booking form. */
@@ -532,6 +550,7 @@ class SiteStarter
             ['key' => 'team', 'slug' => 'team', 'title' => 'Team', 'sections' => [$team, $statement]],
             ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
             ['key' => 'book', 'slug' => 'book', 'title' => 'Book', 'sections' => [$booking, $contact, $faq]],
+            self::shopPage('Shop', 'Shop the look', 'Take your favourites home. Order online and we will confirm by phone.', $cta),
         ];
     }
 }
