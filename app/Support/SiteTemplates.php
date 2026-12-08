@@ -65,6 +65,15 @@ class SiteTemplates
             'sample_title' => 'Grace Church',
             'sample_tagline' => 'A place to belong.',
         ],
+        'shiloh' => [
+            'name' => 'Shiloh',
+            'category' => 'Church',
+            'blurb' => 'Lively and modern: a countdown to the next service, a live picture, weekly programs by day, beliefs, leaders, giving amounts and an I am new here form.',
+            'accent' => '#FF9F7A',
+            'mode' => 'dark',
+            'sample_title' => 'Shiloh Church',
+            'sample_tagline' => 'Join us this Sunday.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

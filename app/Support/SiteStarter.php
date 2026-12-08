@@ -274,6 +274,119 @@ class SiteStarter
         ];
     }
 
+    /** Shiloh: a lively church website with a countdown and weekly programs. Seven pages. */
+    private static function forShiloh(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'live', [
+            'badge' => 'Live every Sunday',
+            'title' => 'Join us this Sunday.',
+            'intro' => '[A short, warm welcome, e.g. Worship, the Word and a family that is glad you came.]',
+            'serviceDay' => 'Sunday',
+            'serviceTime' => '10:30 AM',
+            'remindLabel' => 'Remind me',
+            'streamBadge' => 'Live',
+            'streamKicker' => 'SUNDAY CELEBRATION',
+            'streamTitle' => '[This week’s message title]',
+            'streamUrl' => '',
+            'watchLabel' => 'Watch now',
+            'visitLabel' => 'Visit in person',
+        ], $anim];
+
+        $programs = ['services', 'tabs', [
+            'title' => 'Every week, together',
+            'intro' => 'Choose a day to see what happens.',
+            'buttonLabel' => 'Plan your visit',
+            'items' => [
+                ['day' => 'Sunday', 'name' => 'Sunday Celebration', 'time' => '10:30 AM', 'text' => '[What happens at this meeting and who it is for.]', 'photo' => ''],
+                ['day' => 'Wednesday', 'name' => 'Midweek Bible Study', 'time' => '5:30 PM', 'text' => '[What happens at this meeting and who it is for.]', 'photo' => ''],
+                ['day' => 'Friday', 'name' => 'Prayer Meeting', 'time' => '6:00 AM', 'text' => '[What happens at this meeting and who it is for.]', 'photo' => ''],
+            ],
+        ], $anim];
+
+        $beliefs = ['faq', 'numbered', [
+            'title' => 'What we believe',
+            'items' => [
+                ['q' => 'The Bible', 'a' => '[A short line on what your church believes about the Bible.]'],
+                ['q' => 'Jesus Christ', 'a' => '[A short line on what your church believes about Jesus.]'],
+                ['q' => 'The Holy Spirit', 'a' => '[A short line on what your church believes about the Holy Spirit.]'],
+                ['q' => 'The Church', 'a' => '[A short line on what your church believes about the church.]'],
+            ],
+        ], $anim];
+
+        $leaders = ['team', 'cards', [
+            'title' => 'Our leaders',
+            'intro' => 'People who love you and serve alongside you.',
+            'items' => [
+                ['name' => '[Pastor name]', 'role' => 'Senior Pastor', 'text' => '[One line about them.]', 'photo' => ''],
+                ['name' => '[Pastor name]', 'role' => 'Associate Pastor', 'text' => '[One line about them.]', 'photo' => ''],
+                ['name' => '[Leader name]', 'role' => 'Youth Pastor', 'text' => '[One line about them.]', 'photo' => ''],
+            ],
+        ], $anim];
+
+        $life = ['gallery', 'mosaic', ['title' => 'Life at church', 'intro' => 'A few moments from our community.'], $anim];
+
+        $series = ['sermons', 'tiles', [
+            'title' => 'Sermon series',
+            'intro' => 'Catch up on any message.',
+            'items' => array_map(fn ($n) => ['title' => '[Series title]', 'count' => '[6] messages', 'link' => '', 'photo' => ''], range(1, 4)),
+        ], $anim];
+
+        $give = ['give', 'amounts', [
+            'title' => 'Give with a glad heart.',
+            'text' => 'Your gift keeps our doors open and helps people in need.',
+            'amounts' => '5,000, 10,000, 25,000, 50,000',
+            'primaryLabel' => 'Give now',
+            'giveLink' => '',
+            'note' => 'Tithe, offering or project. No account needed.',
+        ], $anim];
+
+        $stories = ['reviews', 'cards', [
+            'title' => 'Stories of grace',
+            'items' => array_map(fn ($n) => ['name' => '[Member name]', 'text' => '[A short testimony from a member of your church.]', 'role' => ''], range(1, 4)),
+        ], $anim];
+
+        $connect = ['booking', 'connect', [
+            'title' => 'I’m new here.',
+            'intro' => '[Tell us a little about you and our welcome team will reach out.]',
+            'buttonLabel' => 'Connect with us',
+            'thanks' => 'Thank you. Someone from our welcome team will be in touch.',
+            'note' => 'No account needed.',
+        ], $anim];
+
+        $know = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'What should I wear?', 'a' => '[Your answer, e.g. Come as you are.]'],
+                ['q' => 'Is there something for my children?', 'a' => '[Your answer, e.g. Yes. Children from 3 to 12 have their own service.]'],
+                ['q' => 'How long is the service?', 'a' => '[Your answer, e.g. About 2 hours.]'],
+            ],
+        ], $anim];
+
+        $events = ['events', 'list', [
+            'title' => 'Coming up',
+            'intro' => 'See what is happening at church.',
+            'items' => array_map(fn ($n) => ['day' => '[12]', 'month' => '[DEC]', 'name' => '[Event name]', 'time' => '[6:00 PM]', 'place' => '[Main auditorium]'], range(1, 3)),
+        ], $anim];
+
+        $visit = ['contact', 'visit', [
+            'title' => 'Come and see.',
+            'buttonLabel' => 'Get directions',
+            'note' => '',
+        ], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $programs, $beliefs, $leaders, $life, $series, $give, $stories, $connect, $know, $visit]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$beliefs, $leaders, $life]],
+            ['key' => 'programs', 'slug' => 'programs', 'title' => 'Programs', 'sections' => [$programs, $events]],
+            ['key' => 'messages', 'slug' => 'messages', 'title' => 'Messages', 'sections' => [$series]],
+            ['key' => 'give', 'slug' => 'give', 'title' => 'Give', 'sections' => [$give, $know]],
+            ['key' => 'connect', 'slug' => 'connect', 'title' => 'Connect', 'sections' => [$connect, $stories]],
+            ['key' => 'visit', 'slug' => 'visit', 'title' => 'Visit', 'sections' => [$programs, $visit, $know]],
+        ];
+    }
+
     /** Market: a clean, friendly store website. Seven pages. */
     private static function forMarket(): array
     {

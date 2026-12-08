@@ -36,7 +36,11 @@ it('lists only the finished designs, with their kinds and pages', function () {
         ->assertJsonPath('data.templates.5.key', 'grace')
         ->assertJsonPath('data.templates.5.category', 'Church')
         ->assertJsonPath('data.templates.5.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.5.pages');
+        ->assertJsonCount(7, 'data.templates.5.pages')
+        ->assertJsonPath('data.templates.6.key', 'shiloh')
+        ->assertJsonPath('data.templates.6.category', 'Church')
+        ->assertJsonPath('data.templates.6.mode', 'dark')
+        ->assertJsonCount(7, 'data.templates.6.pages');
 });
 
 it('starts a Grace church website with its seven pages and a hero followed by the service times', function () {
@@ -51,6 +55,21 @@ it('starts a Grace church website with its seven pages and a hero followed by th
 
     expect(collect($site['pages'][0]['sections'])->pluck('type')->take(3)->all())->toBe(['hero', 'services', 'about'])
         ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'about', 'messages', 'groups', 'events', 'give', 'visit']);
+});
+
+it('starts a Shiloh church website with its seven pages and a live hero followed by the weekly programs', function () {
+    $this->seed(StateCitySeeder::class);
+    $state = State::first();
+    $shop = new Shop(['name' => 'Shiloh Church', 'description' => 'A church.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Church Road']);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    Sanctum::actingAs($shop->user->fresh());
+
+    $site = $this->postJson('/api/me/site', ['template_key' => 'shiloh', 'title' => 'Shiloh Church'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+
+    expect(collect($site['pages'][0]['sections'])->pluck('type')->take(3)->all())->toBe(['hero', 'services', 'faq'])
+        ->and($site['pages'][0]['sections'][0]['variant'])->toBe('live')
+        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'about', 'programs', 'messages', 'give', 'connect', 'visit']);
 });
 
 it('shows a design filled with its starter words, in the mode asked for', function () {
