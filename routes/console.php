@@ -23,6 +23,7 @@ Schedule::command('siteorders:expire')->everyFiveMinutes()->withoutOverlapping()
 Schedule::command('siteorders:payout')->everyFifteenMinutes()->withoutOverlapping();
 // ...and send customers their money back when an order they paid for could not be filled.
 Schedule::command('siteorders:refund')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('siteenquiries:remind')->everyFifteenMinutes()->withoutOverlapping();
 
 // Business accounts: renewal reminders, and the "ads hidden" email when the grace days are over.
 Schedule::command('businesses:remind')->dailyAt('09:00')->timezone('Africa/Lagos')->withoutOverlapping();

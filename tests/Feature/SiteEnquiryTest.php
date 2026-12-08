@@ -139,3 +139,59 @@ it('keeps one business out of another\'s enquiries', function () {
 it('needs a sign-in to read enquiries', function () {
     $this->getJson('/api/me/site/enquiries')->assertUnauthorized();
 });
+
+it('tells the owner how many enquiries are unread on their site', function () {
+    Notification::fake();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry())->assertCreated();
+    $this->postJson('/api/sites/glowsalon/enquiries', enquiry())->assertCreated();
+
+    Sanctum::actingAs($this->owner);
+    $this->getJson('/api/me/site')->assertOk()->assertJsonPath('data.new_enquiries', 2);
+
+    $id = SiteEnquiry::value('id');
+    $this->patchJson("/api/me/site/enquiries/{$id}", ['read' => true])->assertOk();
+    $this->getJson('/api/me/site')->assertOk()->assertJsonPath('data.new_enquiries', 1);
+});
+
+function oldEnquiry($test, int $hoursAgo, array $over = []): SiteEnquiry
+{
+    $e = new SiteEnquiry(['name' => 'Ada Obi', 'phone' => '+2348031234567', 'service' => 'Braids']);
+    $e->site_id = $test->site->id;
+    $e->forceFill($over + ['created_at' => now()->subHours($hoursAgo), 'updated_at' => now()->subHours($hoursAgo)])->save();
+
+    return $e;
+}
+
+it('reminds the owner once about an enquiry nobody has opened', function () {
+    Notification::fake();
+    oldEnquiry($this, 4);
+    oldEnquiry($this, 5);
+
+    $this->artisan('siteenquiries:remind')->assertSuccessful();
+    Notification::assertSentToTimes($this->owner, RezlifyEmail::class, 2);
+
+    // A second run sends nothing new.
+    $this->artisan('siteenquiries:remind')->assertSuccessful();
+    Notification::assertSentToTimes($this->owner, RezlifyEmail::class, 2);
+    expect(SiteEnquiry::whereNull('reminded_at')->count())->toBe(0);
+});
+
+it('does not remind about fresh, opened, answered or very old enquiries', function () {
+    Notification::fake();
+    oldEnquiry($this, 1);
+    oldEnquiry($this, 5, ['read_at' => now()]);
+    oldEnquiry($this, 5, ['status' => 'contacted']);
+    oldEnquiry($this, 24 * 3);
+
+    $this->artisan('siteenquiries:remind')->assertSuccessful();
+    Notification::assertNothingSent();
+});
+
+it('sends no reminders when the admin sets the wait to 0', function () {
+    Notification::fake();
+    \App\Models\Setting::set('site_enquiry_reminder_hours', '0');
+    oldEnquiry($this, 6);
+
+    $this->artisan('siteenquiries:remind')->assertSuccessful();
+    Notification::assertNothingSent();
+});

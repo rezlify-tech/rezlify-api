@@ -154,6 +154,13 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 168,
                 'default' => 24,
             ],
+            'site_enquiry_reminder_hours' => [
+                'group' => 'Website orders',
+                'label' => 'Hours before we remind a business of an enquiry',
+                'hint' => 'If a visitor writes to a business from its website and the business has not marked it seen or answered it after this long, we email the business once more. 0 turns reminders off.',
+                'type' => 'integer', 'min' => 0, 'max' => 72,
+                'default' => 3,
+            ],
             'award_min_stars' => [
                 'group' => 'Bookings (artisans)',
                 'label' => 'Stars needed to win a month',

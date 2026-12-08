@@ -69,6 +69,11 @@ class Site extends Model
         return $this->hasMany(SiteBasket::class);
     }
 
+    public function enquiries(): HasMany
+    {
+        return $this->hasMany(SiteEnquiry::class)->latest();
+    }
+
     public function orders(): HasMany
     {
         return $this->hasMany(SiteOrder::class)->latest();
@@ -115,6 +120,7 @@ class Site extends Model
             'published_at' => $this->published_at?->toIso8601String(),
             'has_unpublished_changes' => $this->hasUnpublishedChanges(),
             'previous_template_key' => $this->previous_design['template_key'] ?? null,
+            'new_enquiries' => $this->enquiries()->whereNull('read_at')->count(),
             'social' => $this->socialLinks->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
             'pages' => $this->pages()->with('sections')->get()->map(fn (SitePage $page) => [
                 'id' => $page->id,

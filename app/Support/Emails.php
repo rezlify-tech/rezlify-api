@@ -58,6 +58,26 @@ class Emails
         }
     }
 
+    /** An enquiry has sat unanswered: one friendly reminder to the owner, with how many are waiting. */
+    public static function siteEnquiryReminder(\App\Models\SiteEnquiry $enquiry, int $waiting): void
+    {
+        $enquiry->loadMissing('site.shop.user');
+        $others = $waiting - 1;
+
+        self::send($enquiry->site?->shop?->user, new RezlifyEmail(
+            'site_enquiry_reminder',
+            "{$enquiry->name} is still waiting for your reply",
+            'Someone is waiting to hear from you',
+            array_values(array_filter([
+                "{$enquiry->name} wrote to you from your website and has not heard back yet.",
+                $enquiry->service ? "They are asking about: {$enquiry->service}" : null,
+                "Phone: {$enquiry->phone}",
+                $others > 0 ? "You have {$others} other ".($others === 1 ? 'enquiry' : 'enquiries').' waiting too.' : null,
+                'Open your Enquiries page, call or message them, and mark it contacted so we stop reminding you.',
+            ])),
+        ));
+    }
+
     /** The business moved a website order on: the customer is told if they left an email. A paid cancellation is covered by the refund email. */
     public static function siteOrderStatus(SiteOrder $order): void
     {
