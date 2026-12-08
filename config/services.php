@@ -32,14 +32,6 @@ return [
         'key' => env('API_PROXY_KEY'),
     ],
 
-    // Business webpages on their own domain: domains are added to the website's Vercel project.
-    // Token from Vercel → Account settings → Tokens (scoped to the team). Secrets: API .env only.
-    'vercel' => [
-        'token' => env('VERCEL_API_TOKEN'),
-        'project_id' => env('VERCEL_PROJECT_ID'),
-        'team_id' => env('VERCEL_TEAM_ID'),
-    ],
-
     // Identity and bank account checks for seller verification (see App\Services\Identity).
     'dojah' => [
         'app_id' => env('DOJAH_APP_ID'),

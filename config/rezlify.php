@@ -24,9 +24,6 @@ return [
     // website forwards to the meet address anyway.
     'meet_url' => rtrim((string) env('MEET_URL', ''), '/'),
 
-    // Business webpages live at {name}.{sites_domain}.
-    'sites_domain' => env('SITES_DOMAIN', 'rezlify.com'),
-
     // Who gets admin emails (new business account requests, …). Comma-separated in .env to add more:
     // ADMIN_EMAILS=myrezlify@gmail.com,someone@rezlify.com
     // Where businesses send renewal payments by bank transfer (until online payments are live).
@@ -65,10 +62,6 @@ return [
         ],
         // Per seller, to keep costs predictable.
         'suggestions_per_day' => (int) env('AI_SUGGESTIONS_PER_DAY', 20),
-        // "Write my website with AI": per owner.
-        'site_writes_per_day' => (int) env('AI_SITE_WRITES_PER_DAY', 15),
-        // The AI buttons on a piece of text in the builder: per owner.
-        'site_rewrites_per_day' => (int) env('AI_SITE_REWRITES_PER_DAY', 80),
         // Search with a photo: per person (signed in or not) and for the whole site.
         'photo_searches_per_day' => (int) env('AI_PHOTO_SEARCHES_PER_DAY', 10),
         'photo_searches_per_day_total' => (int) env('AI_PHOTO_SEARCHES_PER_DAY_TOTAL', 500),

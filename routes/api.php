@@ -112,17 +112,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/shops/{slug}/portfolio', [PortfolioController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/shops/{slug}/packages', [\App\Http\Controllers\Api\PackageController::class, 'forShop'])->where('slug', '[a-z0-9-]{1,120}');
     Route::get('/lawyers', [LawyerController::class, 'index']);
-    // Business webpages (name.rezlify.com): the public page and the name check
-    Route::get('/sites/name-check', [\App\Http\Controllers\Api\SiteController::class, 'nameCheck'])->middleware('throttle:60,1,get-sites-name-check');
-    Route::get('/sites/{name}', [\App\Http\Controllers\Api\SiteController::class, 'show'])->where('name', '[A-Za-z0-9-]{1,40}');
     Route::post('/cart/quote', [\App\Http\Controllers\Api\CartController::class, 'quote'])->middleware('throttle:60,1,post-cart-quote');
-    Route::get('/sites/by-domain/{domain}', [\App\Http\Controllers\Api\SiteController::class, 'byDomain'])->where('domain', '[A-Za-z0-9.-]{4,120}');
-    Route::get('/sites/{name}/store', [\App\Http\Controllers\Api\SiteController::class, 'storeFeed'])->where('name', '[A-Za-z0-9-]{1,40}');
-    Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteController::class, 'products'])->where('name', '[A-Za-z0-9-]{1,40}');
-    Route::get('/sites/{name}/products/{id}', [\App\Http\Controllers\Api\SiteController::class, 'product'])->where(['name' => '[A-Za-z0-9-]{1,40}', 'id' => '[0-9A-Za-z]{26}']);
-    Route::post('/sites/{name}/requests', [\App\Http\Controllers\Api\SiteLeadController::class, 'store'])->where('name', '[A-Za-z0-9-]{1,40}')->middleware('throttle:10,10,post-sites-name-requests');
-    Route::get('/sites/{name}/orders', [\App\Http\Controllers\Api\SiteController::class, 'myOrders'])->where('name', '[A-Za-z0-9-]{1,40}')->middleware('throttle:30,1,get-sites-name-orders');
-    Route::get('/sites/{name}/orders/{reference}', [\App\Http\Controllers\Api\SiteController::class, 'trackOrder'])->where(['name' => '[A-Za-z0-9-]{1,40}', 'reference' => '[A-Za-z0-9-]{4,20}'])->middleware('throttle:20,1,get-sites-name-orders-ref');
     // "Talk to our experts": a custom website built and hosted by our team
     Route::get('/site-requests/options', [\App\Http\Controllers\Api\SiteRequestController::class, 'options']);
     Route::post('/site-requests', [\App\Http\Controllers\Api\SiteRequestController::class, 'store'])->middleware('throttle:5,60,post-site-requests');
@@ -171,22 +161,6 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/business/services', [BusinessController::class, 'addServices'])->middleware('throttle:5,60,post-me-business-services');
     // Editing an approved business: small things straight away, bigger ones checked by staff.
     Route::patch('/me/business', [BusinessEditController::class, 'update']);
-    Route::get('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'mine']);
-    Route::post('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'store'])->middleware('throttle:10,60,post-me-site');
-    // Saved automatically while they type: generous per minute, still stops abuse.
-    Route::put('/me/site', [\App\Http\Controllers\Api\SiteController::class, 'update'])->middleware('throttle:60,1,put-me-site');
-    Route::patch('/me/site/name', [\App\Http\Controllers\Api\SiteController::class, 'rename'])->middleware('throttle:20,60,patch-me-site-name');
-    Route::post('/me/site/write', \App\Http\Controllers\Api\SiteWriteController::class)->middleware('throttle:10,1,post-me-site-write');
-    Route::post('/me/site/rewrite', [\App\Http\Controllers\Api\SiteWriteController::class, 'rewrite'])->middleware('throttle:30,1,post-me-site-rewrite');
-    Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteController::class, 'uploadPhoto'])->middleware('throttle:60,60,post-me-site-photos');
-    Route::post('/me/site/submit', [\App\Http\Controllers\Api\SiteController::class, 'submit'])->middleware('throttle:10,60,post-me-site-submit');
-    Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SiteController::class, 'previewLink'])->middleware('throttle:20,60,post-me-site-preview-link');
-    Route::post('/me/site/payment', [\App\Http\Controllers\Api\SiteController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-site-payment');
-    Route::get('/me/site/requests', [\App\Http\Controllers\Api\SiteLeadController::class, 'index'])->middleware('throttle:60,1,get-me-site-requests');
-    Route::patch('/me/site/requests/{id}', [\App\Http\Controllers\Api\SiteLeadController::class, 'update'])->whereNumber('id')->middleware('throttle:120,1,patch-me-site-requests');
-    Route::get('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'domain'])->middleware('throttle:30,1,get-me-site-domain');
-    Route::put('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'connectDomain'])->middleware('throttle:10,60,put-me-site-domain');
-    Route::delete('/me/site/domain', [\App\Http\Controllers\Api\SiteController::class, 'removeDomain'])->middleware('throttle:10,60,delete-me-site-domain');
     Route::get('/me/lawyer', [LawyerController::class, 'mine']);
     Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60,post-me-lawyer');
     Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-lawyer-payment');
@@ -394,32 +368,10 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
         Route::post('/lawyers/{id}/payment/decline', [LawyerReviewController::class, 'declinePayment'])->whereNumber('id');
     });
 
-    // Business webpages: review every version before it goes live, and confirm payments
-    Route::middleware($can('businesses.review', 'money.confirm'))->get('/sites', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'index']);
-    Route::middleware($can('businesses.review'))->group(function () {
-        Route::post('/sites/{id}/approve', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'approve'])->where('id', '[0-9A-Za-z]{26}');
-        Route::post('/sites/{id}/reject', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'reject'])->where('id', '[0-9A-Za-z]{26}');
-        Route::post('/sites/{id}/suspend', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'suspend'])->where('id', '[0-9A-Za-z]{26}');
-        Route::post('/sites/{id}/reinstate', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'reinstate'])->where('id', '[0-9A-Za-z]{26}');
-        Route::post('/sites/{id}/review-link', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'reviewLink'])->where('id', '[0-9A-Za-z]{26}');
-    });
-    Route::middleware($can('money.confirm'))->group(function () {
-        Route::post('/sites/{id}/payment/confirm', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'confirmPayment'])->where('id', '[0-9A-Za-z]{26}');
-        Route::post('/sites/{id}/payment/decline', [\App\Http\Controllers\Api\Admin\SiteReviewController::class, 'declinePayment'])->where('id', '[0-9A-Za-z]{26}');
-    });
-
     // Custom website requests ("Talk to our experts")
     Route::middleware($can('businesses.review'))->group(function () {
         Route::get('/site-requests', [\App\Http\Controllers\Api\Admin\SiteRequestController::class, 'index']);
         Route::patch('/site-requests/{id}', [\App\Http\Controllers\Api\Admin\SiteRequestController::class, 'update'])->whereNumber('id');
-    });
-
-    // Stock photos for business websites, by trade
-    Route::middleware($can('businesses.review'))->group(function () {
-        Route::get('/stock-photos', [\App\Http\Controllers\Api\Admin\StockPhotoController::class, 'index']);
-        Route::post('/stock-photos', [\App\Http\Controllers\Api\Admin\StockPhotoController::class, 'store']);
-        Route::patch('/stock-photos/{id}', [\App\Http\Controllers\Api\Admin\StockPhotoController::class, 'update'])->whereNumber('id');
-        Route::delete('/stock-photos/{id}', [\App\Http\Controllers\Api\Admin\StockPhotoController::class, 'destroy'])->whereNumber('id');
     });
 
     Route::middleware($can('verifications.review'))->group(function () {

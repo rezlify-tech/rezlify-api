@@ -39,7 +39,6 @@ class OverviewController extends Controller
                     + Shop::where('status', ShopStatus::Active)->where('services_status', Shop::SERVICES_PENDING)->count()
                     + ShopChange::where('status', 'pending')->count(),
                 'lawyers' => \App\Models\LawyerProfile::where('status', \App\Models\LawyerProfile::PENDING)->count(),
-                'webpages' => \App\Models\Site::where('review_status', \App\Models\Site::REVIEW_PENDING)->count(),
                 'requests' => \App\Models\SiteRequest::where('status', 'new')->count(),
             ],
             'verifications.review' => fn () => ['verifications' => IdentityVerification::where('status', 'pending')->count()],
@@ -48,7 +47,6 @@ class OverviewController extends Controller
             'money.confirm' => fn () => [
                 'payments' => ShopRenewal::where('status', ShopRenewal::REQUESTED)->count()
                     + \App\Models\LawyerPayment::where('status', \App\Models\LawyerPayment::REQUESTED)->count(),
-                    + \App\Models\SitePayment::where('status', \App\Models\SitePayment::REQUESTED)->count(),
             ],
             'awards.gifts' => fn () => ['gifts' => ArtisanAward::where('gift_status', ArtisanAward::WAITING)->count()],
             'towns.manage' => fn () => ['towns' => City::where('status', City::PENDING)->count()],

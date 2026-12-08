@@ -279,12 +279,6 @@ class Shop extends Model
     }
 
     /** Its lawyer listing, if the owner is a lawyer. */
-    /** The business webpage (name.rezlify.com), once they start one. */
-    public function site(): HasOne
-    {
-        return $this->hasOne(Site::class);
-    }
-
     public function lawyer(): HasOne
     {
         return $this->hasOne(LawyerProfile::class);

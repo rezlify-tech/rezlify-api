@@ -194,28 +194,6 @@ class AppSettings
                 'type' => 'integer', 'min' => 2, 'max' => 6,
                 'default' => 4,
             ],
-            'sites' => [
-                'group' => 'Business webpages',
-                'label' => 'New business webpages',
-                'hint' => 'While off, businesses can\'t start a new webpage. Pages already live stay live, and owners can still edit them.',
-                'type' => 'choice',
-                'options' => ['on' => 'On', 'off' => 'Off'],
-                'default' => 'on',
-            ],
-            'site_fee_naira' => [
-                'group' => 'Business webpages',
-                'label' => 'Webpage price (₦)',
-                'hint' => 'What a business pays to keep its webpage live for one period. The name.rezlify.com address and connecting their own domain are included.',
-                'type' => 'integer', 'min' => 0, 'max' => 5_000_000,
-                'default' => 9800,
-            ],
-            'site_period_months' => [
-                'group' => 'Business webpages',
-                'label' => 'Months per payment',
-                'hint' => 'How long each webpage payment keeps the page live.',
-                'type' => 'integer', 'min' => 1, 'max' => 24,
-                'default' => 6,
-            ],
         ];
     }
 
