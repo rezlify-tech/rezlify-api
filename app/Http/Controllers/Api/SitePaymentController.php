@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\SiteOrder;
+use App\Services\Payments\Paystack;
+use App\Services\Payments\SiteOrderPayments;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class SitePaymentController extends Controller
+{
+    /**
+     * POST /api/webhooks/paystack: Paystack tells us a customer paid.
+     * Checked by signature, then confirmed by asking Paystack directly; the notice's own numbers are never trusted.
+     */
+    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments): JsonResponse
+    {
+        if (! $paystack->validSignature($request->getContent(), $request->header('x-paystack-signature'))) {
+            return response()->json(['ok' => false], 401);
+        }
+
+        if ($request->input('event') === 'charge.success') {
+            $reference = (string) $request->input('data.reference');
+            $order = $reference !== '' ? SiteOrder::query()->where('payment_reference', $reference)->first() : null;
+            if ($order) {
+                $payments->sync($order);
+            }
+        }
+
+        // Always answer 200 for a genuine notice, so Paystack doesn't keep retrying ones that aren't ours.
+        return response()->json(['ok' => true]);
+    }
+}

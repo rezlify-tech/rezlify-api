@@ -26,27 +26,27 @@ class SiteOrderController extends Controller
         $site = $this->mySite($request);
         $request->validate(['status' => ['sometimes', Rule::in(array_keys(SiteOrder::NEXT))]]);
 
-        $orders = $site->orders()->with('items')
+        $orders = $site->orders()->visibleToOwner()->with('items')
             ->when($request->query('status'), fn ($query, $status) => $query->where('status', $status))
             ->paginate(20);
 
         return response()->json([
             'data' => $orders->getCollection()->map(fn (SiteOrder $order) => $order->present(owner: true))->values(),
             'meta' => ['page' => $orders->currentPage(), 'last_page' => $orders->lastPage(), 'total' => $orders->total()],
-            'counts' => $site->orders()->reorder()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
+            'counts' => $site->orders()->visibleToOwner()->reorder()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
         ]);
     }
 
     public function show(Request $request, string $id): JsonResponse
     {
-        $order = $this->mySite($request)->orders()->with('items')->whereKey($id)->firstOrFail();
+        $order = $this->mySite($request)->orders()->visibleToOwner()->with('items')->whereKey($id)->firstOrFail();
 
         return response()->json(['data' => $order->present(owner: true)]);
     }
 
     public function update(Request $request, string $id): JsonResponse
     {
-        $order = $this->mySite($request)->orders()->with('items')->whereKey($id)->firstOrFail();
+        $order = $this->mySite($request)->orders()->visibleToOwner()->with('items')->whereKey($id)->firstOrFail();
         $data = $request->validate(['status' => ['required', Rule::in(array_keys(SiteOrder::NEXT))]]);
 
         try {

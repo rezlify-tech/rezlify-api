@@ -7,6 +7,9 @@ use App\Models\Site;
 use App\Models\SiteBasket;
 use App\Models\SiteOrder;
 use App\Models\SiteProduct;
+use App\Services\Payments\Paystack;
+use App\Services\Payments\PaymentUnavailable;
+use App\Services\Payments\SiteOrderPayments;
 use App\Support\ClientIp;
 use App\Support\Emails;
 use App\Support\Phone;
@@ -123,13 +126,15 @@ class SiteStorefrontController extends Controller
         $data = $request->validate([
             'customer_name' => ['required', 'string', 'max:80'],
             'phone' => ['required', 'string', 'max:20'],
-            'email' => ['nullable', 'email', 'max:160'],
+            // Paystack needs an email for the receipt.
+            'email' => [Rule::requiredIf(Paystack::enabled()), 'nullable', 'email', 'max:160'],
             'delivery_method' => ['required', Rule::in(['pickup', 'delivery'])],
             'address' => ['nullable', 'required_if:delivery_method,delivery', 'string', 'max:300'],
             'note' => ['nullable', 'string', 'max:500'],
             'website' => ['nullable', 'string'],
         ], [
             'address.required_if' => 'Tell us where to deliver it.',
+            'email.required' => 'Enter your email. Your payment receipt is sent there.',
         ]);
 
         $phone = Phone::normalize($data['phone']);
@@ -164,6 +169,20 @@ class SiteStorefrontController extends Controller
             throw ValidationException::withMessages(['basket' => $e->getMessage()]);
         }
 
+        // Pay online: the order waits for payment, and the customer goes to Paystack to pay.
+        if (Paystack::enabled()) {
+            $order->startOnlinePayment();
+            try {
+                $start = app(Paystack::class)->initialize($order->payment_reference, $order->subtotal, (string) $order->email, $site->publicUrl('/shop/order?code='.$order->code), ['order_id' => $order->id, 'site' => $site->name, 'code' => $order->code]);
+            } catch (PaymentUnavailable $e) {
+                report($e);
+                $order->expireUnpaid();
+                throw ValidationException::withMessages(['payment' => 'We could not start your payment. Please try again in a moment.']);
+            }
+
+            return response()->json(['data' => $order->fresh('items')->present(), 'payment' => ['url' => $start['url']], 'message' => 'Taking you to pay…'], 201);
+        }
+
         Emails::siteOrderPlaced($order);
 
         return response()->json(['data' => $order->present(), 'message' => 'Order received. '.$site->title.' will confirm it with you.'], 201);
@@ -177,6 +196,9 @@ class SiteStorefrontController extends Controller
 
         // The same answer for a wrong code and a wrong number, so codes can't be guessed.
         abort_unless($order, 404, 'We couldn\'t find that order. Check the code and the phone number you used.');
+
+        // Back from Paystack before its notification arrived: ask it directly.
+        $order = app(SiteOrderPayments::class)->sync($order);
 
         return response()->json(['data' => $order->present()]);
     }

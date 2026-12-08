@@ -25,7 +25,7 @@ class Emails
     /* ----------------------------- website orders ----------------------------- */
 
     /** A visitor ordered on a business website: the owner hears at once; the customer gets their code if they left an email. */
-    public static function siteOrderPlaced(SiteOrder $order): void
+    public static function siteOrderPlaced(SiteOrder $order, bool $paid = false): void
     {
         $order->loadMissing(['items', 'site.shop.user']);
         $site = $order->site;
@@ -36,11 +36,12 @@ class Emails
 
         self::send($site?->shop?->user, new RezlifyEmail(
             'site_order_owner',
-            "New order {$order->code}: {$total}",
-            'You have a new order',
+            ($paid ? 'New paid order ' : 'New order ').$order->code.": {$total}",
+            $paid ? 'You have a new paid order' : 'You have a new order',
             array_values(array_filter([
                 "{$order->customer_name} ordered {$what} on your website, {$total} in all (order {$order->code}).",
                 "Phone: {$order->phone}".($order->email ? " · Email: {$order->email}" : ''),
+                $paid ? 'They paid online. Rezlify holds the money and pays it out to you.' : null,
                 $how,
                 $order->note ? 'Their note: '.$order->note : null,
                 'Contact them to confirm the order, then mark it as confirmed so they know it is on its way.',
@@ -56,8 +57,8 @@ class Emails
                     "Your order {$order->code} with {$site?->title}",
                     'Thank you for your order',
                     [
-                        "{$site?->title} has your order {$order->code}, {$total} in all.",
-                        'They will contact you on '.$order->phone.' to confirm it. You pay them directly. Nothing was charged on the website.',
+                        $paid ? "We received your payment of {$total} for order {$order->code} with {$site?->title}." : "{$site?->title} has your order {$order->code}, {$total} in all.",
+                        'They will contact you on '.$order->phone.' to confirm it.'.($paid ? '' : ' You pay them directly. Nothing was charged on the website.'),
                         'Keep your order code: you will need it if you get in touch.',
                     ],
                 ));

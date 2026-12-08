@@ -93,6 +93,7 @@ Route::prefix('auth')->group(function () {
 /* ------------------------- payment notifications ------------------------- */
 
 // The payment provider calls this when money arrives. Checked by signature and a direct confirmation.
+Route::post('/webhooks/paystack', [\App\Http\Controllers\Api\SitePaymentController::class, 'paystack'])->middleware('throttle:120,1,post-webhooks-paystack');
 Route::post('/webhooks/payments/{name}', [OrderController::class, 'webhook'])->middleware('throttle:120,1,post-webhooks-payments-name');
 Route::get('/users/{id}/reviews', [ReviewController::class, 'index'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');
 Route::get('/users/{id}', [SellerProfileController::class, 'show'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:api');

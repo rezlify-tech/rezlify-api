@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Services\Payments;
+
+use Illuminate\Support\Facades\Http;
+use Throwable;
+
+/**
+ * Paystack's hosted checkout, for customers paying website orders. The money lands with Rezlify.
+ * We never trust a notification on its own: we ask Paystack directly before marking anything paid.
+ */
+class Paystack
+{
+    /** Without a key the shop falls back to settling orders directly with the business. */
+    public static function enabled(): bool
+    {
+        return filled(config('services.paystack.secret_key'));
+    }
+
+    private function http()
+    {
+        return Http::baseUrl(rtrim((string) config('services.paystack.base_url'), '/'))
+            ->withToken((string) config('services.paystack.secret_key'))
+            ->acceptJson()
+            ->timeout(15);
+    }
+
+    /**
+     * Starts a payment; the customer is sent to the returned address to pay. $amount is in kobo.
+     *
+     * @return array{url: string, reference: string}
+     *
+     * @throws PaymentUnavailable
+     */
+    public function initialize(string $reference, int $amount, string $email, string $callbackUrl, array $metadata = []): array
+    {
+        try {
+            $response = $this->http()->post('/transaction/initialize', [
+                'email' => $email,
+                'amount' => $amount,
+                'currency' => 'NGN',
+                'reference' => $reference,
+                'callback_url' => $callbackUrl,
+                'metadata' => $metadata,
+            ]);
+        } catch (Throwable $e) {
+            throw new PaymentUnavailable('Could not reach Paystack: '.$e->getMessage(), 0, $e);
+        }
+
+        $url = $response->json('data.authorization_url');
+        if (! $response->successful() || ! $response->json('status') || ! $url) {
+            throw new PaymentUnavailable('Paystack refused the payment: '.($response->json('message') ?? $response->status()));
+        }
+
+        return ['url' => $url, 'reference' => (string) $response->json('data.reference', $reference)];
+    }
+
+    /**
+     * What Paystack says about this payment right now.
+     * status is "success", "failed", "abandoned", "pending", "not_found", or "unknown" when we couldn't ask.
+     *
+     * @return array{status: string, amount: int, currency: string}
+     */
+    public function verify(string $reference): array
+    {
+        try {
+            $response = $this->http()->get('/transaction/verify/'.rawurlencode($reference));
+        } catch (Throwable $e) {
+            report($e);
+
+            return ['status' => 'unknown', 'amount' => 0, 'currency' => ''];
+        }
+
+        if ($response->status() === 404) {
+            return ['status' => 'not_found', 'amount' => 0, 'currency' => ''];
+        }
+        if (! $response->successful() || ! $response->json('status')) {
+            return ['status' => 'unknown', 'amount' => 0, 'currency' => ''];
+        }
+
+        return [
+            'status' => (string) $response->json('data.status', 'unknown'),
+            'amount' => (int) $response->json('data.amount', 0),
+            'currency' => (string) $response->json('data.currency', ''),
+        ];
+    }
+
+    /** Paystack signs every notification: HMAC-SHA512 of the raw body with our secret key. */
+    public function validSignature(string $body, ?string $signature): bool
+    {
+        $secret = (string) config('services.paystack.secret_key');
+        if ($secret === '' || ! $signature) {
+            return false;
+        }
+
+        return hash_equals(hash_hmac('sha512', $body, $secret), $signature);
+    }
+}

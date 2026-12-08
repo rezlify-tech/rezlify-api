@@ -22,6 +22,17 @@ class SiteOrder extends Model
 
     public const CANCELLED = 'cancelled';
 
+    // payment_status
+    public const UNPAID = 'unpaid';
+
+    public const PENDING = 'pending';
+
+    public const PAID = 'paid';
+
+    public const EXPIRED = 'expired';
+
+    public const REFUND_DUE = 'refund_due';
+
     /** From each status, where the owner may move an order next. */
     public const NEXT = [
         self::NEW => [self::CONFIRMED, self::CANCELLED],
@@ -30,11 +41,11 @@ class SiteOrder extends Model
         self::CANCELLED => [],
     ];
 
-    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at'];
+    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'integer', 'status_changed_at' => 'datetime'];
+        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime'];
     }
 
     public function site(): BelongsTo
@@ -112,6 +123,58 @@ class SiteOrder extends Model
         });
     }
 
+    /** Waits for the customer to pay online: a reference for Paystack, and a time limit to finish. */
+    public function startOnlinePayment(): void
+    {
+        $this->update([
+            'payment_status' => self::PENDING,
+            'payment_reference' => 'rzs_'.strtolower((string) \Illuminate\Support\Str::ulid()),
+            'payment_expires_at' => now()->addMinutes((int) config('rezlify.site_orders.payment_expires_minutes', 30)),
+        ]);
+    }
+
+    /**
+     * Records the customer's payment. Returns PAID the first time, REFUND_DUE if the order had already
+     * been cancelled (the money must go back), or null when nothing changed (already settled, or too little).
+     */
+    public function markPaid(int $amount): ?string
+    {
+        return DB::transaction(function () use ($amount) {
+            $order = self::query()->whereKey($this->id)->lockForUpdate()->first();
+            if (! $order || in_array($order->payment_status, [self::PAID, self::REFUND_DUE], true) || $amount < $order->subtotal) {
+                return null;
+            }
+
+            $late = $order->status === self::CANCELLED;
+            $order->update(['payment_status' => $late ? self::REFUND_DUE : self::PAID, 'amount_paid' => $amount, 'paid_at' => now()]);
+            $this->refresh();
+
+            return $late ? self::REFUND_DUE : self::PAID;
+        });
+    }
+
+    /** The customer never paid: cancel the order and put the stock back. Does nothing if payment arrived meanwhile. */
+    public function expireUnpaid(): bool
+    {
+        return DB::transaction(function () {
+            $order = self::query()->whereKey($this->id)->lockForUpdate()->first();
+            if (! $order || $order->payment_status !== self::PENDING) {
+                return false;
+            }
+
+            $order->putStockBack();
+            $order->update(['status' => self::CANCELLED, 'payment_status' => self::EXPIRED, 'status_changed_at' => now()]);
+
+            return true;
+        });
+    }
+
+    /** Orders the customer is still expected to pay for are not the owner's business yet. */
+    public function scopeVisibleToOwner($query)
+    {
+        return $query->whereNotIn('payment_status', [self::PENDING, self::EXPIRED]);
+    }
+
     /**
      * Moves the order on. Cancelling puts the stock back.
      *
@@ -127,11 +190,16 @@ class SiteOrder extends Model
             if ($status === self::CANCELLED) {
                 $this->putStockBack();
             }
-            $this->update(['status' => $status, 'status_changed_at' => now()]);
+            $this->update([
+                'status' => $status,
+                'status_changed_at' => now(),
+                // A paid order that is cancelled means the customer is owed their money back.
+                ...($status === self::CANCELLED && $this->payment_status === self::PAID ? ['payment_status' => self::REFUND_DUE] : []),
+            ]);
         });
     }
 
-    private function putStockBack(): void
+    public function putStockBack(): void
     {
         foreach ($this->items()->get() as $item) {
             $product = $item->site_product_id ? SiteProduct::query()->whereKey($item->site_product_id)->lockForUpdate()->first() : null;

@@ -32,6 +32,12 @@ return [
         'key' => env('API_PROXY_KEY'),
     ],
 
+    // Customers paying for website orders (Paystack hosted checkout). No key: orders are settled directly with the business.
+    'paystack' => [
+        'secret_key' => env('PAYSTACK_SECRET_KEY'),
+        'base_url' => env('PAYSTACK_BASE_URL', 'https://api.paystack.co'),
+    ],
+
     // Identity and bank account checks for seller verification (see App\Services\Identity).
     'dojah' => [
         'app_id' => env('DOJAH_APP_ID'),

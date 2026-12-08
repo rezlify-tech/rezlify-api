@@ -77,6 +77,13 @@ return [
         'chat_once_per_minutes' => 30,
     ],
 
+    'site_orders' => [
+        // How long a customer has to finish paying before the order is cancelled and the stock goes back.
+        'payment_expires_minutes' => (int) env('SITE_ORDER_PAYMENT_MINUTES', 30),
+        // Where business websites live. {name} is the business's address name. Locally: http://localhost:3000/site-render/{name}
+        'site_url' => env('SITES_URL_TEMPLATE', 'https://{name}.rezlify.com'),
+    ],
+
     'payments' => [
         // "vfd" in production; "fake" for local testing (pay with the simulate button). Never fake in production.
         'provider' => env('PAYMENT_PROVIDER', 'fake'),

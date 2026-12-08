@@ -57,6 +57,10 @@ it('adds a product with sizes and colours and makes every combination', function
     $this->postJson('/api/me/site/products', ['name' => 'Ankara shirt', 'price_naira' => 100])->assertCreated()->assertJsonPath('data.slug', 'ankara-shirt-2');
 });
 
+it('keeps "order" for the customer\'s order lookup page', function () {
+    $this->postJson('/api/me/site/products', ['name' => 'Order', 'price_naira' => 100])->assertCreated()->assertJsonPath('data.slug', 'order-2');
+});
+
 it('checks what the owner sends', function () {
     $this->postJson('/api/me/site/products', ['name' => 'X', 'price_naira' => 0])->assertJsonValidationErrors('price_naira');
     $this->postJson('/api/me/site/products', ['name' => 'X', 'price_naira' => 500, 'compare_at_price_naira' => 400])->assertJsonValidationErrors('compare_at_price_naira');

@@ -41,6 +41,12 @@ class Site extends Model
         return $this->belongsTo(Shop::class);
     }
 
+    /** A page of this website as visitors reach it, e.g. https://gracechapel.rezlify.com/shop/order */
+    public function publicUrl(string $path = ''): string
+    {
+        return str_replace('{name}', (string) $this->name, rtrim((string) config('rezlify.site_orders.site_url'), '/')).$path;
+    }
+
     public function pages(): HasMany
     {
         return $this->hasMany(SitePage::class)->orderBy('position');

@@ -307,7 +307,8 @@ class SiteProductController extends Controller
     {
         $candidate = $slug;
         $n = 2;
-        while ($site->products()->where('slug', $candidate)->exists()) {
+        // "order" is the address of the customer's order lookup page.
+        while ($candidate === 'order' || $site->products()->where('slug', $candidate)->exists()) {
             $candidate = $slug.'-'.$n++;
         }
 
