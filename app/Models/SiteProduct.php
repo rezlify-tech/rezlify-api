@@ -164,7 +164,7 @@ class SiteProduct extends Model
     {
         $disk = \Illuminate\Support\Facades\Storage::disk(\App\Support\ImageStore::disk());
         $options = $this->options()->with('values')->get();
-        $variants = $this->variants()->get()->when(! $owner, fn ($all) => $all->where('is_visible', true))->values();
+        $variants = $this->variants()->orderBy('id')->get()->when(! $owner, fn ($all) => $all->where('is_visible', true))->values();
 
         return [
             'id' => $this->id,
