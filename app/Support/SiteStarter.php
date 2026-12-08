@@ -329,4 +329,109 @@ class SiteStarter
             ['key' => 'book', 'slug' => 'book', 'title' => 'Book', 'sections' => [$booking, $contact, $faq]],
         ];
     }
+
+    /** Feast: a warm website for restaurants, bakeries and caterers. Seven pages, with a menu and a reservation or order form. */
+    private static function forFeast(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'split', [
+            'eyebrow' => '[Restaurant name] · [City]',
+            'headline' => 'Good food, made fresh for you.',
+            'intro' => '[One or two sentences on your food and your place, e.g. Home-cooked Nigerian meals, jollof, soups and grills, served hot every day.]',
+            'primaryLabel' => 'Reserve a table',
+            'secondaryLabel' => 'See the menu',
+        ], $anim];
+
+        $trust = ['stats', 'strip', ['items' => [
+            ['icon' => 'leaf', 'value' => 'Made fresh', 'label' => 'Cooked daily, never reheated'],
+            ['icon' => 'clock', 'value' => '[Open daily]', 'label' => '[Your opening times]'],
+            ['icon' => 'truck', 'value' => 'Order ahead', 'label' => 'Pickup or delivery, ask us'],
+            ['icon' => 'heart', 'value' => 'Cooked with love', 'label' => '[Your signature touch]'],
+        ]], $anim];
+
+        $favourites = ['menu', 'list', [
+            'title' => 'Our favourites',
+            'intro' => 'The dishes people come back for.',
+            'items' => [
+                ['group' => '', 'name' => '[Signature dish]', 'text' => '[What is in it, in a few words.]', 'price' => '[₦3,500]', 'photo' => ''],
+                ['group' => '', 'name' => '[Second favourite]', 'text' => '[What is in it, in a few words.]', 'price' => '[₦4,000]', 'photo' => ''],
+                ['group' => '', 'name' => '[Third favourite]', 'text' => '[What is in it, in a few words.]', 'price' => '[₦2,500]', 'photo' => ''],
+                ['group' => '', 'name' => '[Fourth favourite]', 'text' => '[What is in it, in a few words.]', 'price' => '[₦1,500]', 'photo' => ''],
+            ],
+        ], $anim];
+
+        $dish = fn (string $group, string $n) => ['group' => $group, 'name' => "[{$n}]", 'text' => '[What is in it, in a few words.]', 'price' => '[₦3,000]', 'photo' => ''];
+
+        $menu = ['menu', 'list', [
+            'title' => 'The menu',
+            'intro' => 'Prices are in naira. Ask us about anything not listed.',
+            'items' => [
+                $dish('Starters', 'Starter one'), $dish('Starters', 'Starter two'),
+                $dish('Mains', 'Main one'), $dish('Mains', 'Main two'), $dish('Mains', 'Main three'),
+                $dish('Drinks', 'Drink one'), $dish('Drinks', 'Drink two'),
+                $dish('Desserts', 'Dessert one'), $dish('Desserts', 'Dessert two'),
+            ],
+        ], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'Our story',
+            'text' => "[Tell guests who you are and how the kitchen started. Two or three short sentences are enough.]\n\n[Then say what makes your food special, e.g. family recipes, ingredients from the local market, or a chef trained abroad.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We cook ',
+            'highlight' => '[what you are known for]',
+            'after' => '. [Add one sentence on what every guest can count on.]',
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How to order',
+            'items' => [
+                ['icon' => 'book', 'title' => 'Pick from the menu', 'text' => 'Choose what you would like, or ask us for today\'s special.'],
+                ['icon' => 'chat', 'title' => 'Send us a message', 'text' => 'Use the form on this site. It takes one minute.'],
+                ['icon' => 'phone', 'title' => 'We confirm', 'text' => 'We call you to confirm the time, the price and the details.'],
+                ['icon' => 'smile', 'title' => 'Enjoy', 'text' => '[Come and eat with us, or we bring it to you.]'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What guests say',
+            'intro' => 'Kind words from people who have eaten with us.',
+            'items' => array_map(fn ($n) => ['name' => '[Guest name]', 'text' => '[A short, honest review from a real guest.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $gallery = ['gallery', 'grid', ['title' => 'From our kitchen', 'intro' => '[@yourrestaurant]'], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'Do I need to reserve?', 'a' => '[Your answer, e.g. Walk-ins are welcome. For groups of 6 or more, please reserve a day ahead.]'],
+                ['q' => 'Do you deliver?', 'a' => '[Your answer, e.g. Yes, within Akure. Delivery cost depends on your area.]'],
+                ['q' => 'Can you cater my event?', 'a' => '[Your answer, e.g. Yes. Tell us the date and number of guests and we will send a price.]'],
+            ],
+        ], $anim];
+
+        $booking = ['booking', 'form', [
+            'title' => 'Reserve a table or place an order',
+            'intro' => 'Fill this in and we will call you to confirm.',
+            'buttonLabel' => 'Send',
+            'thanks' => 'Thank you! We will call you to confirm.',
+            'services' => "Reserve a table\nOrder for pickup\nOrder for delivery\nCatering or event",
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat with us', 'note' => 'We usually reply within the hour.'], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Hungry yet?', 'text' => 'Reserve a table or place an order in one minute.', 'buttonLabel' => 'Reserve a table'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $favourites, $story, $steps, $reviews, $cta]],
+            ['key' => 'menu', 'slug' => 'menu', 'title' => 'Menu', 'sections' => [$menu, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust]],
+            ['key' => 'gallery', 'slug' => 'gallery', 'title' => 'Gallery', 'sections' => [$gallery, $reviews]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
+            ['key' => 'book', 'slug' => 'reserve', 'title' => 'Reserve', 'sections' => [$booking, $steps, $faq]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
 }

@@ -38,6 +38,15 @@ class SiteTemplates
             'sample_title' => 'Glow Beauty Studio',
             'sample_tagline' => 'Look good. Feel good. Book in a minute.',
         ],
+        'feast' => [
+            'name' => 'Feast',
+            'category' => 'Restaurant',
+            'blurb' => 'For restaurants, bakeries and caterers: a menu with prices, reviews, and a form to reserve a table or place an order.',
+            'accent' => '#E0A458',
+            'mode' => 'dark',
+            'sample_title' => 'Mama Put Kitchen',
+            'sample_tagline' => 'Home-cooked Nigerian food, made fresh daily.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
