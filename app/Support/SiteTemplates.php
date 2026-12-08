@@ -47,6 +47,15 @@ class SiteTemplates
             'sample_title' => 'Mama Put Kitchen',
             'sample_tagline' => 'Home-cooked Nigerian food, made fresh daily.',
         ],
+        'muse' => [
+            'name' => 'Muse',
+            'category' => 'Beauty & Fashion',
+            'blurb' => 'For salons, makeup artists, tailors and designers: a big lookbook gallery, services with prices, and a booking form.',
+            'accent' => '#B4436C',
+            'mode' => 'light',
+            'sample_title' => 'Amara Styles',
+            'sample_tagline' => 'Beauty and fashion, made for you.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

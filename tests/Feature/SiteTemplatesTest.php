@@ -14,7 +14,7 @@ uses(RefreshDatabase::class);
 it('lists only the finished designs, with their kinds and pages', function () {
     $this->getJson('/api/site-templates')
         ->assertOk()
-        ->assertJsonPath('data.categories', ['Church', 'Store', 'Services', 'Restaurant'])
+        ->assertJsonPath('data.categories', ['Church', 'Store', 'Services', 'Restaurant', 'Beauty & Fashion'])
         ->assertJsonPath('data.templates.0.key', 'anchor')
         ->assertJsonPath('data.templates.0.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.0.pages')
@@ -29,7 +29,10 @@ it('lists only the finished designs, with their kinds and pages', function () {
         ->assertJsonPath('data.templates.3.key', 'feast')
         ->assertJsonPath('data.templates.3.category', 'Restaurant')
         ->assertJsonPath('data.templates.3.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.3.pages');
+        ->assertJsonCount(7, 'data.templates.3.pages')
+        ->assertJsonPath('data.templates.4.key', 'muse')
+        ->assertJsonPath('data.templates.4.category', 'Beauty & Fashion')
+        ->assertJsonCount(7, 'data.templates.4.pages');
 });
 
 it('shows a design filled with its starter words, in the mode asked for', function () {
@@ -104,7 +107,7 @@ it('starts a services website with a booking form on its home and book pages', f
 });
 
 it('starts the store and services designs with icons on their steps and numbers', function () {
-    foreach (['market', 'studio', 'feast'] as $key) {
+    foreach (['market', 'studio', 'feast', 'muse'] as $key) {
         $sections = collect(\App\Support\SiteStarter::pages($key))->flatMap(fn ($page) => $page['sections']);
         foreach (['steps', 'stats'] as $type) {
             $items = $sections->filter(fn ($s) => $s[0] === $type)->flatMap(fn ($s) => $s[2]['items']);
@@ -129,6 +132,24 @@ it('starts a restaurant website with a menu, grouped dishes, and a reservation f
     expect($pages->keys()->all())->toBe(['', 'menu', 'about', 'gallery', 'reviews', 'reserve', 'contact']);
 
     $menu = collect($pages['menu']['sections'])->firstWhere('type', 'menu');
+    expect($menu['content']['orderLabel'])->toBe('Order');
     expect(collect($menu['content']['items'])->pluck('group')->unique()->values()->all())->toBe(['Starters', 'Mains', 'Drinks', 'Desserts'])
         ->and(collect($pages['reserve']['sections'])->pluck('type')->all())->toContain('booking');
+});
+
+it('starts a beauty and fashion website with a lookbook and a booking form', function () {
+    $this->seed(StateCitySeeder::class);
+    $state = State::first();
+    $shop = new Shop(['name' => 'Amara Styles', 'description' => 'Salon.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Market Road']);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    Sanctum::actingAs($shop->user->fresh());
+
+    $site = $this->postJson('/api/me/site', ['template_key' => 'muse', 'mode' => 'light', 'title' => 'Amara Styles', 'name' => 'amarastyles'])
+        ->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+
+    $pages = collect($site['pages'])->keyBy('slug');
+    expect($pages->keys()->all())->toBe(['', 'services', 'lookbook', 'about', 'team', 'reviews', 'book'])
+        ->and(collect($pages['lookbook']['sections'])->firstWhere('type', 'gallery')['variant'])->toBe('lookbook')
+        ->and(collect($pages['book']['sections'])->pluck('type')->all())->toContain('booking');
 });

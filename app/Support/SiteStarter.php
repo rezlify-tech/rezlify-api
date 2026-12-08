@@ -353,6 +353,7 @@ class SiteStarter
         $favourites = ['menu', 'list', [
             'title' => 'Our favourites',
             'intro' => 'The dishes people come back for.',
+            'orderLabel' => 'Order',
             'items' => [
                 ['group' => '', 'name' => '[Signature dish]', 'text' => '[What is in it, in a few words.]', 'price' => '[₦3,500]', 'photo' => ''],
                 ['group' => '', 'name' => '[Second favourite]', 'text' => '[What is in it, in a few words.]', 'price' => '[₦4,000]', 'photo' => ''],
@@ -366,6 +367,7 @@ class SiteStarter
         $menu = ['menu', 'list', [
             'title' => 'The menu',
             'intro' => 'Prices are in naira. Ask us about anything not listed.',
+            'orderLabel' => 'Order',
             'items' => [
                 $dish('Starters', 'Starter one'), $dish('Starters', 'Starter two'),
                 $dish('Mains', 'Main one'), $dish('Mains', 'Main two'), $dish('Mains', 'Main three'),
@@ -432,6 +434,104 @@ class SiteStarter
             ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
             ['key' => 'book', 'slug' => 'reserve', 'title' => 'Reserve', 'sections' => [$booking, $steps, $faq]],
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
+
+    /** Muse: an editorial website for beauty and fashion. Seven pages, with a lookbook and a booking form. */
+    private static function forMuse(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'banner', [
+            'eyebrow' => '[Business name] · [City]',
+            'headline' => 'Beauty and style, made for you.',
+            'intro' => '[One or two sentences on what you do, e.g. Hair, makeup and custom outfits for weddings, events and everyday glam.]',
+            'primaryLabel' => 'Book now',
+            'secondaryLabel' => 'See the lookbook',
+        ], $anim];
+
+        $trust = ['stats', 'big', ['items' => [
+            ['icon' => 'sparkle', 'value' => '[500+]', 'label' => 'Happy clients'],
+            ['icon' => 'award', 'value' => '[5 years]', 'label' => 'In the business'],
+            ['icon' => 'heart', 'value' => 'Made with care', 'label' => 'Every single time'],
+            ['icon' => 'clock', 'value' => 'On time', 'label' => 'We respect your day'],
+        ]], $anim];
+
+        $services = ['pricing', 'cards', [
+            'title' => 'Services',
+            'intro' => 'Pick what you need, then book a time.',
+            'items' => [
+                ['name' => '[Hair styling]', 'text' => '[A short line on what is included.]', 'price' => '[From ₦8,000]'],
+                ['name' => '[Makeup]', 'text' => '[A short line on what is included.]', 'price' => '[From ₦15,000]'],
+                ['name' => '[Nails]', 'text' => '[A short line on what is included.]', 'price' => '[From ₦6,000]'],
+                ['name' => '[Custom outfit]', 'text' => '[A short line on what is included.]', 'price' => '[From ₦25,000]'],
+            ],
+        ], $anim];
+
+        $lookbook = ['gallery', 'lookbook', ['title' => 'The lookbook', 'intro' => '[@yourbusiness]'], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'About us',
+            'text' => "[Tell clients who you are and how you started. Two or three short sentences are enough.]\n\n[Then say what makes your work special, e.g. trained abroad, premium products, or designs made to measure.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We believe ',
+            'highlight' => '[what you stand for]',
+            'after' => '. [Add one sentence on what every client can expect.]',
+        ], $anim];
+
+        $team = ['team', 'cards', [
+            'title' => 'Meet the team',
+            'intro' => 'The people behind the work.',
+            'items' => array_map(fn ($n) => ['name' => '[Name]', 'role' => '[What they do]', 'text' => '[One friendly line about them.]'], range(1, 3)),
+        ], $anim];
+
+        $steps = ['steps', 'list', [
+            'title' => 'How booking works',
+            'items' => [
+                ['icon' => 'chat', 'title' => 'Tell us what you want', 'text' => 'Send a message with the service and the day you have in mind.'],
+                ['icon' => 'phone', 'title' => 'We confirm', 'text' => 'We call to agree the time, the price and any deposit.'],
+                ['icon' => 'sparkle', 'title' => 'We get to work', 'text' => '[Describe where it happens, e.g. at our studio, or we come to you.]'],
+                ['icon' => 'smile', 'title' => 'You love it', 'text' => 'Not happy? Tell us and we will make it right.'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'spotlight', [
+            'title' => 'Kind words',
+            'intro' => 'From clients who trusted us with their look.',
+            'items' => array_map(fn ($n) => ['name' => '[Client name]', 'text' => '[A short, honest review from a real client.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'Do I need to pay a deposit?', 'a' => '[Your answer, e.g. For bridal and custom outfits we ask for half upfront. Everything else is paid after.]'],
+                ['q' => 'Can you come to me?', 'a' => '[Your answer, e.g. Yes, within Akure. Travel cost depends on the distance.]'],
+                ['q' => 'How early should I book?', 'a' => '[Your answer, e.g. A week ahead for normal days, a month for weddings and big events.]'],
+            ],
+        ], $anim];
+
+        $booking = ['booking', 'form', [
+            'title' => 'Book your appointment',
+            'intro' => 'Fill this in and we will call you to confirm.',
+            'buttonLabel' => 'Send',
+            'thanks' => 'Thank you! We will call you to confirm.',
+            'services' => "[Hair styling]\n[Makeup]\n[Nails]\n[Custom outfit]",
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat with us', 'note' => 'We usually reply within the hour.'], $anim];
+
+        $cta = ['cta', 'centered', ['title' => 'Ready for your new look?', 'text' => 'Book in one minute. We will take it from there.', 'buttonLabel' => 'Book now'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $services, $lookbook, $story, $reviews, $cta]],
+            ['key' => 'services', 'slug' => 'services', 'title' => 'Services', 'sections' => [$services, $steps, $faq]],
+            ['key' => 'lookbook', 'slug' => 'lookbook', 'title' => 'Lookbook', 'sections' => [$lookbook, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust]],
+            ['key' => 'team', 'slug' => 'team', 'title' => 'Team', 'sections' => [$team, $statement]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
+            ['key' => 'book', 'slug' => 'book', 'title' => 'Book', 'sections' => [$booking, $contact, $faq]],
         ];
     }
 }
