@@ -46,7 +46,8 @@ it('needs a website to be started first, and starts one with a home page', funct
         ->and($site['pages'][0]['key'])->toBe('home')
         ->and($site['pages'][0]['sections'])->toBe([])
         ->and($site['mode'])->toBe('dark');
-    $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'Again'])->assertStatus(422);
+    // A business may have more than one website (the limit is tested in SiteMultipleTest).
+    $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'Again'])->assertCreated();
 });
 
 it('keeps addresses unique and away from our own names', function () {

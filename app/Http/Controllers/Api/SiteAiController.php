@@ -21,10 +21,7 @@ class SiteAiController extends Controller
 {
     public function fill(Request $request, SiteWriter $writer): JsonResponse
     {
-        $shop = Shop::query()->where('user_id', $request->user()->id)->first();
-        abort_unless($shop, 404, 'Set up your business page first.');
-        abort_unless($shop->site, 404, 'Start your website first.');
-        $site = $shop->site;
+        $site = \App\Support\OwnerSite::resolve($request);
 
         if (! AiClient::enabled()) {
             abort(503, "Filling in with AI isn't available right now. You can write the words yourself.");

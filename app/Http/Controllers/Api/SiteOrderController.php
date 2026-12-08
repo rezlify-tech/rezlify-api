@@ -97,10 +97,6 @@ class SiteOrderController extends Controller
 
     private function mySite(Request $request): Site
     {
-        $shop = Shop::query()->where('user_id', $request->user()->id)->first();
-        abort_unless($shop, 404, 'Set up your business page first.');
-        abort_unless($shop->site, 404, 'Start your website first.');
-
-        return $shop->site;
+        return \App\Support\OwnerSite::resolve($request);
     }
 }

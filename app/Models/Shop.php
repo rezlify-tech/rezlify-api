@@ -278,10 +278,16 @@ class Shop extends Model
         return $this->hasMany(ShopPhoto::class)->orderBy('sort_order');
     }
 
-    /** The business website (name.rezlify.com), once they start one. */
+    /** The business websites (name.rezlify.com), oldest first. A business may have up to SiteSectionTypes::MAX_SITES. */
+    public function sites(): HasMany
+    {
+        return $this->hasMany(Site::class)->orderBy('created_at')->orderBy('id');
+    }
+
+    /** Its first (oldest) website. */
     public function site(): HasOne
     {
-        return $this->hasOne(Site::class);
+        return $this->hasOne(Site::class)->oldestOfMany();
     }
 
     /** Its lawyer listing, if the owner is a lawyer. */

@@ -19,6 +19,9 @@ class SiteSectionTypes
 
     public const MAX_PAGES = 12;
 
+    /** Websites one business may have. */
+    public const MAX_SITES = 5;
+
     public const MAX_SECTIONS_PER_PAGE = 40;
 
     /** The most a section's words, photos and items may take up when saved. */

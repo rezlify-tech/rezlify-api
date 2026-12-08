@@ -180,6 +180,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60,post-me-lawyer');
     Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-lawyer-payment');
     // The website builder
+    Route::get('/me/sites', [\App\Http\Controllers\Api\SiteBuilderController::class, 'sites']);
+    Route::delete('/me/sites/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'destroySite'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'show']);
     Route::post('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'store'])->middleware('throttle:10,60,post-me-site');
     Route::patch('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'update'])->middleware('throttle:120,60,patch-me-site');

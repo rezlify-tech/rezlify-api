@@ -9,6 +9,7 @@ use App\Models\SitePage;
 use App\Models\SiteSection;
 use App\Models\SiteSocialLink;
 use App\Support\ImageStore;
+use App\Support\OwnerSite;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteCarryOver;
 use App\Support\SiteStarter;
@@ -16,6 +17,7 @@ use App\Support\SiteTemplates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +25,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * The owner's website builder.
  *
+ *   GET    /api/me/sites                                  every website this business has, and the room left for more (up to 5)
+ *   DELETE /api/me/sites/{id}                             delete a website (not while it has orders)
+ *   Every /api/me/site... call is about the website in the X-Site header (else the oldest one).
  *   GET    /api/me/site                                   everything being edited (404 until started)
  *   POST   /api/me/site            { template_key, mode?, title, name? }     start the website (with the design's pages and sections)
  *   PATCH  /api/me/site            { mode?, colors?, title?, tagline?, logo_path?, contact?, name? }
@@ -44,6 +49,50 @@ use Illuminate\Validation\ValidationException;
  */
 class SiteBuilderController extends Controller
 {
+    /** GET /api/me/sites: every website this business has, with the room left to make more. */
+    public function sites(Request $request): JsonResponse
+    {
+        $sites = $this->myShop($request)->sites()->get();
+
+        return response()->json(['data' => [
+            'sites' => $sites->map(fn (Site $site) => [
+                'id' => $site->id,
+                'title' => $site->title,
+                'name' => $site->name,
+                'template_key' => $site->template_key,
+                'logo_path' => $site->logo_path,
+                'published_at' => $site->published_at?->toIso8601String(),
+                'has_unpublished_changes' => $site->hasUnpublishedChanges(),
+                'new_enquiries' => $site->enquiries()->whereNull('read_at')->count(),
+                'order_count' => $site->orders()->count(),
+                'product_count' => $site->products()->count(),
+            ])->all(),
+            'limit' => SiteSectionTypes::MAX_SITES,
+            'can_create' => $sites->count() < SiteSectionTypes::MAX_SITES,
+        ]]);
+    }
+
+    /**
+     * DELETE /api/me/sites/{id}
+     * Removes a website with its pages, products, enquiries and baskets, and frees its address. One that has orders
+     * stays, because the orders and what is owed from them are the owner's records.
+     */
+    public function destroySite(Request $request, string $id): JsonResponse
+    {
+        $site = $this->myShop($request)->sites()->whereKey($id)->firstOrFail();
+        abort_if($site->orders()->exists(), 422, 'This website has orders, so it cannot be deleted: you need them for your earnings records.');
+
+        DB::transaction(fn () => $site->delete());
+
+        try {
+            Storage::disk(ImageStore::disk())->deleteDirectory("sites/{$id}");
+        } catch (\Throwable) {
+            // The pictures can be cleaned up later; the website is already gone.
+        }
+
+        return response()->json(['message' => 'Website deleted.']);
+    }
+
     public function show(Request $request): JsonResponse
     {
         return response()->json(['data' => $this->mySite($request)->present()]);
@@ -52,7 +101,7 @@ class SiteBuilderController extends Controller
     public function store(Request $request): JsonResponse
     {
         $shop = $this->myShop($request);
-        abort_if($shop->site()->exists(), 422, 'You already have a website.');
+        abort_if($shop->sites()->count() >= SiteSectionTypes::MAX_SITES, 422, 'You can have up to '.SiteSectionTypes::MAX_SITES.' websites. Delete one to make another.');
 
         $data = $request->validate([
             'template_key' => ['required', 'string', Rule::in(SiteTemplates::startable())],
@@ -61,7 +110,7 @@ class SiteBuilderController extends Controller
             'name' => $this->nameRules(null),
         ]);
 
-        $site = $shop->site()->create($data + ['mode' => 'dark']);
+        $site = $shop->sites()->create($data + ['mode' => 'dark']);
         $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
         SiteStarter::seed($site);
 
@@ -391,18 +440,12 @@ class SiteBuilderController extends Controller
 
     private function myShop(Request $request): Shop
     {
-        $shop = Shop::query()->where('user_id', $request->user()->id)->first();
-        abort_unless($shop, 404, 'Set up your business page first.');
-
-        return $shop;
+        return OwnerSite::shop($request);
     }
 
     private function mySite(Request $request): Site
     {
-        $site = $this->myShop($request)->site;
-        abort_unless($site, 404, 'Start your website first.');
-
-        return $site;
+        return OwnerSite::resolve($request);
     }
 
     private function mySection(Site $site, int $id): SiteSection
