@@ -56,6 +56,7 @@ it('adds the same thing twice onto one line and totals with the variant price', 
         ->and($summary['lines'][0]['quantity'])->toBe(2.0)
         ->and($summary['lines'][0]['line_total'])->toBe(3600000)
         ->and($summary['lines'][1]['quantity_label'])->toBe('2.5 kg')
+        ->and($summary['lines'][1]['quantity_step'])->toEqual(0.5)
         ->and($summary['lines'][1]['line_total'])->toBe(625000)
         ->and($summary['subtotal'])->toBe(4225000);
 });

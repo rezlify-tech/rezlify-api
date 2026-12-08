@@ -126,6 +126,8 @@ class SiteBasket extends Model
                 'unit_price' => $unitPrice,
                 'line_total' => $lineTotal,
                 'in_stock' => $product->acceptsQuantity($line->quantity, $line->variant),
+                'min_quantity' => $product->min_quantity,
+                'quantity_step' => $product->quantity_step,
             ];
         }
 

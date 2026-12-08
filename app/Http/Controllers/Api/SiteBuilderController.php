@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Models\SitePage;
 use App\Models\SiteSection;
 use App\Models\SiteSocialLink;
+use App\Support\ImageStore;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteStarter;
 use Illuminate\Http\JsonResponse;
@@ -24,6 +25,7 @@ use Illuminate\Validation\ValidationException;
  *   PATCH  /api/me/site            { mode?, colors?, title?, tagline?, logo_path?, contact?, name? }
  *   PUT    /api/me/site/social     { links: { facebook: "gracechapel", whatsapp: "0814…" } }
  *   POST   /api/me/site/publish                           what the public sees becomes what is edited now
+ *   POST   /api/me/site/photos     photo (one picture)    saves it for this website; answers { url } to put in a section
  *
  *   POST   /api/me/site/pages                  { title, show_in_menu? }
  *   PATCH  /api/me/site/pages/{id}             { title?, slug?, is_visible?, show_in_menu?, seo_title?, seo_description? }
@@ -280,6 +282,21 @@ class SiteBuilderController extends Controller
         $site->touch();
 
         return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    /** One picture for a section. The address it answers with is what the section keeps. */
+    public function photo(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+
+        $request->validate(
+            ['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192']],
+            ['photo.image' => 'That file is not a picture. Use a JPG, PNG or WebP.', 'photo.mimes' => 'That file is not a picture. Use a JPG, PNG or WebP.', 'photo.max' => 'A photo can be up to 8 MB.'],
+        );
+
+        $saved = ImageStore::store($request->file('photo'), "sites/{$site->id}/sections");
+
+        return response()->json(['data' => ['url' => ImageStore::url($saved['path']), 'width' => $saved['width'], 'height' => $saved['height']]], 201);
     }
 
     public function destroySection(Request $request, int $id): JsonResponse

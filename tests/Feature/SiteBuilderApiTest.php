@@ -211,3 +211,28 @@ it('keeps starter words and styles apart, so swapping a hero never loses what wa
         ->assertJsonPath('data.pages.0.sections.0.variant', 'photo-overlay')
         ->assertJsonPath('data.pages.0.sections.0.content.headlineStart', 'Welcome');
 });
+
+it('saves a photo for a section and gives back its address', function () {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    $home = startSite($this)['pages'][0]['id'];
+
+    $url = $this->postJson('/api/me/site/photos', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('front.jpg', 900, 600)])
+        ->assertCreated()->json('data.url');
+
+    expect($url)->toBeString()->toContain('/sites/');
+
+    // The address lives in a section's content like any other word.
+    $this->postJson("/api/me/site/pages/$home/sections", ['type' => 'hero', 'variant' => 'photo-pill', 'content' => ['photo' => $url]])->assertCreated();
+    $this->getJson('/api/me/site')->assertJsonPath('data.pages.0.sections.0.content.photo', $url);
+});
+
+it('turns away a file that is not a picture, and a visitor without a website', function () {
+    \Illuminate\Support\Facades\Storage::fake('public');
+    startSite($this);
+
+    $this->postJson('/api/me/site/photos', ['photo' => \Illuminate\Http\UploadedFile::fake()->create('notes.pdf', 100, 'application/pdf')])->assertUnprocessable();
+    $this->postJson('/api/me/site/photos', [])->assertUnprocessable();
+
+    Sanctum::actingAs(shopOwner('Other Chapel'));
+    $this->postJson('/api/me/site/photos', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('a.jpg')])->assertNotFound();
+});
