@@ -83,6 +83,15 @@ class SiteTemplates
             'sample_title' => 'Volt Repairs',
             'sample_tagline' => 'Work that just works.',
         ],
+        'haven' => [
+            'name' => 'Haven',
+            'category' => 'Church',
+            'blurb' => 'Warm and traditional: cream paper, serif headings and arched photos, with service times, a sermon player, groups, events, giving and a prayer request form.',
+            'accent' => '#8C2F39',
+            'mode' => 'light',
+            'sample_title' => 'Haven Chapel',
+            'sample_tagline' => 'A quiet place to find your faith.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

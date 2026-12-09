@@ -276,6 +276,38 @@ class SiteStarter
         ];
     }
 
+    /**
+     * Haven: a warm, traditional church website. It has the same parts and fields as Grace, with its own wording.
+     * Seven pages.
+     */
+    private static function forHaven(): array
+    {
+        $words = [
+            'hero' => ['eyebrow' => '[Church name] · [City]', 'headlineStart' => 'Come, rest and', 'headlineEnd' => 'worship.', 'intro' => '[A short, gentle welcome, e.g. A church family rooted in the Word, open to everyone.]', 'primaryLabel' => 'Plan your visit', 'secondaryLabel' => 'Watch a sermon'],
+            'about' => ['eyebrow' => 'WELCOME', 'title' => 'A home for your faith.', 'text' => '[Two or three lines about your church, its history and what people can expect when they visit.]'],
+            'sermons' => ['title' => 'Recent messages', 'intro' => 'Listen again, or catch up on a Sunday you missed.'],
+            'ministries' => ['title' => 'Ways to belong', 'intro' => 'Find a group to grow and serve with.'],
+            'events' => ['title' => 'On the calendar', 'intro' => 'Gatherings, services and special days.'],
+            'give' => ['title' => 'Give with thanks.', 'text' => 'Your gifts keep the church open and care for those in need.'],
+            'booking' => ['title' => 'Let us pray with you.', 'intro' => '[Share your request. Our prayer team will pray with you. It stays private.]'],
+            'reviews' => ['title' => 'Stories of faith'],
+            'faq' => ['title' => 'Before you visit'],
+            'contact' => ['title' => 'Find us.'],
+        ];
+
+        // Same pages, parts and fields as Grace; only some starter words change.
+        return array_map(function (array $page) use ($words) {
+            $page['sections'] = array_map(function (array $section) use ($words) {
+                [$type, $variant, $content, $settings] = $section;
+                $content = array_merge($content, $words[$type] ?? []);
+
+                return [$type, $variant, $content, $settings];
+            }, $page['sections']);
+
+            return $page;
+        }, self::forGrace());
+    }
+
     /** Shiloh: a lively church website with a countdown and weekly programs. Seven pages. */
     private static function forShiloh(): array
     {
