@@ -104,7 +104,7 @@ class SiteGalleryController extends Controller
             ]);
         });
 
-        return response()->json(['data' => $photo->present() + ['photo_count' => $gallery->photos()->count()]], 201);
+        return response()->json(['data' => $photo->present(true) + ['photo_count' => $gallery->photos()->count()]], 201);
     }
 
     public function destroyPhoto(Request $request, int $id, int $photoId): JsonResponse
@@ -159,6 +159,25 @@ class SiteGalleryController extends Controller
         $name = preg_replace('/[^A-Za-z0-9 ._-]/', '', $base) ?: 'photo';
 
         return Storage::disk(ImageStore::disk())->response($path, "{$name}.{$ext}", [], 'attachment');
+    }
+
+    /** A client hearts a picture, or takes the heart back. Saying the same thing twice changes nothing. */
+    public function favourite(Request $request, string $token, int $photoId): JsonResponse
+    {
+        $gallery = $this->open($token);
+        abort_unless($gallery->allows($request->header('X-Gallery-Access')), 401, 'This gallery is protected by a PIN.');
+        abort_unless($gallery->allow_favourites, 403, 'Favourites are turned off for this project.');
+
+        $data = $request->validate(['favourite' => ['required', 'boolean']]);
+        $photo = $gallery->photos()->whereKey($photoId)->firstOrFail();
+
+        $photo->update(['favourited_at' => $data['favourite'] ? ($photo->favourited_at ?? now()) : null]);
+
+        return response()->json(['data' => [
+            'id' => $photo->id,
+            'favourite' => $photo->favourited_at !== null,
+            'favourite_count' => $gallery->photos()->whereNotNull('favourited_at')->count(),
+        ]]);
     }
 
     /** Every picture in one zip, in the size the photographer allows. Sent as it is made, so it starts at once. */
@@ -241,6 +260,7 @@ class SiteGalleryController extends Controller
             'download' => ['sometimes', Rule::in(SiteGallery::DOWNLOADS)],
             'event_date' => ['sometimes', 'nullable', 'date'],
             'is_active' => ['sometimes', 'boolean'],
+            'allow_favourites' => ['sometimes', 'boolean'],
             'pin' => ['sometimes', 'nullable', 'digits_between:4,6'],
             'expires_at' => ['sometimes', 'nullable', 'date', 'after_or_equal:today'],
         ], [

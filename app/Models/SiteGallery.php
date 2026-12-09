@@ -13,12 +13,12 @@ class SiteGallery extends Model
 {
     public const DOWNLOADS = ['off', 'web', 'original'];
 
-    protected $fillable = ['title', 'download', 'event_date', 'is_active', 'pin', 'expires_at'];
+    protected $fillable = ['title', 'download', 'event_date', 'is_active', 'pin', 'expires_at', 'allow_favourites'];
 
     protected function casts(): array
     {
         // The PIN is kept encrypted but readable, so the photographer can look it up and tell the client.
-        return ['event_date' => 'date', 'is_active' => 'boolean', 'photo_limit' => 'integer', 'pin' => 'encrypted', 'expires_at' => 'datetime'];
+        return ['event_date' => 'date', 'is_active' => 'boolean', 'allow_favourites' => 'boolean', 'photo_limit' => 'integer', 'pin' => 'encrypted', 'expires_at' => 'datetime'];
     }
 
     protected static function booted(): void
@@ -78,7 +78,8 @@ class SiteGallery extends Model
             'title' => $this->title,
             'event_date' => $this->event_date?->toDateString(),
             'download' => $this->download,
-            'photos' => $photos->map(fn (SiteGalleryPhoto $p) => $p->present())->values()->all(),
+            'allow_favourites' => $this->allow_favourites,
+            'photos' => $photos->map(fn (SiteGalleryPhoto $p) => $p->present($owner))->values()->all(),
         ];
 
         if (! $owner) {
@@ -95,6 +96,7 @@ class SiteGallery extends Model
             'is_expired' => $this->isExpired(),
             'photo_limit' => $this->photo_limit,
             'photo_count' => $photos->count(),
+            'favourite_count' => $photos->filter(fn (SiteGalleryPhoto $p) => $p->favourited_at !== null)->count(),
             'cover' => ($first = $photos->first()) ? ImageStore::url($first->path) : null,
         ];
     }

@@ -132,6 +132,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/galleries/{token}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'view'])->where('token', '[a-z0-9]{24}')->middleware('throttle:120,1,get-galleries');
     Route::post('/galleries/{token}/unlock', [\App\Http\Controllers\Api\SiteGalleryController::class, 'unlock'])->where('token', '[a-z0-9]{24}')->middleware('throttle:10,1,post-gallery-unlock');
     Route::get('/galleries/{token}/download-all', [\App\Http\Controllers\Api\SiteGalleryController::class, 'downloadAll'])->where('token', '[a-z0-9]{24}')->middleware('throttle:6,1,get-gallery-zip');
+    Route::put('/galleries/{token}/photos/{photo}/favourite', [\App\Http\Controllers\Api\SiteGalleryController::class, 'favourite'])->where(['token' => '[a-z0-9]{24}', 'photo' => '[0-9]+'])->middleware('throttle:120,1,put-gallery-favourite');
     Route::get('/galleries/{token}/photos/{photo}/download', [\App\Http\Controllers\Api\SiteGalleryController::class, 'download'])->where(['token' => '[a-z0-9]{24}', 'photo' => '[0-9]+'])->middleware('throttle:60,1,get-gallery-download');
     Route::post('/sites/{name}/enquiries', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'store'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-enquiries');
     Route::post('/sites/{name}/checkout', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'checkout'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-checkout');

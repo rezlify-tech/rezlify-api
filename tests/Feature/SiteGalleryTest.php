@@ -275,3 +275,48 @@ it('has nothing to bundle in an empty project', function () {
 
     $this->get("/api/galleries/{$g['token']}/download-all")->assertNotFound();
 });
+
+it('lets a client heart pictures, and shows the photographer the picks and their file names', function () {
+    $g = newProject($this);
+    $first = addPhoto($this, $g['id'], 'IMG_0101.jpg')->json('data.id');
+    $second = addPhoto($this, $g['id'], 'IMG_0102.jpg')->json('data.id');
+    $link = "/api/galleries/{$g['token']}";
+
+    expect($this->getJson($link)->json('data.photos.0.favourite'))->toBeFalse();
+
+    Sanctum::actingAs(User::factory()->create());
+    $this->putJson("$link/photos/$second/favourite", ['favourite' => true])->assertOk()->assertJsonPath('data.favourite', true)->assertJsonPath('data.favourite_count', 1);
+    // Saying it again changes nothing.
+    $this->putJson("$link/photos/$second/favourite", ['favourite' => true])->assertOk()->assertJsonPath('data.favourite_count', 1);
+
+    $client = $this->getJson($link)->json('data');
+    expect($client['photos'][0]['favourite'])->toBeFalse()->and($client['photos'][1]['favourite'])->toBeTrue()
+        ->and($client['photos'][1])->not->toHaveKey('name');
+
+    Sanctum::actingAs($this->owner);
+    $mine = $this->getJson("/api/me/site/galleries/{$g['id']}")->assertOk()->json('data');
+    expect($mine['favourite_count'])->toBe(1)->and($mine['photos'][1]['favourite'])->toBeTrue()->and($mine['photos'][1]['name'])->toBe('IMG_0102.jpg');
+
+    $this->putJson("$link/photos/$second/favourite", ['favourite' => false])->assertOk()->assertJsonPath('data.favourite_count', 0);
+    $this->putJson("$link/photos/$first/favourite", [])->assertUnprocessable();
+    $this->putJson("$link/photos/999999/favourite", ['favourite' => true])->assertNotFound();
+});
+
+it('keeps hearts behind the PIN, off when switched off, and out of other projects', function () {
+    $g = newProject($this, ['pin' => '4821']);
+    $photo = addPhoto($this, $g['id'])->json('data.id');
+    $url = "/api/galleries/{$g['token']}/photos/$photo/favourite";
+
+    $this->putJson($url, ['favourite' => true])->assertUnauthorized();
+    $key = unlockKey($this, $g['token'], '4821');
+    $this->putJson($url, ['favourite' => true], ['X-Gallery-Access' => $key])->assertOk();
+
+    $this->patchJson("/api/me/site/galleries/{$g['id']}", ['allow_favourites' => false])->assertOk()->assertJsonPath('data.allow_favourites', false);
+    $this->putJson($url, ['favourite' => false], ['X-Gallery-Access' => $key])->assertForbidden();
+
+    // A picture from another project cannot be hearted through this link.
+    $other = newProject($this, ['title' => 'Other']);
+    $theirs = addPhoto($this, $other['id'])->json('data.id');
+    $this->patchJson("/api/me/site/galleries/{$g['id']}", ['allow_favourites' => true])->assertOk();
+    $this->putJson("/api/galleries/{$g['token']}/photos/$theirs/favourite", ['favourite' => true], ['X-Gallery-Access' => $key])->assertNotFound();
+});
