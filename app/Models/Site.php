@@ -70,6 +70,11 @@ class Site extends Model
         return $this->hasMany(SiteBasket::class);
     }
 
+    public function galleries(): HasMany
+    {
+        return $this->hasMany(SiteGallery::class)->latest();
+    }
+
     public function enquiries(): HasMany
     {
         return $this->hasMany(SiteEnquiry::class)->latest();

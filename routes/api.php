@@ -128,6 +128,9 @@ Route::middleware('throttle:api')->group(function () {
     Route::post('/sites/{name}/basket/items', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'addItem'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:60,1,post-site-basket-items');
     Route::patch('/sites/{name}/basket/items/{id}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'setItem'])->where(['name' => '[a-z0-9-]{3,30}', 'id' => '[0-9]+'])->middleware('throttle:120,1,patch-site-basket-items');
     Route::delete('/sites/{name}/basket/items/{id}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'removeItem'])->where(['name' => '[a-z0-9-]{3,30}', 'id' => '[0-9]+'])->middleware('throttle:120,1,delete-site-basket-items');
+    // A private client gallery, opened by its link.
+    Route::get('/galleries/{token}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'view'])->where('token', '[a-z0-9]{24}')->middleware('throttle:120,1,get-galleries');
+    Route::get('/galleries/{token}/photos/{photo}/download', [\App\Http\Controllers\Api\SiteGalleryController::class, 'download'])->where(['token' => '[a-z0-9]{24}', 'photo' => '[0-9]+'])->middleware('throttle:60,1,get-gallery-download');
     Route::post('/sites/{name}/enquiries', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'store'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-enquiries');
     Route::post('/sites/{name}/checkout', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'checkout'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-checkout');
     Route::get('/sites/{name}/orders/{code}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'order'])->where(['name' => '[a-z0-9-]{3,30}', 'code' => '[A-Za-z0-9]{6,8}'])->middleware('throttle:30,1,get-site-orders-code');
@@ -190,6 +193,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/site/template/undo', [\App\Http\Controllers\Api\SiteBuilderController::class, 'undoTemplate'])->middleware('throttle:20,60,post-me-site-template-undo');
     Route::post('/me/site/ai-fill', [\App\Http\Controllers\Api\SiteAiController::class, 'fill'])->middleware('throttle:6,1,post-me-site-ai-fill');
     Route::post('/me/site/publish', [\App\Http\Controllers\Api\SiteBuilderController::class, 'publish'])->middleware('throttle:30,60,post-me-site-publish');
+    Route::get('/me/site/galleries', [\App\Http\Controllers\Api\SiteGalleryController::class, 'index']);
+    Route::post('/me/site/galleries', [\App\Http\Controllers\Api\SiteGalleryController::class, 'store'])->middleware('throttle:30,60,post-me-site-galleries');
+    Route::get('/me/site/galleries/{id}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'show'])->where('id', '[0-9]+');
+    Route::patch('/me/site/galleries/{id}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'update'])->where('id', '[0-9]+')->middleware('throttle:120,60,patch-me-site-galleries');
+    Route::delete('/me/site/galleries/{id}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'destroy'])->where('id', '[0-9]+');
+    Route::post('/me/site/galleries/{id}/photos', [\App\Http\Controllers\Api\SiteGalleryController::class, 'upload'])->where('id', '[0-9]+')->middleware('throttle:300,60,post-me-site-gallery-photos');
+    Route::delete('/me/site/galleries/{id}/photos/{photo}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'destroyPhoto'])->where(['id' => '[0-9]+', 'photo' => '[0-9]+']);
     Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteBuilderController::class, 'photo'])->middleware('throttle:60,60,post-me-site-photos');
     Route::post('/me/site/pages', [\App\Http\Controllers\Api\SiteBuilderController::class, 'storePage'])->middleware('throttle:60,60,post-me-site-pages');
     Route::post('/me/site/pages/order', [\App\Http\Controllers\Api\SiteBuilderController::class, 'orderPages']);

@@ -118,6 +118,11 @@ return [
         'unsend_minutes' => (int) env('CHAT_UNSEND_MINUTES', 60),
     ],
 
+    'galleries' => [
+        // Pictures a project may hold before it needs paying for.
+        'free_photos' => (int) env('GALLERY_FREE_PHOTOS', 20),
+    ],
+
     'listings' => [
         // How new ads are approved:
         //   "auto"   every ad goes live straight away (handy while developing)
