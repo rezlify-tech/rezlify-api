@@ -48,7 +48,11 @@ it('lists only the finished designs, with their kinds and pages', function () {
         ->assertJsonPath('data.templates.8.key', 'haven')
         ->assertJsonPath('data.templates.8.category', 'Church')
         ->assertJsonPath('data.templates.8.mode', 'light')
-        ->assertJsonCount(7, 'data.templates.8.pages');
+        ->assertJsonCount(7, 'data.templates.8.pages')
+        ->assertJsonPath('data.templates.9.key', 'aura')
+        ->assertJsonPath('data.templates.9.category', 'Services')
+        ->assertJsonPath('data.templates.9.mode', 'dark')
+        ->assertJsonCount(7, 'data.templates.9.pages');
 });
 
 it('starts a Grace church website with its seven pages and a hero followed by the service times', function () {
@@ -108,6 +112,22 @@ it('starts a Haven church website with Grace\'s seven pages and Haven\'s own wel
     expect(collect($site['pages'][0]['sections'])->pluck('type')->take(3)->all())->toBe(['hero', 'services', 'about'])
         ->and($site['pages'][0]['sections'][0]['content']['headlineEnd'])->toBe('worship.')
         ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'about', 'messages', 'groups', 'events', 'give', 'visit']);
+});
+
+it('starts an Aura services website with its seven pages and a hero with its problem picker', function () {
+    $this->seed(StateCitySeeder::class);
+    $state = State::first();
+    $shop = new Shop(['name' => 'Aura Cooling', 'description' => 'Repairs.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Main Road']);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    Sanctum::actingAs($shop->user->fresh());
+
+    $site = $this->postJson('/api/me/site', ['template_key' => 'aura', 'title' => 'Aura Cooling'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+
+    expect(collect($site['pages'][0]['sections'])->pluck('type')->take(3)->all())->toBe(['hero', 'pricing', 'about'])
+        ->and($site['pages'][0]['sections'][0]['variant'])->toBe('aurora')
+        ->and($site['pages'][0]['sections'][0]['content']['items'])->toHaveCount(4)
+        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'services', 'work', 'about', 'reviews', 'quote', 'contact']);
 });
 
 it('shows a design filled with its starter words, in the mode asked for', function () {

@@ -308,6 +308,106 @@ class SiteStarter
         }, self::forGrace());
     }
 
+    /** Aura: a glassy, glowing website for trades and services, with a problem picker that leads to the quote form. Seven pages. */
+    private static function forAura(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'aurora', [
+            'badge' => 'Taking jobs this week in [City]',
+            'headlineStart' => 'Done right.',
+            'headlineEnd' => 'Done today.',
+            'intro' => '[What you do and who for, e.g. Repairs, installs and servicing for homes and offices. Price agreed first.]',
+            'primaryLabel' => 'Get a free quote',
+            'secondaryLabel' => 'Message us',
+            'trustLabel' => 'Verified on Rezlify',
+            'pickerTitle' => 'What do you need?',
+            'pickerButton' => 'Get a price for this',
+            'items' => [
+                ['name' => 'Something is broken', 'text' => '[Often a simple fix. We check it and send the price first.]'],
+                ['name' => 'Not working well', 'text' => '[Usually a worn part or a build-up. A quick fix in most cases.]'],
+                ['name' => 'Regular servicing', 'text' => '[Regular care keeps bills low and things lasting.]'],
+                ['name' => 'New install', 'text' => '[We size it for your place and fit it neatly.]'],
+            ],
+        ], $anim];
+
+        $services = ['pricing', 'cards', [
+            'title' => 'What we do',
+            'intro' => 'Every job gets a price before we start.',
+            'buttonLabel' => 'All services',
+            'items' => [
+                ['name' => '[Service one]', 'text' => '[One line on what this includes.]', 'price' => ''],
+                ['name' => '[Service two]', 'text' => '[One line on what this includes.]', 'price' => ''],
+                ['name' => '[Service three]', 'text' => '[One line on what this includes.]', 'price' => ''],
+                ['name' => '[Service four]', 'text' => '[One line on what this includes.]', 'price' => ''],
+            ],
+        ], $anim];
+
+        $about = ['about', 'statement', [
+            'text' => 'A small team in [your city]. Price before we start. On time. Tested before we leave.',
+            'items' => [
+                ['value' => '[9]', 'label' => 'years in business'],
+                ['value' => '[700]+', 'label' => 'jobs done'],
+                ['value' => '[4.9]★', 'label' => 'on Rezlify'],
+            ],
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'Sorted in three steps',
+            'items' => [
+                ['title' => 'Tell us the problem', 'text' => 'Pick it above or send a message. A photo helps.'],
+                ['title' => 'Agree price and day', 'text' => 'We send a price, or check first if needed.'],
+                ['title' => 'Pay when it is done', 'text' => 'Pay through Rezlify, released after you confirm.'],
+            ],
+        ], $anim];
+
+        $work = ['gallery', 'work', [
+            'title' => 'Recent work',
+            'buttonLabel' => 'See all',
+            'items' => array_map(fn ($n) => ['title' => '[What you did]', 'place' => '[Area]', 'photo' => ''], range(1, 3)),
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What people say',
+            'badge' => 'Verified Rezlify reviews',
+            'intro' => 'Shows only after you have real reviews.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A real review from one of your Rezlify customers shows here, in their own words.]', 'role' => '[Area]'], range(1, 3)),
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'Do you charge to come and check?', 'a' => '[Your answer, e.g. whether you charge a visit fee and if it is removed from the final price.]'],
+                ['q' => 'How soon can you come?', 'a' => '[Your usual waiting time.]'],
+                ['q' => 'How do I pay?', 'a' => 'Through Rezlify. Your money is held safely and released after you confirm the work.'],
+            ],
+        ], $anim];
+
+        $quote = ['booking', 'quote', [
+            'title' => 'Let us fix it.',
+            'intro' => 'We reply with a price. No account needed.',
+            'buttonLabel' => 'Send request',
+            'thanks' => 'Thank you. We will reply with a price shortly.',
+            'note' => 'No account needed.',
+        ], $anim];
+
+        $contact = ['contact', 'find', [
+            'title' => 'Find us.',
+            'buttonLabel' => 'Get directions',
+            'note' => '',
+        ], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $services, $about, $steps, $work, $reviews, $faq, $quote]],
+            ['key' => 'services', 'slug' => 'services', 'title' => 'Services', 'sections' => [$services, $steps, $faq]],
+            ['key' => 'work', 'slug' => 'work', 'title' => 'Our work', 'sections' => [$work, $reviews]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$about, $steps]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews]],
+            ['key' => 'quote', 'slug' => 'quote', 'title' => 'Get a quote', 'sections' => [$quote, $faq]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $quote]],
+        ];
+    }
+
     /** Shiloh: a lively church website with a countdown and weekly programs. Seven pages. */
     private static function forShiloh(): array
     {

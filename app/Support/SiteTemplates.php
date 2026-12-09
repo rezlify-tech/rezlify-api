@@ -92,6 +92,15 @@ class SiteTemplates
             'sample_title' => 'Haven Chapel',
             'sample_tagline' => 'A quiet place to find your faith.',
         ],
+        'aura' => [
+            'name' => 'Aura',
+            'category' => 'Services',
+            'blurb' => 'Glassy and glowing, for trades and repairs: a headline with a pick-your-problem panel that leads to the quote form, service cards, three steps, recent work, reviews and a quote form.',
+            'accent' => '#6EE7FF',
+            'mode' => 'dark',
+            'sample_title' => 'Aura Cooling',
+            'sample_tagline' => 'Done right. Done today.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
