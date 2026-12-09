@@ -27,7 +27,7 @@ class SiteEnquiryReminders
             ->where('created_at', '<=', now()->subHours($hours))
             // Not older than two days: a message that old is stale, and we won't nag about it.
             ->where('created_at', '>=', now()->subDays(2))
-            ->with('site.shop.user')
+            ->with('site.user')
             ->oldest()
             ->limit(200)
             ->get();

@@ -27,10 +27,10 @@ class Emails
     /** A visitor wrote to the business from its website: the owner hears at once, and the sender gets a short thank-you if they left an email. */
     public static function siteEnquiryReceived(\App\Models\SiteEnquiry $enquiry): void
     {
-        $enquiry->loadMissing('site.shop.user');
+        $enquiry->loadMissing('site.user');
         $site = $enquiry->site;
 
-        self::send($site?->shop?->user, new RezlifyEmail(
+        self::send($site?->user, new RezlifyEmail(
             'site_enquiry_owner',
             "New enquiry from {$enquiry->name}",
             'You have a new enquiry',
@@ -61,10 +61,10 @@ class Emails
     /** An enquiry has sat unanswered: one friendly reminder to the owner, with how many are waiting. */
     public static function siteEnquiryReminder(\App\Models\SiteEnquiry $enquiry, int $waiting): void
     {
-        $enquiry->loadMissing('site.shop.user');
+        $enquiry->loadMissing('site.user');
         $others = $waiting - 1;
 
-        self::send($enquiry->site?->shop?->user, new RezlifyEmail(
+        self::send($enquiry->site?->user, new RezlifyEmail(
             'site_enquiry_reminder',
             "{$enquiry->name} is still waiting for your reply",
             'Someone is waiting to hear from you',
@@ -143,14 +143,14 @@ class Emails
     /** A visitor ordered on a business website: the owner hears at once; the customer gets their code if they left an email. */
     public static function siteOrderPlaced(SiteOrder $order, bool $paid = false): void
     {
-        $order->loadMissing(['items', 'site.shop.user']);
+        $order->loadMissing(['items', 'site.user']);
         $site = $order->site;
         $total = self::naira($order->subtotal);
         $count = $order->items->count();
         $what = $order->items->first()?->name.($count > 1 ? ' and '.($count - 1).' more' : '');
         $how = $order->delivery_method === 'delivery' ? 'Deliver to: '.$order->address : 'They will pick it up.';
 
-        self::send($site?->shop?->user, new RezlifyEmail(
+        self::send($site?->user, new RezlifyEmail(
             'site_order_owner',
             ($paid ? 'New paid order ' : 'New order ').$order->code.": {$total}",
             $paid ? 'You have a new paid order' : 'You have a new order',

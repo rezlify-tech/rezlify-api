@@ -35,7 +35,7 @@ class SiteOrderPayments
         $result = $order->markPaid($amount, $fees);
 
         if ($result === SiteOrder::PAID) {
-            Emails::siteOrderPlaced($order->fresh(['items', 'site.shop.user']), paid: true);
+            Emails::siteOrderPlaced($order->fresh(['items', 'site.user']), paid: true);
         } elseif ($result === SiteOrder::REFUND_DUE) {
             // Paid after the order had expired: the business can't fill it, so the money goes back to the customer.
             app(SiteOrderRefunds::class)->refund($order->fresh());

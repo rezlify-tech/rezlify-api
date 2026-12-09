@@ -30,9 +30,28 @@ class SiteGallery extends Model
         });
     }
 
+    /** The person whose project this is. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** A project does not need a website. Older ones made through a website keep pointing at it while it exists. */
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
+    }
+
+    /** Who the client sees it is from: the website's name if there is one, else the business, else the person. */
+    public function byline(): array
+    {
+        if ($this->site) {
+            return ['name' => $this->site->name, 'title' => $this->site->title];
+        }
+
+        $this->loadMissing('user.shop');
+
+        return ['name' => null, 'title' => (string) ($this->user?->shop?->name ?: $this->user?->name ?: 'Rezlify')];
     }
 
     public function photos(): HasMany
@@ -65,10 +84,15 @@ class SiteGallery extends Model
         return ! $this->hasPin() || (filled($access) && hash_equals($this->accessKey(), (string) $access));
     }
 
-    /** The private address a client opens, e.g. https://gracechapel.rezlify.com/gallery/abc123 */
+    /**
+     * The private address a client opens. One made through a website opens on that website's address
+     * (https://gracechapel.rezlify.com/gallery/abc123); every other one on Rezlify's own (https://rezlify.com/gallery/abc123).
+     */
     public function shareUrl(): string
     {
-        return $this->site->publicUrl('/gallery/'.$this->token);
+        return $this->site
+            ? $this->site->publicUrl('/gallery/'.$this->token)
+            : config('rezlify.web_url').'/gallery/'.$this->token;
     }
 
     public function present(bool $owner = false): array
@@ -83,7 +107,7 @@ class SiteGallery extends Model
         ];
 
         if (! $owner) {
-            return $base + ['token' => $this->token, 'site' => ['name' => $this->site->name, 'title' => $this->site->title]];
+            return $base + ['token' => $this->token, 'site' => $this->byline()];
         }
 
         return $base + [

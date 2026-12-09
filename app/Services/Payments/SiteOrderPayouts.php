@@ -24,7 +24,7 @@ class SiteOrderPayouts
             ->whereNotNull('release_at')
             ->where('release_at', '<=', now())
             ->whereDoesntHave('payout', fn ($q) => $q->whereIn('status', [SiteOrderPayout::SUCCESSFUL, SiteOrderPayout::PROCESSING]))
-            ->with(['site.shop.user.defaultPayoutAccount', 'payout'])
+            ->with(['site.user.defaultPayoutAccount', 'payout'])
             ->chunkById(100, function ($orders) use (&$count) {
                 foreach ($orders as $order) {
                     $this->send($order);
@@ -37,7 +37,7 @@ class SiteOrderPayouts
 
     public function send(SiteOrder $order): void
     {
-        $owner = $order->site?->shop?->user;
+        $owner = $order->site?->user;
         $amount = (int) $order->owner_amount;
         $payout = $order->payout;
 

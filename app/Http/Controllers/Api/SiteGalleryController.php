@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\SiteGallery;
 use App\Models\SiteGalleryPhoto;
 use App\Support\ImageStore;
-use App\Support\OwnerSite;
 use App\Support\StreamingZip;
 use Illuminate\Support\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -27,17 +26,17 @@ class SiteGalleryController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $site = OwnerSite::resolve($request);
-
-        return response()->json(['data' => $site->galleries()->with('photos', 'site')->get()->map(fn (SiteGallery $g) => $g->present(true))->all()]);
+        return response()->json(['data' => $this->galleries($request)->with('photos', 'site')->get()->map(fn (SiteGallery $g) => $g->present(true))->all()]);
     }
 
     public function store(Request $request): JsonResponse
     {
-        $site = OwnerSite::resolve($request);
         $data = $this->rules($request, true);
 
-        $gallery = $site->galleries()->create($data)->load('photos', 'site');
+        $gallery = new SiteGallery($data);
+        $gallery->user_id = $request->user()->id;
+        $gallery->save();
+        $gallery->load('photos', 'site');
 
         return response()->json(['data' => $gallery->present(true)], 201);
     }
@@ -90,7 +89,7 @@ class SiteGalleryController extends Controller
                 ]);
             }
 
-            $folder = "sites/{$locked->site_id}/galleries/{$locked->id}";
+            $folder = "users/{$locked->user_id}/galleries/{$locked->id}";
             $saved = ImageStore::store($file, $folder);
             $original = Storage::disk(ImageStore::disk())->putFile("{$folder}/original", $file);
 
@@ -128,7 +127,7 @@ class SiteGalleryController extends Controller
             return $this->locked($gallery);
         }
 
-        return response()->json(['data' => $gallery->load('photos', 'site')->present()]);
+        return response()->json(['data' => $gallery->load('photos', 'site', 'user.shop')->present()]);
     }
 
     /** Checks a PIN. The answer is the key to send as X-Gallery-Access from then on. */
@@ -276,9 +275,15 @@ class SiteGalleryController extends Controller
         return $data;
     }
 
+    /** Every project this person has, newest first. A website is not needed. */
+    private function galleries(Request $request)
+    {
+        return SiteGallery::query()->where('user_id', $request->user()->id)->latest();
+    }
+
     private function mine(Request $request, int $id): SiteGallery
     {
-        return OwnerSite::resolve($request)->galleries()->with('photos', 'site')->whereKey($id)->firstOrFail();
+        return $this->galleries($request)->with('photos', 'site')->whereKey($id)->firstOrFail();
     }
 
     /** A project the client may open: it exists, the photographer has not switched it off, and it has not run out. */
@@ -296,7 +301,7 @@ class SiteGalleryController extends Controller
         return response()->json([
             'message' => 'This gallery is protected by a PIN.',
             'pin_required' => true,
-            'site' => ['title' => $gallery->site->title],
+            'site' => ['title' => $gallery->byline()['title']],
         ], 401);
     }
 

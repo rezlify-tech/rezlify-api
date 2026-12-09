@@ -39,6 +39,23 @@ class Site extends Model
         ];
     }
 
+    /** Anything made through a business still gets its owner, so older code that makes a site that way keeps working. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $site) {
+            if (! $site->user_id && $site->shop_id) {
+                $site->user_id = Shop::whereKey($site->shop_id)->value('user_id');
+            }
+        });
+    }
+
+    /** The account that owns this website. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** The business page it was made from, if any. A website does not need one. */
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);

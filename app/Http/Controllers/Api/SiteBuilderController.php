@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\Shop;
 use App\Models\Site;
 use App\Models\SitePage;
 use App\Models\SiteSection;
@@ -51,10 +50,10 @@ use Illuminate\Validation\ValidationException;
  */
 class SiteBuilderController extends Controller
 {
-    /** GET /api/me/sites: every website this business has, with the room left to make more. */
+    /** GET /api/me/sites: every website this person has, with the room left to make more. */
     public function sites(Request $request): JsonResponse
     {
-        $sites = $this->myShop($request)->sites()->get();
+        $sites = OwnerSite::sites($request)->get();
 
         return response()->json(['data' => [
             'sites' => $sites->map(fn (Site $site) => [
@@ -81,7 +80,7 @@ class SiteBuilderController extends Controller
      */
     public function destroySite(Request $request, string $id): JsonResponse
     {
-        $site = $this->myShop($request)->sites()->whereKey($id)->firstOrFail();
+        $site = OwnerSite::sites($request)->whereKey($id)->firstOrFail();
         abort_if($site->orders()->exists(), 422, 'This website has orders, so it cannot be deleted: you need them for your earnings records.');
 
         DB::transaction(fn () => $site->delete());
@@ -102,8 +101,7 @@ class SiteBuilderController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $shop = $this->myShop($request);
-        abort_if($shop->sites()->count() >= SiteSectionTypes::MAX_SITES, 422, 'You can have up to '.SiteSectionTypes::MAX_SITES.' websites. Delete one to make another.');
+        abort_if(OwnerSite::sites($request)->count() >= SiteSectionTypes::MAX_SITES, 422, 'You can have up to '.SiteSectionTypes::MAX_SITES.' websites. Delete one to make another.');
 
         $data = $request->validate([
             'template_key' => ['required', 'string', Rule::in(SiteTemplates::startable())],
@@ -112,7 +110,10 @@ class SiteBuilderController extends Controller
             'name' => $this->nameRules(null),
         ]);
 
-        $site = $shop->sites()->create($data + ['mode' => 'dark']);
+        $site = new Site($data + ['mode' => 'dark']);
+        $site->user_id = $request->user()->id;
+        $site->shop_id = OwnerSite::shop($request)?->id; // A link to their business page, when they have one.
+        $site->save();
         $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
         SiteStarter::seed($site);
 
@@ -462,11 +463,6 @@ class SiteBuilderController extends Controller
     }
 
     /* --------------------------------- helpers -------------------------------- */
-
-    private function myShop(Request $request): Shop
-    {
-        return OwnerSite::shop($request);
-    }
 
     private function mySite(Request $request): Site
     {

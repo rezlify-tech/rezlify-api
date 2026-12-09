@@ -68,7 +68,7 @@ class SiteEnquiryController extends Controller
         $enquiry->site_id = $site->id;
         $enquiry->save();
 
-        Emails::siteEnquiryReceived($enquiry->load('site.shop.user'));
+        Emails::siteEnquiryReceived($enquiry->load('site.user'));
 
         return response()->json(['message' => 'Thank you. '.($site->title).' will contact you soon.'], 201);
     }

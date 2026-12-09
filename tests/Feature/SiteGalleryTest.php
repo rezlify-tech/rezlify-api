@@ -320,3 +320,33 @@ it('keeps hearts behind the PIN, off when switched off, and out of other project
     $this->patchJson("/api/me/site/galleries/{$g['id']}", ['allow_favourites' => true])->assertOk();
     $this->putJson("/api/galleries/{$g['token']}/photos/$theirs/favourite", ['favourite' => true], ['X-Gallery-Access' => $key])->assertNotFound();
 });
+
+it('works for someone with no website at all, with a link on Rezlify itself', function () {
+    $person = User::factory()->create(['name' => 'Tobi Lens']);
+    Sanctum::actingAs($person);
+
+    $g = newProject($this);
+    expect($g['share_url'])->toBe(config('rezlify.web_url').'/gallery/'.$g['token']);
+
+    addPhoto($this, $g['id'])->assertCreated();
+    $seen = $this->getJson('/api/galleries/'.$g['token'])->assertOk()->json('data');
+    expect($seen['photos'])->toHaveCount(1)->and($seen['site']['title'])->toBe('Tobi Lens')->and($seen['site']['name'])->toBeNull();
+
+    // Their list is theirs: the first photographer's projects are not in it.
+    $this->getJson('/api/me/site/galleries')->assertOk()->assertJsonCount(1, 'data');
+});
+
+it('keeps a project made through a website on that website\'s address, and keeps it when the website goes', function () {
+    $old = new SiteGallery(['title' => 'Older project']);
+    $old->user_id = $this->owner->id;
+    $old->site_id = $this->site->id;
+    $old->save();
+
+    $list = $this->getJson('/api/me/site/galleries')->assertOk()->json('data');
+    expect($list[0]['share_url'])->toContain('lensstudio')->and($list[0]['share_url'])->toContain($old->token);
+
+    $this->site->delete();
+    expect(SiteGallery::whereKey($old->id)->exists())->toBeTrue();
+    $after = $this->getJson('/api/me/site/galleries')->assertOk()->json('data');
+    expect($after[0]['share_url'])->toBe(config('rezlify.web_url').'/gallery/'.$old->token);
+});
