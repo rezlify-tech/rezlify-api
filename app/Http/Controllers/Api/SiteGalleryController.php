@@ -7,6 +7,7 @@ use App\Models\SiteGallery;
 use App\Models\SiteGalleryPhoto;
 use App\Support\ImageStore;
 use App\Support\OwnerSite;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -114,14 +115,34 @@ class SiteGalleryController extends Controller
 
     /* --------------------------------- client --------------------------------- */
 
-    public function view(string $token): JsonResponse
-    {
-        return response()->json(['data' => $this->open($token)->load('photos', 'site')->present()]);
-    }
-
-    public function download(string $token, int $photoId)
+    public function view(Request $request, string $token): JsonResponse
     {
         $gallery = $this->open($token);
+
+        if (! $gallery->allows($request->header('X-Gallery-Access'))) {
+            return $this->locked($gallery);
+        }
+
+        return response()->json(['data' => $gallery->load('photos', 'site')->present()]);
+    }
+
+    /** Checks a PIN. The answer is the key to send as X-Gallery-Access from then on. */
+    public function unlock(Request $request, string $token): JsonResponse
+    {
+        $gallery = $this->open($token);
+        $data = $request->validate(['pin' => ['required', 'string', 'max:12']], ['pin.required' => 'Enter the PIN you were given.']);
+
+        if ($gallery->hasPin() && ! hash_equals((string) $gallery->pin, $data['pin'])) {
+            throw ValidationException::withMessages(['pin' => 'That PIN is not right.']);
+        }
+
+        return response()->json(['data' => ['access' => $gallery->hasPin() ? $gallery->accessKey() : '']]);
+    }
+
+    public function download(Request $request, string $token, int $photoId)
+    {
+        $gallery = $this->open($token);
+        abort_unless($gallery->allows($request->header('X-Gallery-Access')), 401, 'This gallery is protected by a PIN.');
         abort_if($gallery->download === 'off', 403, 'The photographer has turned downloads off for this project.');
 
         $photo = $gallery->photos()->whereKey($photoId)->firstOrFail();
@@ -141,12 +162,24 @@ class SiteGalleryController extends Controller
     {
         $required = $creating ? 'required' : 'sometimes';
 
-        return $request->validate([
+        $data = $request->validate([
             'title' => [$required, 'string', 'max:120'],
             'download' => ['sometimes', Rule::in(SiteGallery::DOWNLOADS)],
             'event_date' => ['sometimes', 'nullable', 'date'],
             'is_active' => ['sometimes', 'boolean'],
+            'pin' => ['sometimes', 'nullable', 'digits_between:4,6'],
+            'expires_at' => ['sometimes', 'nullable', 'date', 'after_or_equal:today'],
+        ], [
+            'pin.digits_between' => 'The PIN must be 4 to 6 digits.',
+            'expires_at.after_or_equal' => 'Pick today or a day after it.',
         ]);
+
+        // The photographer picks a day; the link works through the end of it.
+        if (! empty($data['expires_at'])) {
+            $data['expires_at'] = Carbon::parse($data['expires_at'])->endOfDay();
+        }
+
+        return $data;
     }
 
     private function mine(Request $request, int $id): SiteGallery
@@ -154,10 +187,23 @@ class SiteGalleryController extends Controller
         return OwnerSite::resolve($request)->galleries()->with('photos', 'site')->whereKey($id)->firstOrFail();
     }
 
-    /** A project the client may open: it exists and the photographer has not switched it off. */
+    /** A project the client may open: it exists, the photographer has not switched it off, and it has not run out. */
     private function open(string $token): SiteGallery
     {
-        return SiteGallery::where('token', $token)->where('is_active', true)->firstOrFail();
+        $gallery = SiteGallery::where('token', $token)->where('is_active', true)->firstOrFail();
+        abort_if($gallery->isExpired(), 410, 'This gallery has expired. Ask the photographer for a new link.');
+
+        return $gallery;
+    }
+
+    /** Behind a PIN: says so and names only the photographer, nothing from inside the project. */
+    private function locked(SiteGallery $gallery): JsonResponse
+    {
+        return response()->json([
+            'message' => 'This gallery is protected by a PIN.',
+            'pin_required' => true,
+            'site' => ['title' => $gallery->site->title],
+        ], 401);
     }
 
     private function forget($disk, SiteGalleryPhoto $photo): void

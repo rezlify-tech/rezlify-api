@@ -130,6 +130,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::delete('/sites/{name}/basket/items/{id}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'removeItem'])->where(['name' => '[a-z0-9-]{3,30}', 'id' => '[0-9]+'])->middleware('throttle:120,1,delete-site-basket-items');
     // A private client gallery, opened by its link.
     Route::get('/galleries/{token}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'view'])->where('token', '[a-z0-9]{24}')->middleware('throttle:120,1,get-galleries');
+    Route::post('/galleries/{token}/unlock', [\App\Http\Controllers\Api\SiteGalleryController::class, 'unlock'])->where('token', '[a-z0-9]{24}')->middleware('throttle:10,1,post-gallery-unlock');
     Route::get('/galleries/{token}/photos/{photo}/download', [\App\Http\Controllers\Api\SiteGalleryController::class, 'download'])->where(['token' => '[a-z0-9]{24}', 'photo' => '[0-9]+'])->middleware('throttle:60,1,get-gallery-download');
     Route::post('/sites/{name}/enquiries', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'store'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-enquiries');
     Route::post('/sites/{name}/checkout', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'checkout'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-checkout');

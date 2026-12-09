@@ -138,3 +138,74 @@ it('removes one picture', function () {
 
     $this->deleteJson("/api/me/site/galleries/{$g['id']}/photos/$a")->assertOk()->assertJsonPath('data.photo_count', 1);
 });
+
+/* ------------------------------ PIN and expiry ------------------------------ */
+
+function unlockKey($t, string $token, string $pin): string
+{
+    return $t->postJson("/api/galleries/$token/unlock", ['pin' => $pin])->assertOk()->json('data.access');
+}
+
+it('asks for a PIN before showing or downloading, and lets the right PIN in', function () {
+    $g = newProject($this, ['pin' => '4821']);
+    $photo = addPhoto($this, $g['id'], 'party.jpg')->json('data.id');
+    $view = '/api/galleries/'.$g['token'];
+    $download = "$view/photos/$photo/download";
+
+    // The photographer can read the PIN back to tell the client.
+    expect($g['pin'])->toBe('4821');
+
+    // Without it: only the photographer's name, nothing from inside the project.
+    $this->getJson($view)->assertUnauthorized()->assertJsonPath('pin_required', true)->assertJsonPath('site.title', 'Lens Studio')->assertJsonMissingPath('data');
+    $this->get($download)->assertUnauthorized();
+
+    $this->postJson("$view/unlock", ['pin' => '0000'])->assertUnprocessable()->assertJsonValidationErrors('pin');
+    $access = unlockKey($this, $g['token'], '4821');
+    expect($access)->not->toBeEmpty();
+
+    $this->getJson($view, ['X-Gallery-Access' => $access])->assertOk()->assertJsonCount(1, 'data.photos');
+    $this->get($download, ['X-Gallery-Access' => $access])->assertOk()->assertDownload();
+    $this->getJson($view, ['X-Gallery-Access' => 'not-the-key'])->assertUnauthorized();
+});
+
+it('signs everyone out when the PIN changes, and opens the project when the PIN is removed', function () {
+    $g = newProject($this, ['pin' => '4821']);
+    $view = '/api/galleries/'.$g['token'];
+    $old = unlockKey($this, $g['token'], '4821');
+
+    $this->patchJson("/api/me/site/galleries/{$g['id']}", ['pin' => '123456'])->assertOk()->assertJsonPath('data.pin', '123456');
+    $this->getJson($view, ['X-Gallery-Access' => $old])->assertUnauthorized();
+    $this->postJson("$view/unlock", ['pin' => '4821'])->assertUnprocessable();
+    $this->getJson($view, ['X-Gallery-Access' => unlockKey($this, $g['token'], '123456')])->assertOk();
+
+    $this->patchJson("/api/me/site/galleries/{$g['id']}", ['pin' => null])->assertOk()->assertJsonPath('data.pin', null);
+    $this->getJson($view)->assertOk();
+});
+
+it('only takes a PIN of 4 to 6 digits and an expiry that is not in the past', function () {
+    $this->postJson('/api/me/site/galleries', ['title' => 'x', 'pin' => '123'])->assertUnprocessable()->assertJsonValidationErrors('pin');
+    $this->postJson('/api/me/site/galleries', ['title' => 'x', 'pin' => '1234567'])->assertUnprocessable()->assertJsonValidationErrors('pin');
+    $this->postJson('/api/me/site/galleries', ['title' => 'x', 'pin' => 'abcd'])->assertUnprocessable()->assertJsonValidationErrors('pin');
+    $this->postJson('/api/me/site/galleries', ['title' => 'x', 'expires_at' => '2020-01-01'])->assertUnprocessable()->assertJsonValidationErrors('expires_at');
+});
+
+it('stops working after its expiry day, but the photographer can still see it and open it again', function () {
+    $g = newProject($this, ['expires_at' => now()->addDays(3)->toDateString()]);
+    $photo = addPhoto($this, $g['id'])->json('data.id');
+    $view = '/api/galleries/'.$g['token'];
+
+    expect($g['expires_at'])->toBe(now()->addDays(3)->toDateString())->and($g['is_expired'])->toBeFalse();
+    $this->getJson($view)->assertOk();
+
+    $this->travel(4)->days();
+
+    $this->getJson($view)->assertStatus(410);
+    $this->get("$view/photos/$photo/download")->assertStatus(410);
+    $this->postJson("$view/unlock", ['pin' => '1234'])->assertStatus(410);
+    $this->getJson("/api/me/site/galleries/{$g['id']}")->assertOk()->assertJsonPath('data.is_expired', true);
+
+    $this->patchJson("/api/me/site/galleries/{$g['id']}", ['expires_at' => now()->addDays(10)->toDateString()])->assertOk()->assertJsonPath('data.is_expired', false);
+    $this->getJson($view)->assertOk();
+
+    $this->patchJson("/api/me/site/galleries/{$g['id']}", ['expires_at' => null])->assertOk()->assertJsonPath('data.expires_at', null);
+});
