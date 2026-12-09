@@ -52,7 +52,11 @@ it('lists only the finished designs, with their kinds and pages', function () {
         ->assertJsonPath('data.templates.9.key', 'aura')
         ->assertJsonPath('data.templates.9.category', 'Services')
         ->assertJsonPath('data.templates.9.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.9.pages');
+        ->assertJsonCount(7, 'data.templates.9.pages')
+        ->assertJsonPath('data.templates.10.key', 'lens')
+        ->assertJsonPath('data.templates.10.category', 'Services')
+        ->assertJsonPath('data.templates.10.mode', 'dark')
+        ->assertJsonCount(7, 'data.templates.10.pages');
 });
 
 it('starts a Grace church website with its seven pages and a hero followed by the service times', function () {
@@ -128,6 +132,26 @@ it('starts an Aura services website with its seven pages and a hero with its pro
         ->and($site['pages'][0]['sections'][0]['variant'])->toBe('aurora')
         ->and($site['pages'][0]['sections'][0]['content']['items'])->toHaveCount(4)
         ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'services', 'work', 'about', 'reviews', 'quote', 'contact']);
+});
+
+it('starts a Lens photographer website with its seven pages, a viewfinder hero, a photo grid, packages and open dates', function () {
+    $this->seed(StateCitySeeder::class);
+    $state = State::first();
+    $shop = new Shop(['name' => 'Lens Studio', 'description' => 'Photography.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Studio Road']);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    Sanctum::actingAs($shop->user->fresh());
+
+    $site = $this->postJson('/api/me/site', ['template_key' => 'lens', 'title' => 'Lens Studio'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+    $home = collect($site['pages'][0]['sections']);
+
+    expect($home->pluck('type')->take(4)->all())->toBe(['hero', 'text', 'gallery', 'about'])
+        ->and($home[0]['variant'])->toBe('reel')
+        ->and($home[2]['content']['items'])->toHaveCount(8)
+        ->and($home->firstWhere('type', 'pricing')['content']['items'])->toHaveCount(3)
+        ->and($home->firstWhere('type', 'booking')['content']['items'])->toHaveCount(4)
+        ->and(collect($site['pages'][1]['sections'])->pluck('variant')->all())->toBe(['work', 'strip'])
+        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'portfolio', 'packages', 'about', 'reviews', 'book', 'contact']);
 });
 
 it('shows a design filled with its starter words, in the mode asked for', function () {

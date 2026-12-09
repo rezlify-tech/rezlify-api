@@ -408,6 +408,136 @@ class SiteStarter
         ];
     }
 
+    /** Lens: a cinematic website for photographers, with full-screen photos, a filterable grid, a film strip, packages and open dates. Seven pages. */
+    private static function forLens(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'reel', [
+            'badge' => 'Booking [Month Year]',
+            'headlineStart' => 'Light,',
+            'headlineEnd' => 'held still.',
+            'intro' => '[What you shoot and who for, e.g. Weddings, portraits and events, photographed honestly and delivered fast.]',
+            'primaryLabel' => 'Book a shoot',
+            'secondaryLabel' => 'See the work',
+            'exif' => 'ƒ/1.8 · 1/250 · ISO 100 · 35 mm',
+            'place' => '[City] · Available worldwide',
+            'photos' => [],
+        ], $anim];
+
+        $ticker = ['text', 'ticker', [
+            'items' => array_map(fn ($w) => ['word' => $w], ['Weddings', 'Portraits', 'Events', 'Brands', 'Families', 'Newborns']),
+        ], ['animations' => true, 'marquee' => true]];
+
+        $kinds = ['Weddings', 'Portraits', 'Events', 'Brands'];
+        $work = ['gallery', 'work', [
+            'eyebrow' => 'Selected work',
+            'title' => 'Frames we love',
+            'buttonLabel' => 'See all work',
+            'items' => array_map(fn ($n) => ['title' => '[Photo title]', 'category' => $kinds[($n - 1) % 4], 'photo' => ''], range(1, 8)),
+        ], $anim];
+
+        $strip = ['gallery', 'strip', [
+            'eyebrow' => 'Contact sheet',
+            'title' => 'The latest rolls',
+            'items' => array_map(fn ($n) => ['title' => '[Photo title]', 'category' => $kinds[($n - 1) % 4], 'photo' => ''], range(1, 6)),
+        ], ['animations' => true, 'marquee' => true]];
+
+        $about = ['about', 'portrait', [
+            'eyebrow' => 'Behind the lens',
+            'caption' => '[Your name]',
+            'text' => '[A few honest lines about you: how you started, how you shoot, and what it feels like to be in front of your camera.]',
+            'items' => [
+                ['value' => '[9]', 'label' => 'years behind the lens'],
+                ['value' => '[300]+', 'label' => 'shoots delivered'],
+                ['value' => '[48]h', 'label' => 'for your first sneak peek'],
+            ],
+        ], $anim];
+
+        $packages = ['pricing', 'cards', [
+            'eyebrow' => 'Packages',
+            'title' => 'Ways to work together',
+            'intro' => 'Every package is a starting point. Tell us what you need.',
+            'badge' => 'Most booked',
+            'buttonLabel' => 'Book this',
+            'items' => [
+                ['name' => 'Essential', 'price' => '[From ₦100,000]', 'text' => "[1 hour shoot]\n[20 edited photos]\n[Online gallery to download]"],
+                ['name' => 'Signature', 'price' => '[From ₦250,000]', 'text' => "[Half-day shoot]\n[60 edited photos]\n[Sneak peek in 48 hours]\n[Online gallery and prints]"],
+                ['name' => 'Full story', 'price' => '[From ₦500,000]', 'text' => "[Full-day coverage]\n[150 edited photos]\n[Second photographer]\n[Printed album]"],
+            ],
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'eyebrow' => 'How it works',
+            'title' => 'From hello to gallery',
+            'items' => [
+                ['title' => 'Say hello', 'text' => 'Send your date, place and what you have in mind.'],
+                ['title' => 'Plan it', 'text' => 'We agree the look, the timing and the package.'],
+                ['title' => 'Shoot', 'text' => 'Relaxed, guided and never stiff. You just show up.'],
+                ['title' => 'Receive', 'text' => 'A sneak peek in days, the full gallery soon after.'],
+            ],
+        ], $anim];
+
+        $team = ['team', 'cards', [
+            'eyebrow' => 'The team',
+            'title' => 'The people behind the lens',
+            'items' => [
+                ['name' => '[Your name]', 'role' => 'Lead photographer', 'text' => '[One line about you.]', 'photo' => ''],
+                ['name' => '[Name]', 'role' => 'Second shooter', 'text' => '[One line about them.]', 'photo' => ''],
+                ['name' => '[Name]', 'role' => 'Editor', 'text' => '[One line about them.]', 'photo' => ''],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'badge' => 'Kind words',
+            'title' => 'Kind words',
+            'intro' => 'Shows only after you have real reviews.',
+            'items' => array_map(fn ($n) => ['name' => '[Client name]', 'text' => '[A real review from one of your Rezlify clients shows here, in their own words.]', 'role' => '[Kind of shoot]'], range(1, 3)),
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'How do I book my date?', 'a' => '[Your answer, e.g. send an enquiry, we confirm the date, and a deposit holds it.]'],
+                ['q' => 'When do I get my photos?', 'a' => '[Your delivery time, e.g. a sneak peek in 48 hours and the full gallery in two weeks.]'],
+                ['q' => 'Do you travel?', 'a' => '[Where you shoot and any travel costs.]'],
+                ['q' => 'Can I get prints and albums?', 'a' => '[Your answer.]'],
+            ],
+        ], $anim];
+
+        $book = ['booking', 'enquiry', [
+            'eyebrow' => 'Book a shoot',
+            'title' => "Let's make something.",
+            'intro' => 'Tell us the date, the place and what you have in mind. We reply the same day.',
+            'datesTitle' => 'Open dates',
+            'buttonLabel' => 'Send enquiry',
+            'thanks' => 'Thank you. We will reply shortly to confirm your date.',
+            'note' => 'No payment needed to ask.',
+            'items' => [
+                ['name' => '[Sat 12 Apr]', 'text' => 'Open'],
+                ['name' => '[Sun 20 Apr]', 'text' => 'Booked'],
+                ['name' => '[Sat 3 May]', 'text' => 'Open'],
+                ['name' => '[Sat 17 May]', 'text' => 'Open'],
+            ],
+        ], $anim];
+
+        $contact = ['contact', 'find', [
+            'title' => 'Come say hello.',
+            'buttonLabel' => 'Get directions',
+            'note' => '',
+        ], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $ticker, $work, $about, $packages, $steps, $reviews, $faq, $book]],
+            ['key' => 'portfolio', 'slug' => 'portfolio', 'title' => 'Portfolio', 'sections' => [$work, $strip]],
+            ['key' => 'packages', 'slug' => 'packages', 'title' => 'Packages', 'sections' => [$packages, $steps, $faq]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$about, $team]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews]],
+            ['key' => 'book', 'slug' => 'book', 'title' => 'Book a shoot', 'sections' => [$book, $faq]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $book]],
+        ];
+    }
+
     /** Shiloh: a lively church website with a countdown and weekly programs. Seven pages. */
     private static function forShiloh(): array
     {

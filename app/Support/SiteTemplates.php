@@ -101,6 +101,15 @@ class SiteTemplates
             'sample_title' => 'Aura Cooling',
             'sample_tagline' => 'Done right. Done today.',
         ],
+        'lens' => [
+            'name' => 'Lens',
+            'category' => 'Services',
+            'blurb' => 'Techy and glowing, for photographers: full-screen photos in a glowing camera viewfinder, a rich gallery with filters, a wide feature, a film strip and a lightbox, plus packages, open dates and a booking form.',
+            'accent' => '#6EE7FF',
+            'mode' => 'dark',
+            'sample_title' => 'Lens Studio',
+            'sample_tagline' => 'Light, held still.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
