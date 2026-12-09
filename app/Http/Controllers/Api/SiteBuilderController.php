@@ -12,6 +12,7 @@ use App\Support\ImageStore;
 use App\Support\OwnerSite;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteCarryOver;
+use App\Support\SiteLinks;
 use App\Support\SiteStarter;
 use App\Support\SiteTemplates;
 use Illuminate\Http\JsonResponse;
@@ -42,6 +43,7 @@ use Illuminate\Validation\ValidationException;
  *
  *   POST   /api/me/site/pages/{id}/sections    { type, variant, content?, settings? }
  *   PATCH  /api/me/site/sections/{id}          { variant?, is_visible?, content?, settings? }
+ *   POST   /api/me/site/sections/{id}/unlink   (stop following the other copies of this part)
  *   DELETE /api/me/site/sections/{id}
  *   POST   /api/me/site/pages/{id}/sections/order   { ids[] }
  *
@@ -142,7 +144,12 @@ class SiteBuilderController extends Controller
             SiteStarter::seed($fresh);
 
             // What the owner wrote comes with them; only starter words are replaced by the new design's own.
-            return SiteCarryOver::apply($fresh->fresh(), $backup);
+            $carried = SiteCarryOver::apply($fresh->fresh(), $backup);
+
+            // Parts shown on several pages stay one thing, unless the owner had made the copies different.
+            SiteLinks::relink($fresh->fresh());
+
+            return $carried;
         });
 
         $message = 'Design changed.';
@@ -390,7 +397,25 @@ class SiteBuilderController extends Controller
             $data['settings'] = array_merge($section->settings ?? [], $data['settings']);
         }
 
+        // A different look can ask for different fields, so it stops being a copy of the others.
+        if (isset($data['variant']) && $data['variant'] !== $section->variant) {
+            $data['link_key'] = null;
+        }
+
         $section->update($data);
+        if (array_key_exists('content', $data)) {
+            SiteLinks::spread($section->fresh());
+        }
+        $site->touch();
+
+        return response()->json(['data' => $site->fresh()->present()]);
+    }
+
+    /** POST /api/me/site/sections/{id}/unlink: this copy stops following the others and keeps what it says now. */
+    public function unlinkSection(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $this->mySection($site, $id)->update(['link_key' => null]);
         $site->touch();
 
         return response()->json(['data' => $site->fresh()->present()]);

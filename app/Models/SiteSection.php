@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SiteSection extends Model
 {
-    protected $fillable = ['type', 'variant', 'position', 'is_visible', 'content', 'settings'];
+    protected $fillable = ['type', 'variant', 'position', 'is_visible', 'content', 'settings', 'link_key'];
 
     protected function casts(): array
     {

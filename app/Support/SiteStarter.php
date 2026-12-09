@@ -59,6 +59,8 @@ class SiteStarter
                 ]);
             }
         }
+
+        SiteLinks::relink($site);
     }
 
     /** Anchor: a bold, modern church website. Seven pages. */

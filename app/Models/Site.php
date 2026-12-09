@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SiteLinks;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -107,6 +108,9 @@ class Site extends Model
     /** Everything the owner edits: all pages and sections, hidden ones included. */
     public function present(): array
     {
+        $pages = $this->pages()->with('sections')->get();
+        $shared = SiteLinks::sharedWith($pages);
+
         return [
             'id' => $this->id,
             'template_key' => $this->template_key,
@@ -123,7 +127,7 @@ class Site extends Model
             'new_enquiries' => $this->enquiries()->whereNull('read_at')->count(),
             'product_count' => $this->products()->count(),
             'social' => $this->socialLinks->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
-            'pages' => $this->pages()->with('sections')->get()->map(fn (SitePage $page) => [
+            'pages' => $pages->map(fn (SitePage $page) => [
                 'id' => $page->id,
                 'key' => $page->key,
                 'slug' => $page->slug,
@@ -141,6 +145,8 @@ class Site extends Model
                     'is_visible' => $section->is_visible,
                     'content' => $section->content,
                     'settings' => $section->settings ?? [],
+                    'link_key' => $section->link_key,
+                    'shared_with' => $shared[$section->id] ?? [],
                 ])->all(),
             ])->all(),
         ];
@@ -169,6 +175,7 @@ class Site extends Model
                     'is_visible' => $section->is_visible,
                     'content' => $section->content,
                     'settings' => $section->settings ?? [],
+                    'link_key' => $section->link_key,
                 ])->all(),
             ])->all(),
         ];
@@ -182,7 +189,7 @@ class Site extends Model
         foreach ($pages as $page) {
             $row = $this->pages()->create(Arr::only($page, ['key', 'slug', 'title', 'position', 'is_visible', 'show_in_menu', 'seo_title', 'seo_description']));
             foreach ($page['sections'] ?? [] as $section) {
-                $row->sections()->create(Arr::only($section, ['type', 'variant', 'position', 'is_visible', 'content', 'settings']));
+                $row->sections()->create(Arr::only($section, ['type', 'variant', 'position', 'is_visible', 'content', 'settings', 'link_key']));
             }
         }
     }
