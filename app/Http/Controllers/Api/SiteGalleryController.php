@@ -7,13 +7,18 @@ use App\Models\SiteGallery;
 use App\Models\SiteGalleryPhoto;
 use App\Support\ImageStore;
 use App\Support\OwnerSite;
+use App\Support\StreamingZip;
 use Illuminate\Support\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /** Client galleries: the photographer's side (make a project, upload, share) and the client's side (view, download). */
 class SiteGalleryController extends Controller
@@ -156,7 +161,76 @@ class SiteGalleryController extends Controller
         return Storage::disk(ImageStore::disk())->response($path, "{$name}.{$ext}", [], 'attachment');
     }
 
+    /** Every picture in one zip, in the size the photographer allows. Sent as it is made, so it starts at once. */
+    public function downloadAll(Request $request, string $token): StreamedResponse
+    {
+        $gallery = $this->open($token);
+        abort_unless($gallery->allows($request->header('X-Gallery-Access')), 401, 'This gallery is protected by a PIN.');
+        abort_if($gallery->download === 'off', 403, 'The photographer has turned downloads off for this project.');
+
+        $photos = $gallery->photos()->get();
+        abort_if($photos->isEmpty(), 404, 'There are no pictures to download yet.');
+
+        $disk = Storage::disk(ImageStore::disk());
+        $original = $gallery->download === 'original';
+        $file = (Str::slug($gallery->title) ?: 'gallery').'.zip';
+
+        return response()->stream(function () use ($photos, $disk, $original) {
+            @set_time_limit(0);
+
+            $zip = new StreamingZip(function (string $piece) {
+                echo $piece;
+                flush();
+            });
+            $used = [];
+
+            foreach ($photos as $index => $photo) {
+                if (connection_aborted()) {
+                    return;
+                }
+
+                $path = $original && $photo->original_path ? $photo->original_path : $photo->path;
+
+                try {
+                    $stream = $disk->readStream($path);
+                } catch (Throwable) {
+                    $stream = null;
+                }
+                if (! is_resource($stream)) {
+                    continue; // A file that has gone missing should not spoil the rest.
+                }
+
+                $zip->addStream($this->zipName($photo, $path, $index, $used), $stream);
+                fclose($stream);
+            }
+
+            $zip->finish();
+        }, 200, [
+            'Content-Type' => 'application/zip',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $file, 'gallery.zip'),
+            'Cache-Control' => 'private, no-store',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
     /* --------------------------------- helpers -------------------------------- */
+
+    /** A name for one picture inside the zip: its own name, kept plain, with " (2)" and so on when two share one. */
+    private function zipName(SiteGalleryPhoto $photo, string $path, int $index, array &$used): string
+    {
+        $ext = pathinfo($path, PATHINFO_EXTENSION) ?: 'jpg';
+        $base = preg_replace('/[^A-Za-z0-9 ._-]/', '', pathinfo((string) ($photo->original_name ?: ''), PATHINFO_FILENAME));
+        $base = trim((string) $base) ?: 'photo '.($index + 1);
+
+        $name = "{$base}.{$ext}";
+        $n = 1;
+        while (isset($used[strtolower($name)])) {
+            $name = $base.' ('.(++$n).").{$ext}";
+        }
+        $used[strtolower($name)] = true;
+
+        return $name;
+    }
 
     private function rules(Request $request, bool $creating): array
     {

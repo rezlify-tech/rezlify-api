@@ -4,6 +4,7 @@ use App\Enums\ShopStatus;
 use App\Models\City;
 use App\Models\Shop;
 use App\Models\SiteGallery;
+use App\Models\SiteGalleryPhoto;
 use App\Models\State;
 use App\Models\User;
 use Database\Seeders\StateCitySeeder;
@@ -208,4 +209,69 @@ it('stops working after its expiry day, but the photographer can still see it an
     $this->getJson($view)->assertOk();
 
     $this->patchJson("/api/me/site/galleries/{$g['id']}", ['expires_at' => null])->assertOk()->assertJsonPath('data.expires_at', null);
+});
+
+/* -------------------------------- download all -------------------------------- */
+
+function readZip($response): ZipArchive
+{
+    $file = tempnam(sys_get_temp_dir(), 'gal');
+    file_put_contents($file, $response->streamedContent());
+    $zip = new ZipArchive();
+    expect($zip->open($file))->toBeTrue();
+
+    return $zip;
+}
+
+it('bundles every picture into one zip, in the size the photographer allows', function () {
+    if (! class_exists(ZipArchive::class)) {
+        $this->markTestSkipped('The zip extension is not installed.');
+    }
+
+    $g = newProject($this, ['download' => 'web']);
+    addPhoto($this, $g['id'], 'party.jpg');
+    addPhoto($this, $g['id'], 'party.jpg');
+    $photos = SiteGalleryPhoto::orderBy('id')->get();
+    $url = "/api/galleries/{$g['token']}/download-all";
+
+    $response = $this->get($url)->assertOk();
+    expect($response->headers->get('Content-Type'))->toContain('application/zip')
+        ->and($response->headers->get('Content-Disposition'))->toContain('ada-30th-birthday.zip');
+
+    // The web size of each picture, named after the original, the second one told apart.
+    $zip = readZip($response);
+    expect($zip->numFiles)->toBe(2)
+        ->and($zip->getNameIndex(0))->toStartWith('party.')
+        ->and($zip->getNameIndex(1))->toStartWith('party (2).')
+        ->and($zip->getFromIndex(0))->toBe(Storage::disk('public')->get($photos[0]->path))
+        ->and($zip->getFromIndex(1))->toBe(Storage::disk('public')->get($photos[1]->path));
+
+    // Original: the file as it was uploaded.
+    $this->patchJson("/api/me/site/galleries/{$g['id']}", ['download' => 'original'])->assertOk();
+    $zip = readZip($this->get($url)->assertOk());
+    expect($zip->numFiles)->toBe(2)
+        ->and($zip->getFromIndex(0))->toBe(Storage::disk('public')->get($photos[0]->original_path))
+        ->and($zip->getFromIndex(1))->toBe(Storage::disk('public')->get($photos[1]->original_path));
+});
+
+it('only bundles what the visitor may see', function () {
+    $g = newProject($this, ['download' => 'off']);
+    addPhoto($this, $g['id']);
+    $url = "/api/galleries/{$g['token']}/download-all";
+
+    $this->get($url)->assertForbidden();
+
+    $this->patchJson("/api/me/site/galleries/{$g['id']}", ['download' => 'web', 'pin' => '4821'])->assertOk();
+    $this->get($url)->assertUnauthorized();
+    $key = unlockKey($this, $g['token'], '4821');
+    $this->get($url, ['X-Gallery-Access' => $key])->assertOk();
+
+    SiteGallery::whereKey($g['id'])->update(['expires_at' => now()->subDay()]);
+    $this->get($url, ['X-Gallery-Access' => $key])->assertStatus(410);
+});
+
+it('has nothing to bundle in an empty project', function () {
+    $g = newProject($this);
+
+    $this->get("/api/galleries/{$g['token']}/download-all")->assertNotFound();
 });
