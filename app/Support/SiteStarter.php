@@ -408,7 +408,7 @@ class SiteStarter
         ];
     }
 
-    /** Lens: a cinematic website for photographers, with full-screen photos, a filterable grid, a film strip, packages and open dates. Seven pages. */
+    /** Lens: a simple, editorial website for photographers: full-screen photos, a lit-up statement, a list of what you shoot with hover photos, a filterable grid, packages and open dates. Seven pages. */
     private static function forLens(): array
     {
         $anim = ['animations' => true];
@@ -420,7 +420,6 @@ class SiteStarter
             'intro' => '[What you shoot and who for, e.g. Weddings, portraits and events, photographed honestly and delivered fast.]',
             'primaryLabel' => 'Book a shoot',
             'secondaryLabel' => 'See the work',
-            'exif' => 'ƒ/1.8 · 1/250 · ISO 100 · 35 mm',
             'place' => '[City] · Available worldwide',
             'photos' => [],
         ], $anim];
@@ -443,14 +442,34 @@ class SiteStarter
             'items' => array_map(fn ($n) => ['title' => '[Photo title]', 'category' => $kinds[($n - 1) % 4], 'photo' => ''], range(1, 6)),
         ], ['animations' => true, 'marquee' => true]];
 
+        $numbers = [
+            ['value' => '[9]', 'label' => 'years behind the lens'],
+            ['value' => '[300]+', 'label' => 'shoots delivered'],
+            ['value' => '[48]h', 'label' => 'for your first sneak peek'],
+        ];
+        $statement = ['about', 'statement', [
+            'eyebrow' => 'Hello',
+            'text' => 'I photograph *real moments*, weddings, portraits and events, with a calm eye and an honest *style*. [Edit these words to tell people who you are.]',
+            'items' => $numbers,
+        ], $anim];
+
         $about = ['about', 'portrait', [
             'eyebrow' => 'Behind the lens',
             'caption' => '[Your name]',
             'text' => '[A few honest lines about you: how you started, how you shoot, and what it feels like to be in front of your camera.]',
+            'items' => $numbers,
+        ], $anim];
+
+        $shoot = ['pricing', 'list', [
+            'eyebrow' => 'Services',
+            'title' => 'What I shoot',
+            'intro' => 'Hover a row to see a frame. Tap one to book it.',
+            'buttonLabel' => 'See all work',
             'items' => [
-                ['value' => '[9]', 'label' => 'years behind the lens'],
-                ['value' => '[300]+', 'label' => 'shoots delivered'],
-                ['value' => '[48]h', 'label' => 'for your first sneak peek'],
+                ['name' => 'Weddings', 'text' => 'Full-day stories, told honestly.', 'price' => '[From ₦250,000]', 'photo' => ''],
+                ['name' => 'Portraits', 'text' => 'Relaxed, guided, never stiff.', 'price' => '[From ₦60,000]', 'photo' => ''],
+                ['name' => 'Events', 'text' => 'Birthdays, launches and parties.', 'price' => '[From ₦120,000]', 'photo' => ''],
+                ['name' => 'Brands', 'text' => 'Product and team photos that sell.', 'price' => '[From ₦150,000]', 'photo' => ''],
             ],
         ], $anim];
 
@@ -528,7 +547,7 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $ticker, $work, $about, $packages, $steps, $reviews, $faq, $book]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $statement, $work, $shoot, $about, $reviews, $faq, $book]],
             ['key' => 'portfolio', 'slug' => 'portfolio', 'title' => 'Portfolio', 'sections' => [$work, $strip]],
             ['key' => 'packages', 'slug' => 'packages', 'title' => 'Packages', 'sections' => [$packages, $steps, $faq]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$about, $team]],

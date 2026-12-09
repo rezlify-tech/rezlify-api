@@ -104,9 +104,9 @@ class SiteTemplates
         'lens' => [
             'name' => 'Lens',
             'category' => 'Services',
-            'blurb' => 'Techy and glowing, for photographers: full-screen photos in a glowing camera viewfinder, a rich gallery with filters, a wide feature, a film strip and a lightbox, plus packages, open dates and a booking form.',
-            'accent' => '#6EE7FF',
-            'mode' => 'dark',
+            'blurb' => 'Simple and editorial, for photographers: a full-screen photo hero, words that light up as you scroll, a list of what you shoot with hover photos, a filterable gallery with a lightbox, packages, open dates and a booking form.',
+            'accent' => '#5B6F60',
+            'mode' => 'light',
             'sample_title' => 'Lens Studio',
             'sample_tagline' => 'Light, held still.',
         ],

@@ -55,7 +55,7 @@ it('lists only the finished designs, with their kinds and pages', function () {
         ->assertJsonCount(7, 'data.templates.9.pages')
         ->assertJsonPath('data.templates.10.key', 'lens')
         ->assertJsonPath('data.templates.10.category', 'Services')
-        ->assertJsonPath('data.templates.10.mode', 'dark')
+        ->assertJsonPath('data.templates.10.mode', 'light')
         ->assertJsonCount(7, 'data.templates.10.pages');
 });
 
@@ -145,10 +145,12 @@ it('starts a Lens photographer website with its seven pages, a viewfinder hero, 
     $site = $this->postJson('/api/me/site', ['template_key' => 'lens', 'title' => 'Lens Studio'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
     $home = collect($site['pages'][0]['sections']);
 
-    expect($home->pluck('type')->take(4)->all())->toBe(['hero', 'text', 'gallery', 'about'])
+    expect($home->pluck('type')->take(4)->all())->toBe(['hero', 'about', 'gallery', 'pricing'])
         ->and($home[0]['variant'])->toBe('reel')
         ->and($home[2]['content']['items'])->toHaveCount(8)
-        ->and($home->firstWhere('type', 'pricing')['content']['items'])->toHaveCount(3)
+        ->and(collect($site['pages'][2]['sections'])->firstWhere('type', 'pricing')['content']['items'])->toHaveCount(3)
+        ->and($home->firstWhere('type', 'pricing')['variant'])->toBe('list')
+        ->and($home->firstWhere('type', 'pricing')['content']['items'])->toHaveCount(4)
         ->and($home->firstWhere('type', 'booking')['content']['items'])->toHaveCount(4)
         ->and(collect($site['pages'][1]['sections'])->pluck('variant')->all())->toBe(['work', 'strip'])
         ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'portfolio', 'packages', 'about', 'reviews', 'book', 'contact']);
