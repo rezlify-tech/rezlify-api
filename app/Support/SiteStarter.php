@@ -858,8 +858,7 @@ class SiteStarter
             ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Styling help on WhatsApp'],
         ]], $anim];
 
-        $featured = ['products', 'grid', ['title' => 'The collection', 'intro' => 'New and loved. Pick a piece and order in a minute.', 'count' => 8], $anim];
-        $everything = ['products', 'grid', ['title' => 'Shop everything', 'intro' => 'Tap a piece to see more and add it to your basket.', 'count' => 24], $anim];
+        $featured = ['products', 'grid', ['title' => 'Shop the collection', 'intro' => 'Tap a piece to see more and add it to your basket.', 'count' => 60], $anim];
 
         $story = ['about', 'split', [
             'title' => 'Our story',
@@ -905,7 +904,6 @@ class SiteStarter
 
         return [
             ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $featured, $trust, $story, $steps, $reviews, $cta]],
-            ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$everything]],
             ['key' => 'gallery', 'slug' => 'lookbook', 'title' => 'Lookbook', 'sections' => [$lookbook, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust, $cta]],
             ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery', 'sections' => [$steps, $faq]],
