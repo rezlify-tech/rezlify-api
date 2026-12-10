@@ -1329,4 +1329,131 @@ class SiteStarter
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
         ];
     }
+
+    /** Mall: a busy general store with a category menu beside the banner. Seven pages; the whole collection lives on the home page. */
+    private static function forMall(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'menu', [
+            'eyebrow' => '[Shop name] · [City]',
+            'headline' => 'Everything you need, in one place.',
+            'intro' => '[One or two sentences on what you sell, e.g. Phones, fashion, home goods and groceries, with delivery across Akure.]',
+            'primaryLabel' => 'Shop now',
+            'secondaryLabel' => 'Chat on Rezlify',
+            'photo' => '',
+        ], $anim];
+
+        $perks = ['stats', 'strip', ['items' => [
+            ['icon' => 'shield', 'value' => '[Your promise]', 'label' => '[e.g. Original products only]'],
+            ['icon' => 'truck', 'value' => 'Delivery', 'label' => '[Where you deliver and how long it takes]'],
+            ['icon' => 'card', 'value' => 'Safe payment', 'label' => 'Pay on Rezlify. Your money is held until you confirm.'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Ask anything on Rezlify before you buy'],
+        ]], $anim];
+
+        $categories = ['categories', 'default', [
+            'title' => 'Shop by category',
+            'intro' => '',
+            'items' => array_map(fn ($n) => ['name' => "[Category {$n}]", 'text' => '', 'photo' => ''], range(1, 6)),
+        ], $anim];
+
+        $sale = ['sale', 'default', [
+            'title' => 'Flash sale!',
+            'text' => '[What is on sale and why people should hurry.]',
+            'endsAt' => '',
+            'buttonLabel' => 'Shop the sale',
+            'photo' => '',
+        ], $anim];
+
+        $products = ['products', 'shop', [
+            'title' => 'Our products',
+            'intro' => 'Pick what you like and order in one tap. Chat with us on Rezlify if you need help choosing.',
+            'count' => 60,
+        ], $anim];
+
+        $promos = ['promos', 'default', ['items' => [
+            ['title' => 'Up to 40% off', 'text' => '[What is on offer this week.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+            ['title' => 'New arrivals', 'text' => '[What just landed.]', 'label' => 'See what is new', 'link' => '', 'photo' => ''],
+        ]], $anim];
+
+        $logos = ['logos', 'default', [
+            'title' => 'Brands we sell',
+            'items' => array_map(fn ($n) => ['name' => "[Brand {$n}]", 'photo' => ''], range(1, 6)),
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What customers say',
+            'intro' => 'Kind words from people who shopped with us.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'Are your products original?', 'a' => '[Your answer, e.g. Yes. Everything we sell is brand new and original.]'],
+                ['q' => 'What do you sell?', 'a' => '[Your answer, e.g. Phones, fashion, home goods and groceries. Chat with us if you cannot find something.]'],
+                ['q' => 'Do you deliver?', 'a' => '[Your answer, e.g. Yes, within Akure the same day. Other states take 2 to 4 days.]'],
+            ],
+        ], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Ready to shop?', 'text' => 'Browse everything, or ask us a question on Rezlify.', 'buttonLabel' => 'Shop now'], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'About us',
+            'text' => "[Tell customers who you are and how the shop started. Two or three short sentences are enough.]\n\n[Then say what makes you different, e.g. original products only, honest prices, or fast repairs.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We sell ',
+            'highlight' => '[what you are known for]',
+            'after' => '. [Add one sentence on what every customer can count on.]',
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Talk to us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
+
+        $deliverySteps = ['steps', 'cards', [
+            'title' => 'How delivery works',
+            'items' => [
+                ['icon' => 'cart', 'title' => 'Place your order', 'text' => 'Add what you like to your basket and check out, or chat with us on Rezlify.'],
+                ['icon' => 'phone', 'title' => 'We confirm', 'text' => 'We confirm the price, the stock and your delivery details with you.'],
+                ['icon' => 'truck', 'title' => 'We deliver', 'text' => '[Say how and when, e.g. Same day in Akure, 2 to 4 days to other states.]'],
+                ['icon' => 'smile', 'title' => 'You confirm', 'text' => 'Check your order, then confirm on Rezlify so we get paid.'],
+            ],
+        ], $anim];
+
+        $returns = ['faq', 'list', [
+            'title' => 'Delivery and returns',
+            'items' => [
+                ['q' => 'How much is delivery?', 'a' => '[Your answer, e.g. It depends on your area. Chat with us for the exact price before you pay.]'],
+                ['q' => 'How long does delivery take?', 'a' => '[Your answer, e.g. Same day in Akure. Other states take 2 to 4 days.]'],
+                ['q' => 'Can I return something?', 'a' => '[Your answer, e.g. Yes, within 7 days if it is unused and in its box.]'],
+                ['q' => 'What if it arrives damaged?', 'a' => 'Tell us on Rezlify straight away, with a photo. We will make it right.'],
+            ],
+        ], $anim];
+
+        $allQuestions = ['faq', 'list', [
+            'title' => 'Questions people ask',
+            'items' => array_merge($faq[2]['items'], [
+                ['q' => 'How do I pay?', 'a' => 'Pay safely on Rezlify when you check out. Your money is held until you confirm your order.'],
+                ['q' => 'Can I change or cancel an order?', 'a' => 'Yes, before we send it out. Chat with us on Rezlify as soon as you can.'],
+                ['q' => 'How do I check on my order?', 'a' => 'Use "Check an order" at the bottom of any page, with your order number and phone number.'],
+            ]),
+        ], $anim];
+
+        $shopAll = ['products', 'shop', [
+            'title' => 'Shop everything',
+            'intro' => 'Search, pick a category, or filter by price.',
+            'count' => 60,
+        ], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $sale, $products, $promos, $logos, $reviews, $faq, $cta]],
+            ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$categories, $shopAll, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $perks, $reviews]],
+            ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery and returns', 'sections' => [$deliverySteps, $perks, $returns]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
+            ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$allQuestions, $cta]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
 }

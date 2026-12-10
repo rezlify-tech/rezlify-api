@@ -119,6 +119,15 @@ class SiteTemplates
             'sample_title' => 'Gadget Hub',
             'sample_tagline' => 'The latest tech, at fair prices.',
         ],
+        'mall' => [
+            'name' => 'Mall',
+            'category' => 'Store',
+            'blurb' => 'Busy and friendly, for shops that sell many kinds of things: a category menu beside a big banner, perks, big category tiles, a flash sale, products with tabs and a price filter, brands and Rezlify chat.',
+            'accent' => '#C2410C',
+            'mode' => 'light',
+            'sample_title' => 'Akure Mall',
+            'sample_tagline' => 'Everything you need, in one place.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
