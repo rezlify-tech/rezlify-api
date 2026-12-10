@@ -203,6 +203,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::delete('/me/site/galleries/{id}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'destroy'])->where('id', '[0-9]+');
     Route::post('/me/site/galleries/{id}/photos', [\App\Http\Controllers\Api\SiteGalleryController::class, 'upload'])->where('id', '[0-9]+')->middleware('throttle:300,60,post-me-site-gallery-photos');
     Route::delete('/me/site/galleries/{id}/photos/{photo}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'destroyPhoto'])->where(['id' => '[0-9]+', 'photo' => '[0-9]+']);
+    Route::get('/me/site/gallery-packs', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'index']);
+    Route::post('/me/site/galleries/{id}/packs', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'buy'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-site-gallery-packs');
+    Route::post('/me/site/gallery-packs/{reference}/check', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'check'])->where('reference', 'GP-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-gallery-pack-check');
     Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteBuilderController::class, 'photo'])->middleware('throttle:60,60,post-me-site-photos');
     Route::post('/me/site/pages', [\App\Http\Controllers\Api\SiteBuilderController::class, 'storePage'])->middleware('throttle:60,60,post-me-site-pages');
     Route::post('/me/site/pages/order', [\App\Http\Controllers\Api\SiteBuilderController::class, 'orderPages']);

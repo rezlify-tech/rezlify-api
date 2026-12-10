@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\GalleryPacks;
 use App\Support\ImageStore;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,7 +19,7 @@ class SiteGallery extends Model
     protected function casts(): array
     {
         // The PIN is kept encrypted but readable, so the photographer can look it up and tell the client.
-        return ['event_date' => 'date', 'is_active' => 'boolean', 'allow_favourites' => 'boolean', 'photo_limit' => 'integer', 'pin' => 'encrypted', 'expires_at' => 'datetime'];
+        return ['event_date' => 'date', 'is_active' => 'boolean', 'allow_favourites' => 'boolean', 'photo_limit' => 'integer', 'limit_expires_at' => 'datetime', 'pin' => 'encrypted', 'expires_at' => 'datetime'];
     }
 
     protected static function booted(): void
@@ -26,8 +27,30 @@ class SiteGallery extends Model
         static::creating(function (self $g) {
             $g->token = $g->token ?: Str::lower(Str::random(24));
             $g->download = $g->download ?: 'web';
-            $g->photo_limit = $g->photo_limit ?: (int) config('rezlify.galleries.free_photos', 20);
+            $g->photo_limit = $g->photo_limit ?: GalleryPacks::freePhotos();
         });
+    }
+
+    /** A pack is paid for and still running. */
+    public function hasPack(): bool
+    {
+        return $this->limit_expires_at !== null && $this->limit_expires_at->isFuture() && $this->photo_limit > GalleryPacks::freePhotos();
+    }
+
+    /** A pack was bought and has run out. */
+    public function packExpired(): bool
+    {
+        return $this->limit_expires_at !== null && $this->limit_expires_at->isPast();
+    }
+
+    /** How many pictures it can hold now: its limit while a pack runs, back to the free size after the pack ends. */
+    public function effectiveLimit(): int
+    {
+        if ($this->packExpired()) {
+            return min((int) $this->photo_limit, GalleryPacks::freePhotos());
+        }
+
+        return (int) $this->photo_limit;
     }
 
     /** The person whose project this is. */
@@ -118,7 +141,10 @@ class SiteGallery extends Model
             'pin' => $this->pin,
             'expires_at' => $this->expires_at?->toDateString(),
             'is_expired' => $this->isExpired(),
-            'photo_limit' => $this->photo_limit,
+            'photo_limit' => $this->effectiveLimit(),
+            'pack_expires_at' => $this->hasPack() ? $this->limit_expires_at?->toIso8601String() : null,
+            'pack_expired' => $this->packExpired(),
+            'free_photos' => GalleryPacks::freePhotos(),
             'photo_count' => $photos->count(),
             'favourite_count' => $photos->filter(fn (SiteGalleryPhoto $p) => $p->favourited_at !== null)->count(),
             'cover' => ($first = $photos->first()) ? ImageStore::url($first->path) : null,

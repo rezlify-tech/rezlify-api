@@ -83,9 +83,9 @@ class SiteGalleryController extends Controller
             $locked = SiteGallery::whereKey($gallery->id)->lockForUpdate()->firstOrFail();
             $count = $locked->photos()->count();
 
-            if ($count >= $locked->photo_limit) {
+            if ($count >= $locked->effectiveLimit()) {
                 throw ValidationException::withMessages([
-                    'photo' => "This project holds up to {$locked->photo_limit} pictures. Add more room to keep going.",
+                    'photo' => "This project holds up to {$locked->effectiveLimit()} pictures. Add more room to keep going.",
                 ]);
             }
 

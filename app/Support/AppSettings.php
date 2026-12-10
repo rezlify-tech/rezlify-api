@@ -226,6 +226,62 @@ class AppSettings
                 'type' => 'integer', 'min' => 2, 'max' => 6,
                 'default' => 4,
             ],
+            'gallery_free_photos' => [
+                'group' => 'Gallery packs',
+                'label' => 'Free pictures per project',
+                'hint' => 'Every client project holds this many pictures for free. A pack adds room on top.',
+                'type' => 'integer', 'min' => 1, 'max' => 200,
+                'default' => (int) config('rezlify.galleries.free_photos', 20),
+            ],
+            'gallery_pack_months' => [
+                'group' => 'Gallery packs',
+                'label' => 'Months a pack lasts',
+                'hint' => 'After this, the project goes back to the free size. Pictures are kept and clients can still see them; new ones can only be added up to the free size until the pack is renewed.',
+                'type' => 'integer', 'min' => 1, 'max' => 36,
+                'default' => 12,
+            ],
+            'gallery_pack_small_photos' => [
+                'group' => 'Gallery packs',
+                'label' => 'Small pack: pictures',
+                'hint' => 'How many pictures one project holds with this pack.',
+                'type' => 'integer', 'min' => 1, 'max' => 100_000,
+                'default' => 300,
+            ],
+            'gallery_pack_small_price' => [
+                'group' => 'Gallery packs',
+                'label' => 'Small pack: price (₦)',
+                'hint' => 'What it costs for one project. 0 hides the pack.',
+                'type' => 'integer', 'min' => 0, 'max' => 10_000_000,
+                'default' => 5000,
+            ],
+            'gallery_pack_medium_photos' => [
+                'group' => 'Gallery packs',
+                'label' => 'Medium pack: pictures',
+                'hint' => 'How many pictures one project holds with this pack.',
+                'type' => 'integer', 'min' => 1, 'max' => 100_000,
+                'default' => 1000,
+            ],
+            'gallery_pack_medium_price' => [
+                'group' => 'Gallery packs',
+                'label' => 'Medium pack: price (₦)',
+                'hint' => 'What it costs for one project. 0 hides the pack.',
+                'type' => 'integer', 'min' => 0, 'max' => 10_000_000,
+                'default' => 12000,
+            ],
+            'gallery_pack_large_photos' => [
+                'group' => 'Gallery packs',
+                'label' => 'Large pack: pictures',
+                'hint' => 'How many pictures one project holds with this pack.',
+                'type' => 'integer', 'min' => 1, 'max' => 100_000,
+                'default' => 3000,
+            ],
+            'gallery_pack_large_price' => [
+                'group' => 'Gallery packs',
+                'label' => 'Large pack: price (₦)',
+                'hint' => 'What it costs for one project. 0 hides the pack.',
+                'type' => 'integer', 'min' => 0, 'max' => 10_000_000,
+                'default' => 30000,
+            ],
         ];
     }
 

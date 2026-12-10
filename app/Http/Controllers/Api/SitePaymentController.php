@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\SiteGalleryPurchase;
 use App\Models\SiteOrder;
+use App\Services\Payments\GalleryPackPayments;
 use App\Services\Payments\Paystack;
 use App\Services\Payments\SiteOrderPayments;
 use Illuminate\Http\JsonResponse;
@@ -15,7 +17,7 @@ class SitePaymentController extends Controller
      * POST /api/webhooks/paystack: Paystack tells us a customer paid.
      * Checked by signature, then confirmed by asking Paystack directly; the notice's own numbers are never trusted.
      */
-    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments): JsonResponse
+    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments, GalleryPackPayments $packs): JsonResponse
     {
         if (! $paystack->validSignature($request->getContent(), $request->header('x-paystack-signature'))) {
             return response()->json(['ok' => false], 401);
@@ -26,6 +28,12 @@ class SitePaymentController extends Controller
             $order = $reference !== '' ? SiteOrder::query()->where('payment_reference', $reference)->first() : null;
             if ($order) {
                 $payments->sync($order);
+            }
+
+            // More room in a client project.
+            $purchase = $reference !== '' ? SiteGalleryPurchase::query()->where('reference', $reference)->first() : null;
+            if ($purchase) {
+                $packs->sync($purchase);
             }
         }
 
