@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Site;
+use App\Models\SiteOrder;
 use App\Models\SitePage;
 use App\Models\SiteSection;
 use App\Models\SiteSocialLink;
@@ -66,6 +67,8 @@ class SiteBuilderController extends Controller
                 'has_unpublished_changes' => $site->hasUnpublishedChanges(),
                 'new_enquiries' => $site->enquiries()->whereNull('read_at')->count(),
                 'order_count' => $site->orders()->count(),
+                // What customers have paid online, less the fees: the business's share, in kobo.
+                'earned' => (int) $site->orders()->where('payment_status', SiteOrder::PAID)->reorder()->sum('owner_amount'),
                 'product_count' => $site->products()->count(),
             ])->all(),
             'limit' => SiteSectionTypes::MAX_SITES,
