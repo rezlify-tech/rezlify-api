@@ -119,6 +119,15 @@ class SiteTemplates
             'sample_title' => 'Zuri Boutique',
             'sample_tagline' => 'Pieces chosen with care.',
         ],
+        'corner' => [
+            'name' => 'Corner',
+            'category' => 'Store',
+            'blurb' => 'Bold and colourful, for general stores, groceries and provisions: a big blue headline block, a sliding band of reasons to buy, every product on the home page with search and aisles, basket and checkout, and Rezlify chat first.',
+            'accent' => '#2563EB',
+            'mode' => 'light',
+            'sample_title' => 'Corner Mart',
+            'sample_tagline' => 'Your corner shop, online.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

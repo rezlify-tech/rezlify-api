@@ -912,6 +912,77 @@ class SiteStarter
         ];
     }
 
+    /** Corner: a bold, colourful website for general stores, groceries and provisions. Five pages, with every product on the home page, a basket and checkout. */
+    private static function forCorner(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'split', [
+            'eyebrow' => '[Shop name] · [City]',
+            'headline' => 'Everything you need, one tap away.',
+            'intro' => '[One or two sentences on what you sell, e.g. Groceries, drinks, toiletries and everyday things, delivered to your door in Akure the same day.]',
+            'primaryLabel' => 'Shop now',
+            'secondaryLabel' => 'How to order',
+        ], $anim];
+
+        $trust = ['stats', 'strip', ['items' => [
+            ['icon' => 'sparkle', 'value' => 'Fresh stock', 'label' => '[Restocked every morning]'],
+            ['icon' => 'truck', 'value' => 'Same-day delivery', 'label' => '[Tell customers where you deliver]'],
+            ['icon' => 'shield', 'value' => 'Pay online', 'label' => 'Safe card payment, or pay on delivery'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Ask for anything not listed'],
+        ]], $anim];
+
+        $products = ['products', 'grid', ['title' => 'Shop everything', 'intro' => 'Search, pick an aisle, and add to your basket. Ordering takes a minute.', 'count' => 60], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'Your corner shop, online',
+            'text' => "[Tell customers who you are and how long you have served the neighbourhood. Two or three short sentences are enough.]\n\n[Then say what people can count on, e.g. fair prices, fresh goods, and a real person who answers when you message.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We are here for ',
+            'highlight' => '[our neighbours]',
+            'after' => '. [Add one sentence on what every customer can count on.]',
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How ordering works',
+            'items' => [
+                ['icon' => 'cart', 'title' => 'Fill your basket', 'text' => 'Search or pick an aisle and tap Add to basket.'],
+                ['icon' => 'card', 'title' => 'Pay your way', 'text' => 'Pay online with your card or bank. You get a code for your order.'],
+                ['icon' => 'box', 'title' => 'We pack it', 'text' => 'We check, pack and message you to confirm.'],
+                ['icon' => 'truck', 'title' => 'It arrives', 'text' => '[Pick it up from our shop, or we deliver to you.]'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'Happy customers',
+            'intro' => 'What our neighbours say.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[Area]'], range(1, 3)),
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Delivery and payment',
+            'items' => [
+                ['q' => 'Where do you deliver?', 'a' => '[Your answer, e.g. Anywhere in Akure, usually within two hours. Delivery costs are added at checkout.]'],
+                ['q' => 'Can I pay when it arrives?', 'a' => '[Your answer, e.g. Yes. Choose pay on delivery at checkout, or pay online if you prefer.]'],
+                ['q' => 'What if something is missing or wrong?', 'a' => '[Your answer, e.g. Message us right away and we will replace it or refund you.]'],
+            ],
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Visit or message us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within minutes.'], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Hungry? Running low?', 'text' => 'Order now and we will bring it over.', 'buttonLabel' => 'Shop now'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $products, $steps, $story, $reviews, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust, $cta]],
+            ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery', 'sections' => [$steps, $faq]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
+
     /** Studio: a clean website for people who sell their time and skill. Seven pages, with a booking form. */
     private static function forStudio(): array
     {
