@@ -1340,13 +1340,18 @@ class SiteStarter
     {
         $anim = ['animations' => true];
 
-        $hero = ['hero', 'menu', [
+        $hero = ['hero', 'slider', [
             'eyebrow' => '[Shop name] · [City]',
             'headline' => 'Everything you need, in one place.',
             'intro' => '[One or two sentences on what you sell, e.g. Phones, fashion, home goods and groceries, with delivery across Akure.]',
             'primaryLabel' => 'Shop now',
             'secondaryLabel' => 'Chat on Rezlify',
             'photo' => '',
+            'items' => [
+                ['tag' => '[New arrival]', 'title' => '[Fresh deals every week.]', 'text' => '[Phones, fashion, home goods and groceries.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+                ['tag' => '[Up to 40% off]', 'title' => '[Home and kitchen sale.]', 'text' => '[Say what is on offer and the starting price.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+                ['tag' => '[Free delivery]', 'title' => '[Groceries to your door.]', 'text' => '[Say how fast you deliver.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+            ],
         ], $anim];
 
         $perks = ['stats', 'strip', ['items' => [

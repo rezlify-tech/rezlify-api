@@ -41,3 +41,11 @@ it('seeds the Mall pages and sections on a new site', function () {
     expect($site->pages()->count())->toBe(7)
         ->and($site->pages()->where('key', 'home')->first()->sections()->where('type', 'products')->exists())->toBeTrue();
 });
+
+it('starts Mall with a slider hero that has three slides', function () {
+    $hero = SiteStarter::pages('mall')[0]['sections'][0];
+
+    expect($hero[0])->toBe('hero')
+        ->and($hero[1])->toBe('slider')
+        ->and($hero[2]['items'])->toHaveCount(3);
+});
