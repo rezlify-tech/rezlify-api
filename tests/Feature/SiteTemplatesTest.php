@@ -15,7 +15,7 @@ uses(RefreshDatabase::class);
 it('lists only the finished designs, with their kinds and pages', function () {
     $this->getJson('/api/site-templates')
         ->assertOk()
-        ->assertJsonPath('data.categories', ['Church', 'Services', 'Restaurant', 'Beauty & Fashion'])
+        ->assertJsonPath('data.categories', ['Church', 'Services', 'Restaurant', 'Beauty & Fashion', 'Store'])
         ->assertJsonPath('data.templates.0.key', 'anchor')
         ->assertJsonPath('data.templates.0.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.0.pages')

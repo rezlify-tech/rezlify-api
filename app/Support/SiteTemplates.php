@@ -101,6 +101,15 @@ class SiteTemplates
             'sample_title' => 'Lens Studio',
             'sample_tagline' => 'Light, held still.',
         ],
+        'home' => [
+            'name' => 'Home',
+            'category' => 'Store',
+            'blurb' => 'A friendly shop for furniture, home goods and more: a headline beside photos, shop by category, products with tabs and a price filter, promo banners, a flash sale with a countdown, reviews and Rezlify chat.',
+            'accent' => '#1F5A3A',
+            'mode' => 'light',
+            'sample_title' => 'Casa Akure',
+            'sample_tagline' => 'Everything for your home, delivered.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
