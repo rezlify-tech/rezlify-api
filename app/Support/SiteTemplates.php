@@ -110,6 +110,15 @@ class SiteTemplates
             'sample_title' => 'Casa Akure',
             'sample_tagline' => 'Everything for your home, delivered.',
         ],
+        'tech' => [
+            'name' => 'Tech',
+            'category' => 'Store',
+            'blurb' => 'Bright and sharp, for phones, laptops and gadgets: a dark hero with a big photo, round category pictures, a dark flash sale with a countdown, products with tabs and a price filter, promo banners, brands and Rezlify chat.',
+            'accent' => '#1D5FD8',
+            'mode' => 'light',
+            'sample_title' => 'Gadget Hub',
+            'sample_tagline' => 'The latest tech, at fair prices.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

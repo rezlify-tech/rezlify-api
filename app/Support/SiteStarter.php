@@ -1163,4 +1163,92 @@ class SiteStarter
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
         ];
     }
+
+    /** Tech: a bright, sharp online shop for phones and gadgets. Three pages; the whole collection lives on the home page. */
+    private static function forTech(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'dark', [
+            'eyebrow' => '[Shop name] · [City]',
+            'headline' => 'The latest tech, at fair prices.',
+            'intro' => '[One or two sentences on what you sell, e.g. Phones, laptops and accessories, with warranty and delivery across Akure.]',
+            'primaryLabel' => 'Shop now',
+            'secondaryLabel' => 'Chat on Rezlify',
+            'photo' => '',
+        ], $anim];
+
+        $perks = ['stats', 'strip', ['items' => [
+            ['icon' => 'shield', 'value' => '[Warranty]', 'label' => '[e.g. 12 months on every phone]'],
+            ['icon' => 'truck', 'value' => 'Delivery', 'label' => '[Where you deliver and how long it takes]'],
+            ['icon' => 'card', 'value' => 'Safe payment', 'label' => 'Pay on Rezlify. Your money is held until you confirm.'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Ask anything on Rezlify before you buy'],
+        ]], $anim];
+
+        $categories = ['categories', 'round', [
+            'title' => 'Shop by category',
+            'intro' => '',
+            'items' => array_map(fn ($n) => ['name' => "[Category {$n}]", 'text' => '', 'photo' => ''], range(1, 6)),
+        ], $anim];
+
+        $sale = ['sale', 'dark', [
+            'title' => 'Flash sale!',
+            'text' => '[What is on sale and why people should hurry.]',
+            'endsAt' => '',
+            'buttonLabel' => 'Shop the sale',
+            'photo' => '',
+        ], $anim];
+
+        $products = ['products', 'shop', [
+            'title' => 'Our products',
+            'intro' => 'Pick what you like and order in one tap. Chat with us on Rezlify if you need help choosing.',
+            'count' => 60,
+        ], $anim];
+
+        $promos = ['promos', 'default', ['items' => [
+            ['title' => 'Up to 40% off', 'text' => '[What is on offer this week.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+            ['title' => 'New arrivals', 'text' => '[What just landed.]', 'label' => 'See what is new', 'link' => '', 'photo' => ''],
+        ]], $anim];
+
+        $logos = ['logos', 'default', [
+            'title' => 'Brands we sell',
+            'items' => array_map(fn ($n) => ['name' => "[Brand {$n}]", 'photo' => ''], range(1, 6)),
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What customers say',
+            'intro' => 'Kind words from people who shopped with us.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'Are your products original?', 'a' => '[Your answer, e.g. Yes. Everything we sell is brand new, sealed and original.]'],
+                ['q' => 'Is there a warranty?', 'a' => '[Your answer, e.g. Yes, phones carry a 12 month warranty.]'],
+                ['q' => 'Do you deliver?', 'a' => '[Your answer, e.g. Yes, within Akure the same day. Other states take 2 to 4 days.]'],
+            ],
+        ], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Ready to shop?', 'text' => 'Browse everything, or ask us a question on Rezlify.', 'buttonLabel' => 'Shop now'], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'About us',
+            'text' => "[Tell customers who you are and how the shop started. Two or three short sentences are enough.]\n\n[Then say what makes you different, e.g. original products only, honest prices, or fast repairs.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We sell ',
+            'highlight' => '[what you are known for]',
+            'after' => '. [Add one sentence on what every customer can count on.]',
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Talk to us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $sale, $products, $promos, $logos, $reviews, $faq, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $perks, $reviews]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
 }
