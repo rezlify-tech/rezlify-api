@@ -78,7 +78,19 @@ class SiteOrderController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $order = $this->mySite($request)->orders()->visibleToOwner()->with('items')->whereKey($id)->firstOrFail();
-        $data = $request->validate(['status' => ['required', Rule::in(array_keys(SiteOrder::NEXT))]]);
+        $data = $request->validate([
+            'status' => ['sometimes', Rule::in(array_keys(SiteOrder::NEXT))],
+            'dispatch' => ['sometimes', 'boolean'],
+            'rider_name' => ['nullable', 'string', 'max:80'],
+            'rider_phone' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        if (! empty($data['dispatch'])) {
+            return $this->sendOut($order, $data);
+        }
+        if (! isset($data['status'])) {
+            throw ValidationException::withMessages(['status' => 'Choose what to do with this order.']);
+        }
 
         try {
             $order->moveTo($data['status']);
@@ -93,6 +105,73 @@ class SiteOrderController extends Controller
         Emails::siteOrderStatus($order->fresh());
 
         return response()->json(['data' => $order->fresh('items')->present(owner: true)]);
+    }
+
+    /** Marks a confirmed delivery order as out for delivery, with the rider if the owner gives one. */
+    private function sendOut(SiteOrder $order, array $data): JsonResponse
+    {
+        $phone = null;
+        if (filled($data['rider_phone'] ?? null)) {
+            $phone = \App\Support\Phone::normalize($data['rider_phone']);
+            if (! $phone) {
+                throw ValidationException::withMessages(['rider_phone' => 'Enter a Nigerian mobile number for the rider, like 0803 123 4567.']);
+            }
+        }
+
+        try {
+            $first = $order->dispatch($data['rider_name'] ?? null, $phone);
+        } catch (DomainException $e) {
+            throw ValidationException::withMessages(['status' => $e->getMessage()]);
+        }
+
+        if ($first) {
+            Emails::siteOrderDispatched($order->fresh());
+        }
+
+        return response()->json(['data' => $order->fresh('items')->present(owner: true)]);
+    }
+
+    /** GET /api/me/site/delivery : the delivery rules, as the owner set them. */
+    public function delivery(Request $request): JsonResponse
+    {
+        return response()->json(['data' => \App\Support\SiteDelivery::for($this->mySite($request))]);
+    }
+
+    /**
+     * PUT /api/me/site/delivery : { enabled, flat_fee, areas: [{ name, fee }], fee_pay: online|rider, eta }
+     * Fees are kobo. The new rules apply to orders placed from now on; orders already placed keep their fee.
+     */
+    public function updateDelivery(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $max = \App\Support\SiteDelivery::MAX_FEE;
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'flat_fee' => ['nullable', 'integer', 'min:0', "max:{$max}"],
+            'areas' => ['nullable', 'array', 'max:'.\App\Support\SiteDelivery::MAX_AREAS],
+            'areas.*.name' => ['required', 'string', 'max:60'],
+            'areas.*.fee' => ['required', 'integer', 'min:0', "max:{$max}"],
+            'fee_pay' => ['required', Rule::in(['online', 'rider'])],
+            'eta' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $areas = collect($data['areas'] ?? [])->map(fn ($a) => ['name' => trim($a['name']), 'fee' => (int) $a['fee']])->filter(fn ($a) => $a['name'] !== '')->values();
+        if ($areas->pluck('name')->map(fn ($n) => mb_strtolower($n))->duplicates()->isNotEmpty()) {
+            throw ValidationException::withMessages(['areas' => 'Each area can be listed once.']);
+        }
+        if ($data['enabled'] && $areas->isEmpty() && ($data['flat_fee'] ?? null) === null) {
+            throw ValidationException::withMessages(['flat_fee' => 'Set a delivery fee, or add the areas you deliver to. Use 0 for free delivery.']);
+        }
+
+        $site->forceFill(['delivery' => [
+            'enabled' => (bool) $data['enabled'],
+            'flat_fee' => $data['flat_fee'] ?? null,
+            'areas' => $areas->all(),
+            'fee_pay' => $data['fee_pay'],
+            'eta' => trim((string) ($data['eta'] ?? '')),
+        ]])->save();
+
+        return response()->json(['data' => \App\Support\SiteDelivery::for($site->fresh())]);
     }
 
     private function mySite(Request $request): Site

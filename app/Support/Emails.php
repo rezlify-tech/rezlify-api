@@ -140,15 +140,51 @@ class Emails
         }
     }
 
+    /** One sentence on the delivery fee, or nothing when there is none. */
+    private static function deliveryFeeNote(SiteOrder $order): string
+    {
+        if ((int) $order->delivery_fee <= 0) {
+            return '';
+        }
+        $fee = self::naira((int) $order->delivery_fee);
+
+        return $order->delivery_fee_online ? ". The delivery fee of {$fee} is in the total." : ". The customer pays the rider {$fee} on delivery.";
+    }
+
+    /** The business sent the order out: the customer is told, with the rider if there is one. */
+    public static function siteOrderDispatched(SiteOrder $order): void
+    {
+        if (! $order->email) {
+            return;
+        }
+        $order->loadMissing('site');
+        $shop = $order->site?->title;
+        $rider = $order->rider_name ? 'Your rider is '.$order->rider_name.($order->rider_phone ? ', on '.$order->rider_phone : '').'.' : null;
+        $fee = $order->delivery_method === 'delivery' && ! $order->delivery_fee_online && (int) $order->delivery_fee > 0
+            ? 'Please have '.self::naira((int) $order->delivery_fee).' ready for the rider.'
+            : null;
+
+        try {
+            \Illuminate\Support\Facades\Notification::route('mail', $order->email)->notify(new RezlifyEmail(
+                'site_order_dispatched',
+                "Your order {$order->code} from {$shop} is on its way",
+                'Your order is on its way',
+                array_values(array_filter(["{$shop} has sent out order {$order->code} for delivery.", $rider, $fee, $order->delivery_eta ? "Expected: {$order->delivery_eta}." : null])),
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
     /** A visitor ordered on a business website: the owner hears at once; the customer gets their code if they left an email. */
     public static function siteOrderPlaced(SiteOrder $order, bool $paid = false): void
     {
         $order->loadMissing(['items', 'site.user']);
         $site = $order->site;
-        $total = self::naira($order->subtotal);
+        $total = self::naira($order->chargeable());
         $count = $order->items->count();
         $what = $order->items->first()?->name.($count > 1 ? ' and '.($count - 1).' more' : '');
-        $how = $order->delivery_method === 'delivery' ? 'Deliver to: '.$order->address : 'They will pick it up.';
+        $how = $order->delivery_method === 'delivery' ? 'Deliver to: '.$order->address.($order->delivery_area ? " ({$order->delivery_area})" : '').self::deliveryFeeNote($order) : 'They will pick it up.';
 
         self::send($site?->user, new RezlifyEmail(
             'site_order_owner',

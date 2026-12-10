@@ -45,11 +45,11 @@ class SiteOrder extends Model
         self::CANCELLED => [],
     ];
 
-    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at'];
+    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at', 'delivery_fee', 'delivery_area', 'delivery_fee_online', 'delivery_eta', 'dispatched_at', 'rider_name', 'rider_phone'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer', 'owner_amount' => 'integer', 'release_at' => 'datetime', 'refunded_at' => 'datetime'];
+        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer', 'owner_amount' => 'integer', 'release_at' => 'datetime', 'refunded_at' => 'datetime', 'delivery_fee' => 'integer', 'delivery_fee_online' => 'boolean', 'dispatched_at' => 'datetime'];
     }
 
     public function site(): BelongsTo
@@ -151,6 +151,49 @@ class SiteOrder extends Model
         });
     }
 
+    /** What the customer pays with the order: the goods, plus the delivery fee when it is paid online. Kobo. */
+    public function chargeable(): int
+    {
+        return (int) $this->subtotal + ($this->delivery_fee_online ? (int) $this->delivery_fee : 0);
+    }
+
+    /**
+     * The split for this order. Rezlify's fee is taken on the goods only; a delivery fee paid online goes to the
+     * business in full, since the business pays the rider.
+     *
+     * @return array{rezlify_fee: int, provider_fee: int, owner_amount: int}
+     */
+    public function splitFor(int $providerFee): array
+    {
+        $split = self::split((int) $this->subtotal, $providerFee);
+        $split['owner_amount'] += $this->delivery_fee_online ? (int) $this->delivery_fee : 0;
+
+        return $split;
+    }
+
+    /**
+     * The owner sends the order out. Only a confirmed delivery order can go out; sending it again just updates the rider.
+     * Returns true the first time, so the customer is told once.
+     *
+     * @throws DomainException when the order can't be sent out
+     */
+    public function dispatch(?string $riderName, ?string $riderPhone): bool
+    {
+        if ($this->delivery_method !== 'delivery' || $this->status !== self::CONFIRMED) {
+            throw new DomainException('Only a confirmed order for delivery can be marked as out for delivery.');
+        }
+
+        $first = $this->dispatched_at === null;
+        $this->update([
+            'dispatched_at' => $this->dispatched_at ?? now(),
+            'rider_name' => filled($riderName) ? trim($riderName) : null,
+            'rider_phone' => filled($riderPhone) ? $riderPhone : null,
+            'status_changed_at' => $first ? now() : $this->status_changed_at,
+        ]);
+
+        return $first;
+    }
+
     /** Waits for the customer to pay online: a reference for Paystack, and a time limit to finish. */
     public function startOnlinePayment(): void
     {
@@ -169,7 +212,7 @@ class SiteOrder extends Model
     {
         return DB::transaction(function () use ($amount, $providerFee) {
             $order = self::query()->whereKey($this->id)->lockForUpdate()->first();
-            if (! $order || in_array($order->payment_status, [self::PAID, self::REFUND_DUE], true) || $amount < $order->subtotal) {
+            if (! $order || in_array($order->payment_status, [self::PAID, self::REFUND_DUE], true) || $amount < $order->chargeable()) {
                 return null;
             }
 
@@ -178,7 +221,7 @@ class SiteOrder extends Model
                 'payment_status' => $late ? self::REFUND_DUE : self::PAID,
                 'amount_paid' => $amount,
                 'paid_at' => now(),
-            ] + ($late ? [] : self::split((int) $order->subtotal, $providerFee)));
+            ] + ($late ? [] : $order->splitFor($providerFee)));
             $this->refresh();
 
             return $late ? self::REFUND_DUE : self::PAID;
@@ -259,6 +302,16 @@ class SiteOrder extends Model
             'payment_status' => $this->payment_status,
             'delivery_method' => $this->delivery_method,
             'subtotal' => $this->subtotal,
+            'delivery_fee' => (int) $this->delivery_fee,
+            'delivery_area' => $this->delivery_area,
+            'delivery_fee_online' => (bool) $this->delivery_fee_online,
+            // What is paid with the order, and what the customer still pays the rider on delivery.
+            'total' => $this->chargeable(),
+            'pay_rider' => $this->delivery_method === 'delivery' && ! $this->delivery_fee_online ? (int) $this->delivery_fee : 0,
+            'delivery_eta' => $this->delivery_eta,
+            'dispatched_at' => $this->dispatched_at?->toIso8601String(),
+            'rider_name' => $this->rider_name,
+            'rider_phone' => $this->rider_phone,
             'created_at' => $this->created_at?->toIso8601String(),
             'items' => $this->items->map(fn (SiteOrderItem $item) => [
                 'name' => $item->name,
@@ -278,7 +331,7 @@ class SiteOrder extends Model
             'earnings' => $this->payment_status === self::PAID ? [
                 'you_receive' => $this->owner_amount,
                 'rezlify_fee' => $this->rezlify_fee,
-                'payment_fee' => max(0, (int) $this->subtotal - (int) $this->rezlify_fee - (int) $this->owner_amount), // Paystack's charge, when it comes out of the payout
+                'payment_fee' => max(0, $this->chargeable() - (int) $this->rezlify_fee - (int) $this->owner_amount), // Paystack's charge, when it comes out of the payout
                 'payout_status' => $this->payout?->status ?? ($this->status === self::COMPLETED ? 'waiting' : 'not_due'),
                 'release_at' => $this->release_at?->toIso8601String(),
             ] : null,

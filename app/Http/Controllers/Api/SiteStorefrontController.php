@@ -130,6 +130,7 @@ class SiteStorefrontController extends Controller
             'email' => [Rule::requiredIf(Paystack::enabled()), 'nullable', 'email', 'max:160'],
             'delivery_method' => ['required', Rule::in(['pickup', 'delivery'])],
             'address' => ['nullable', 'required_if:delivery_method,delivery', 'string', 'max:300'],
+            'delivery_area' => ['nullable', 'string', 'max:80'],
             'note' => ['nullable', 'string', 'max:500'],
             'website' => ['nullable', 'string'],
         ], [
@@ -156,6 +157,16 @@ class SiteStorefrontController extends Controller
             throw ValidationException::withMessages(['basket' => 'Your basket is empty.']);
         }
 
+        // The fee is worked out here from the owner's rules, never taken from the browser.
+        $quote = ['fee' => 0, 'area' => null, 'online' => false, 'eta' => null];
+        if ($data['delivery_method'] === 'delivery') {
+            try {
+                $quote = \App\Support\SiteDelivery::quote($site, $data['delivery_area'] ?? null);
+            } catch (DomainException $e) {
+                throw ValidationException::withMessages(['delivery_area' => $e->getMessage()]);
+            }
+        }
+
         try {
             $order = SiteOrder::placeFrom($basket, [
                 'customer_name' => trim($data['customer_name']),
@@ -164,6 +175,10 @@ class SiteStorefrontController extends Controller
                 'delivery_method' => $data['delivery_method'],
                 'address' => $data['delivery_method'] === 'delivery' ? trim((string) $data['address']) : null,
                 'note' => isset($data['note']) ? trim($data['note']) : null,
+                'delivery_fee' => $quote['fee'],
+                'delivery_area' => $quote['area'],
+                'delivery_fee_online' => $quote['online'],
+                'delivery_eta' => $quote['eta'],
             ], $ipHash);
         } catch (DomainException $e) {
             throw ValidationException::withMessages(['basket' => $e->getMessage()]);
@@ -173,7 +188,7 @@ class SiteStorefrontController extends Controller
         if (Paystack::enabled()) {
             $order->startOnlinePayment();
             try {
-                $start = app(Paystack::class)->initialize($order->payment_reference, $order->subtotal, (string) $order->email, $site->publicUrl('/shop/order?code='.$order->code), ['order_id' => $order->id, 'site' => $site->name, 'code' => $order->code]);
+                $start = app(Paystack::class)->initialize($order->payment_reference, $order->chargeable(), (string) $order->email, $site->publicUrl('/shop/order?code='.$order->code), ['order_id' => $order->id, 'site' => $site->name, 'code' => $order->code]);
             } catch (PaymentUnavailable $e) {
                 report($e);
                 $order->expireUnpaid();

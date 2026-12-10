@@ -131,7 +131,7 @@ class SiteBasket extends Model
             ];
         }
 
-        return ['lines' => $lines, 'count' => count($lines), 'subtotal' => $subtotal, 'online_payment' => \App\Services\Payments\Paystack::enabled()];
+        return ['lines' => $lines, 'count' => count($lines), 'subtotal' => $subtotal, 'online_payment' => \App\Services\Payments\Paystack::enabled(), 'delivery' => $this->site ? \App\Support\SiteDelivery::for($this->site) : null];
     }
 
     private function lineFor(SiteProduct $product, ?SiteProductVariant $variant): ?SiteBasketItem

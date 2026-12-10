@@ -30,6 +30,7 @@ class Site extends Model
         return [
             'colors' => 'array',
             'contact' => 'array',
+            'delivery' => 'array',
             'published' => 'array',
             'previous_design' => 'array',
             'published_at' => 'datetime',
