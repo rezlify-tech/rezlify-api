@@ -128,6 +128,15 @@ class SiteTemplates
             'sample_title' => 'Akure Mall',
             'sample_tagline' => 'Everything you need, in one place.',
         ],
+        'fashion' => [
+            'name' => 'Fashion',
+            'category' => 'Store',
+            'blurb' => 'Soft and neutral, for clothes, shoes, bags and beauty: a centered headline over tall photos, a search with category chips, tall category cards, products with tabs and a price filter, and Rezlify chat.',
+            'accent' => '#7A5C48',
+            'mode' => 'light',
+            'sample_title' => 'Zuri Styles',
+            'sample_tagline' => 'Style that fits you.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
