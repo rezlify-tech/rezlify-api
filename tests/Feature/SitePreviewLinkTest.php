@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 function splOwner(): Site
 {
     $user = User::factory()->create();
-    $site = new Site(['template_key' => 'boutique', 'mode' => 'light', 'title' => 'Zuri Draft', 'name' => 'spl'.random_int(1000, 9999)]);
+    $site = new Site(['template_key' => 'anchor', 'mode' => 'light', 'title' => 'Zuri Draft', 'name' => 'spl'.random_int(1000, 9999)]);
     $site->user_id = $user->id;
     $site->save();
     Sanctum::actingAs($user);
@@ -34,7 +34,7 @@ it('makes a link that lasts an hour by default and shows the unpublished draft t
         ->assertOk()
         ->assertJsonPath('data.title', 'Zuri Draft')
         ->assertJsonPath('data.name', $site->name)
-        ->assertJsonPath('data.template_key', 'boutique')
+        ->assertJsonPath('data.template_key', 'anchor')
         ->assertJsonCount(1, 'data.products')
         ->assertJsonPath('data.products.0.name', 'Red heels')
         ->assertJsonPath('data.expires_at', $link['expires_at']);

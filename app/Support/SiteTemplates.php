@@ -20,15 +20,6 @@ class SiteTemplates
             'sample_title' => 'Grace Chapel',
             'sample_tagline' => 'A church for every family.',
         ],
-        'market' => [
-            'name' => 'Market',
-            'category' => 'Store',
-            'blurb' => 'A clean shop: product grid, basket and checkout, how-it-works steps, reviews and delivery answers.',
-            'accent' => '#B8431F',
-            'mode' => 'light',
-            'sample_title' => 'Bola Fresh Market',
-            'sample_tagline' => 'Fresh goods, delivered to your door.',
-        ],
         'studio' => [
             'name' => 'Studio',
             'category' => 'Services',
@@ -109,24 +100,6 @@ class SiteTemplates
             'mode' => 'light',
             'sample_title' => 'Lens Studio',
             'sample_tagline' => 'Light, held still.',
-        ],
-        'boutique' => [
-            'name' => 'Boutique',
-            'category' => 'Store',
-            'blurb' => 'Editorial and sharp-cornered, for fashion, shoes, bags and gifts: a big serif headline beside one tall photo, a lookbook, basket and checkout, how-it-works steps and delivery answers.',
-            'accent' => '#15110E',
-            'mode' => 'light',
-            'sample_title' => 'Zuri Boutique',
-            'sample_tagline' => 'Pieces chosen with care.',
-        ],
-        'corner' => [
-            'name' => 'Corner',
-            'category' => 'Store',
-            'blurb' => 'Bold and colourful, for general stores, groceries and provisions: a big blue headline block, a sliding band of reasons to buy, every product on the home page with search and aisles, basket and checkout, and Rezlify chat first.',
-            'accent' => '#2563EB',
-            'mode' => 'light',
-            'sample_title' => 'Corner Mart',
-            'sample_tagline' => 'Your corner shop, online.',
         ],
     ];
 

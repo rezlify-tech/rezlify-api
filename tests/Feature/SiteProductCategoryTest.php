@@ -10,7 +10,7 @@ uses(RefreshDatabase::class);
 function pcsOwner(): User
 {
     $user = User::factory()->create();
-    $site = new Site(['template_key' => 'boutique', 'mode' => 'light', 'title' => 'Zuri', 'name' => 'zuri'.random_int(100, 999)]);
+    $site = new Site(['template_key' => 'anchor', 'mode' => 'light', 'title' => 'Zuri', 'name' => 'zuri'.random_int(100, 999)]);
     $site->user_id = $user->id;
     $site->save();
     Sanctum::actingAs($user);
@@ -38,16 +38,4 @@ it('refuses a category that is too long', function () {
 
     $this->postJson('/api/me/site/products', ['name' => 'Red heels', 'price_naira' => 25000, 'category' => str_repeat('a', 41)])
         ->assertUnprocessable()->assertJsonValidationErrors('category');
-});
-
-it('puts a boutique\'s whole collection on its home page, with no separate shop page', function () {
-    $pages = collect(\App\Support\SiteStarter::pages('boutique'));
-
-    expect($pages->pluck('key')->all())->not->toContain('shop');
-
-    $home = $pages->firstWhere('key', 'home');
-    $products = collect($home['sections'])->filter(fn ($s) => $s[0] === 'products');
-
-    expect($products)->toHaveCount(1)
-        ->and($products->first()[2]['count'])->toBe(60);
 });

@@ -27,10 +27,10 @@ beforeEach(function () {
 });
 
 it('moves to another design: new pages and starter words, the business details stay', function () {
-    $site = $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk()->json('data');
+    $site = $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk()->json('data');
 
-    expect($site['template_key'])->toBe('market')
-        ->and(collect($site['pages'])->pluck('slug')->all())->toBe(['', 'shop', 'about', 'delivery', 'reviews', 'gallery', 'contact'])
+    expect($site['template_key'])->toBe('studio')
+        ->and(collect($site['pages'])->pluck('slug')->all())->toBe(['', 'services', 'about', 'team', 'gallery', 'reviews', 'book'])
         ->and($site['pages'][0]['sections'][0]['variant'])->toBe('split')
         ->and($site['colors'])->toBe([])                       // the new design's own colours
         ->and($site['mode'])->toBe('dark')                     // light or dark is the owner's choice
@@ -48,7 +48,7 @@ it('goes back to the earlier design with the owner\'s words, colours and hidden 
     $hero = SiteSection::where('type', 'hero')->first();
     $hero->update(['content' => ['intro' => 'My own welcome.'] + $hero->content, 'is_visible' => false]);
 
-    $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk();
+    $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk();
     $back = $this->postJson('/api/me/site/template/undo')->assertOk()->json('data');
 
     expect($back['template_key'])->toBe('anchor')
@@ -56,25 +56,25 @@ it('goes back to the earlier design with the owner\'s words, colours and hidden 
         ->and($back['pages'])->toHaveCount(7)
         ->and($back['pages'][0]['sections'][0]['content']['intro'])->toBe('My own welcome.')
         ->and($back['pages'][0]['sections'][0]['is_visible'])->toBeFalse()
-        ->and($back['previous_template_key'])->toBe('market');
+        ->and($back['previous_template_key'])->toBe('studio');
 
     // Undo again and the store design is back, too.
-    $this->postJson('/api/me/site/template/undo')->assertOk()->assertJsonPath('data.template_key', 'market');
+    $this->postJson('/api/me/site/template/undo')->assertOk()->assertJsonPath('data.template_key', 'studio');
 });
 
 it('carries what the owner wrote into the new design, and leaves starter words to the new design', function () {
     $hero = SiteSection::where('type', 'hero')->first();
     $hero->update(['content' => ['eyebrow' => 'Grace Chapel · Akure', 'intro' => 'My own welcome.'] + $hero->content, 'is_visible' => false]);
 
-    $res = $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk();
+    $res = $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk();
     $site = $res->json('data');
     $newHero = $site['pages'][0]['sections'][0];
 
     expect($newHero['type'])->toBe('hero')
         ->and($newHero['content']['eyebrow'])->toBe('Grace Chapel · Akure')           // the owner's words came with them
         ->and($newHero['content']['intro'])->toBe('My own welcome.')
-        ->and($newHero['content']['headline'])->toBe('Everything you need, delivered.') // a field Anchor does not have: the new design's own
-        ->and($newHero['content']['primaryLabel'])->toBe('Shop now')                  // Anchor's starter label is not carried
+        ->and($newHero['content']['headline'])->toBe('Quality service you can trust.') // a field Anchor does not have: the new design's own
+        ->and($newHero['content']['primaryLabel'])->toBe('Book now')                  // Anchor's starter label is not carried
         ->and($newHero['is_visible'])->toBeFalse();                                   // hiding it came too
 
     expect($res->json('message'))->toContain('came with you');
@@ -84,7 +84,7 @@ it('keeps a page the owner made, with its words', function () {
     $page = $this->postJson('/api/me/site/pages', ['title' => 'Our menu'])->assertCreated()->json('created');
     $this->postJson("/api/me/site/pages/{$page}/sections", ['type' => 'text', 'variant' => 'default', 'content' => ['text' => 'Jollof and soups.']])->assertCreated();
 
-    $site = $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk()->json('data');
+    $site = $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk()->json('data');
     $mine = collect($site['pages'])->firstWhere('title', 'Our menu');
 
     expect($mine)->not->toBeNull()
@@ -95,7 +95,7 @@ it('says so when a part the owner changed has no place in the new design, and br
     $sermon = SiteSection::where('type', 'sermons')->orderBy('id')->first();
     $sermon->update(['content' => ['title' => 'Sunday messages'] + $sermon->content]);
 
-    $res = $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk();
+    $res = $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk();
 
     expect($res->json('message'))->toContain('1 part')
         ->and(SiteSection::where('type', 'sermons')->count())->toBe(0);
@@ -114,17 +114,17 @@ it('turns away a design we do not have, the one already in use, and an undo with
 it('leaves the live website alone until the owner publishes', function () {
     $this->postJson('/api/me/site/publish')->assertOk();
 
-    $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk()->assertJsonPath('data.has_unpublished_changes', true);
+    $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk()->assertJsonPath('data.has_unpublished_changes', true);
     $this->getJson('/api/sites/gracechapel')->assertOk()->assertJsonPath('data.template_key', 'anchor');
 
     $this->postJson('/api/me/site/publish')->assertOk();
-    $this->getJson('/api/sites/gracechapel')->assertJsonPath('data.template_key', 'market');
+    $this->getJson('/api/sites/gracechapel')->assertJsonPath('data.template_key', 'studio');
 });
 
 it('keeps products when the design changes', function () {
     $this->postJson('/api/me/site/products', ['name' => 'Ankara shirt', 'price_naira' => 15000])->assertCreated();
 
-    $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertOk();
+    $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk();
 
     $this->getJson('/api/me/site/products')->assertJsonCount(1, 'data');
 });
@@ -132,6 +132,6 @@ it('keeps products when the design changes', function () {
 it('keeps one owner away from another owner\'s website', function () {
     Sanctum::actingAs(User::factory()->create());
 
-    $this->postJson('/api/me/site/template', ['template_key' => 'market'])->assertNotFound();
+    $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertNotFound();
     $this->postJson('/api/me/site/template/undo')->assertNotFound();
 });

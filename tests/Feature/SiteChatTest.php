@@ -10,7 +10,7 @@ uses(RefreshDatabase::class);
 
 function scSite(User $owner, string $name = 'zuri', bool $published = true): Site
 {
-    $site = new Site(['template_key' => 'boutique', 'mode' => 'light', 'title' => 'Zuri Boutique', 'name' => $name]);
+    $site = new Site(['template_key' => 'anchor', 'mode' => 'light', 'title' => 'Zuri Boutique', 'name' => $name]);
     $site->user_id = $owner->id;
     $site->published = $published ? ['title' => 'Zuri Boutique', 'pages' => []] : null;
     $site->save();

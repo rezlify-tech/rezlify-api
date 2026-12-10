@@ -1,4 +1,5 @@
 <?php
+// tpl-shift-done: design positions in this file already account for the removed store designs.
 
 use App\Enums\ShopStatus;
 use App\Models\City;
@@ -14,49 +15,45 @@ uses(RefreshDatabase::class);
 it('lists only the finished designs, with their kinds and pages', function () {
     $this->getJson('/api/site-templates')
         ->assertOk()
-        ->assertJsonPath('data.categories', ['Church', 'Store', 'Services', 'Restaurant', 'Beauty & Fashion'])
+        ->assertJsonPath('data.categories', ['Church', 'Services', 'Restaurant', 'Beauty & Fashion'])
         ->assertJsonPath('data.templates.0.key', 'anchor')
         ->assertJsonPath('data.templates.0.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.0.pages')
         ->assertJsonPath('data.templates.0.pages.0.key', 'home')
-        ->assertJsonPath('data.templates.1.key', 'market')
-        ->assertJsonPath('data.templates.1.category', 'Store')
-        ->assertJsonPath('data.templates.1.mode', 'light')
+        ->assertJsonPath('data.templates.1.key', 'studio')
+        ->assertJsonPath('data.templates.1.category', 'Services')
         ->assertJsonCount(7, 'data.templates.1.pages')
-        ->assertJsonPath('data.templates.2.key', 'studio')
-        ->assertJsonPath('data.templates.2.category', 'Services')
+        ->assertJsonPath('data.templates.2.key', 'feast')
+        ->assertJsonPath('data.templates.2.category', 'Restaurant')
+        ->assertJsonPath('data.templates.2.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.2.pages')
-        ->assertJsonPath('data.templates.3.key', 'feast')
-        ->assertJsonPath('data.templates.3.category', 'Restaurant')
-        ->assertJsonPath('data.templates.3.mode', 'dark')
+        ->assertJsonPath('data.templates.3.key', 'muse')
+        ->assertJsonPath('data.templates.3.category', 'Beauty & Fashion')
         ->assertJsonCount(7, 'data.templates.3.pages')
-        ->assertJsonPath('data.templates.4.key', 'muse')
-        ->assertJsonPath('data.templates.4.category', 'Beauty & Fashion')
+        ->assertJsonPath('data.templates.4.key', 'grace')
+        ->assertJsonPath('data.templates.4.category', 'Church')
+        ->assertJsonPath('data.templates.4.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.4.pages')
-        ->assertJsonPath('data.templates.5.key', 'grace')
+        ->assertJsonPath('data.templates.5.key', 'shiloh')
         ->assertJsonPath('data.templates.5.category', 'Church')
         ->assertJsonPath('data.templates.5.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.5.pages')
-        ->assertJsonPath('data.templates.6.key', 'shiloh')
-        ->assertJsonPath('data.templates.6.category', 'Church')
+        ->assertJsonPath('data.templates.6.key', 'volt')
+        ->assertJsonPath('data.templates.6.category', 'Services')
         ->assertJsonPath('data.templates.6.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.6.pages')
-        ->assertJsonPath('data.templates.7.key', 'volt')
-        ->assertJsonPath('data.templates.7.category', 'Services')
-        ->assertJsonPath('data.templates.7.mode', 'dark')
+        ->assertJsonPath('data.templates.7.key', 'haven')
+        ->assertJsonPath('data.templates.7.category', 'Church')
+        ->assertJsonPath('data.templates.7.mode', 'light')
         ->assertJsonCount(7, 'data.templates.7.pages')
-        ->assertJsonPath('data.templates.8.key', 'haven')
-        ->assertJsonPath('data.templates.8.category', 'Church')
-        ->assertJsonPath('data.templates.8.mode', 'light')
+        ->assertJsonPath('data.templates.8.key', 'aura')
+        ->assertJsonPath('data.templates.8.category', 'Services')
+        ->assertJsonPath('data.templates.8.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.8.pages')
-        ->assertJsonPath('data.templates.9.key', 'aura')
+        ->assertJsonPath('data.templates.9.key', 'lens')
         ->assertJsonPath('data.templates.9.category', 'Services')
-        ->assertJsonPath('data.templates.9.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.9.pages')
-        ->assertJsonPath('data.templates.10.key', 'lens')
-        ->assertJsonPath('data.templates.10.category', 'Services')
-        ->assertJsonPath('data.templates.10.mode', 'light')
-        ->assertJsonCount(7, 'data.templates.10.pages');
+        ->assertJsonPath('data.templates.9.mode', 'light')
+        ->assertJsonCount(7, 'data.templates.9.pages');
 });
 
 it('starts a Grace church website with its seven pages and a hero followed by the service times', function () {
@@ -183,29 +180,7 @@ it('only starts a website from a design we have', function () {
     $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Grace Chapel'])->assertCreated()->assertJsonCount(7, 'data.pages');
 });
 
-it('starts a store website with its seven pages, and its shop page holds the products', function () {
-    $this->seed(StateCitySeeder::class);
-    $state = State::first();
-    $shop = new Shop(['name' => 'Bola Fresh', 'description' => 'Groceries.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Market Road']);
-    $shop->user_id = User::factory()->create()->id;
-    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
-    Sanctum::actingAs($shop->user->fresh());
 
-    $site = $this->postJson('/api/me/site', ['template_key' => 'market', 'mode' => 'light', 'title' => 'Bola Fresh', 'name' => 'bolafresh'])
-        ->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
-
-    $pages = collect($site['pages'])->keyBy('slug');
-    expect($pages->keys()->all())->toBe(['', 'shop', 'about', 'delivery', 'reviews', 'gallery', 'contact'])
-        ->and($pages['shop']['sections'][0]['type'])->toBe('products')
-        ->and($pages['']['sections'][0]['variant'])->toBe('split');
-
-    $this->postJson('/api/me/site/publish')->assertOk();
-    $this->getJson('/api/sites/bolafresh')->assertOk()->assertJsonPath('data.template_key', 'market');
-});
-
-it('previews the store design too', function () {
-    $this->getJson('/api/site-templates/market/preview')->assertOk()->assertJsonPath('data.mode', 'light')->assertJsonPath('data.title', 'Bola Fresh Market');
-});
 
 it('starts a services website with a booking form on its home and book pages', function () {
     $this->seed(StateCitySeeder::class);
@@ -229,7 +204,7 @@ it('starts a services website with a booking form on its home and book pages', f
 });
 
 it('starts the store and services designs with icons on their steps and numbers', function () {
-    foreach (['market', 'studio', 'feast', 'muse'] as $key) {
+    foreach (['studio', 'feast', 'muse'] as $key) {
         $sections = collect(\App\Support\SiteStarter::pages($key))->flatMap(fn ($page) => $page['sections']);
         foreach (['steps', 'stats'] as $type) {
             $items = $sections->filter(fn ($s) => $s[0] === $type)->flatMap(fn ($s) => $s[2]['items']);

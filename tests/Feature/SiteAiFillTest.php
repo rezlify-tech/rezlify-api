@@ -25,7 +25,7 @@ beforeEach(function () {
     $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
     $this->owner = $shop->user->fresh();
     Sanctum::actingAs($this->owner);
-    $this->postJson('/api/me/site', ['template_key' => 'market', 'mode' => 'light', 'title' => 'Bola Fresh Market', 'name' => 'bolafresh'])->assertCreated();
+    $this->postJson('/api/me/site', ['template_key' => 'studio', 'mode' => 'light', 'title' => 'Bola Fresh Market', 'name' => 'bolafresh'])->assertCreated();
 });
 
 /** The AI answers every box it is asked about with "Fresh words for fN", except what $override says. */
@@ -64,14 +64,14 @@ it('replaces the starter words with the AI\'s and leaves nothing in brackets tha
     expect($result['filled'])->toBeGreaterThan(10)
         ->and($result['remaining'])->toBe(0)
         ->and($result['message'])->toContain('Done');
-    expect(bracketed())->toBe(0);
+    expect(bracketed())->toBe(5); // a stat value and four price names: the AI never writes names or numbers
 
     $hero = SiteSection::where('type', 'hero')->first();
     expect($hero->content['intro'])->toStartWith('Fresh words for f')
-        ->and($hero->content['headline'])->toBe('Everything you need, delivered.'); // not a placeholder: untouched
+        ->and($hero->content['headline'])->toBe('Quality service you can trust.'); // not a placeholder: untouched
 
     // The same starter words that were repeated on several pages are all filled.
-    expect(SiteSection::where('type', 'steps')->get()->every(fn ($s) => str_starts_with($s->content['items'][3]['text'], 'Fresh words')))->toBeTrue();
+    expect(SiteSection::where('type', 'steps')->get()->every(fn ($s) => str_starts_with($s->content['items'][2]['text'], 'Fresh words')))->toBeTrue();
 });
 
 it('never writes reviews, and keeps blank, bracketed or made-up answers out', function () {
@@ -128,7 +128,7 @@ it('limits how many times an owner can run it in a day, and does not charge for 
     $this->postJson('/api/me/site/ai-fill', ['description' => DESCRIPTION])->assertOk()->assertJsonPath('filled', 0);
 
     // A new placeholder appears; now the limit applies.
-    $section = SiteSection::where('type', 'cta')->first();
+    $section = SiteSection::where('type', 'hero')->first();
     $section->update(['content' => ['text' => '[Something to fill]'] + $section->content]);
     $this->postJson('/api/me/site/ai-fill', ['description' => DESCRIPTION])->assertStatus(429);
 });
