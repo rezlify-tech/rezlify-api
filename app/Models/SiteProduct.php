@@ -21,7 +21,7 @@ class SiteProduct extends Model
 
     protected $fillable = [
         'name', 'slug', 'description', 'category', 'price', 'compare_at_price', 'unit', 'min_quantity', 'quantity_step',
-        'track_stock', 'stock', 'photos', 'is_visible', 'position',
+        'track_stock', 'stock', 'photos', 'is_visible', 'is_featured', 'position',
     ];
 
     protected function casts(): array
@@ -35,6 +35,7 @@ class SiteProduct extends Model
             'track_stock' => 'boolean',
             'photos' => 'array',
             'is_visible' => 'boolean',
+            'is_featured' => 'boolean',
         ];
     }
 
@@ -172,6 +173,8 @@ class SiteProduct extends Model
             'slug' => $this->slug,
             'description' => $this->description,
             'category' => $this->category,
+            'featured' => (bool) $this->is_featured,
+            'created_at' => $this->created_at?->toIso8601String(),
             'price' => $this->price,
             'price_naira' => intdiv($this->price, 100),
             'compare_at_price' => $this->compare_at_price,
