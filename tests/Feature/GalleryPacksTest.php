@@ -17,10 +17,10 @@ beforeEach(function () {
     config(['services.paystack.secret_key' => 'sk_test_gallery', 'services.paystack.base_url' => 'https://api.paystack.co']);
     $this->owner = User::factory()->create();
     Sanctum::actingAs($this->owner);
-    $this->gallery = packGallery($this->owner);
+    $this->gallery = gpGallery($this->owner);
 });
 
-function packGallery(User $user, string $title = 'Ada 30th birthday'): SiteGallery
+function gpGallery(User $user, string $title = 'Ada 30th birthday'): SiteGallery
 {
     $gallery = new SiteGallery(['title' => $title]);
     $gallery->user_id = $user->id;
@@ -29,7 +29,7 @@ function packGallery(User $user, string $title = 'Ada 30th birthday'): SiteGalle
     return $gallery->fresh();
 }
 
-function fakePaystack(string $status = 'success', int $amount = 500000): void
+function gpFakePaystack(string $status = 'success', int $amount = 500000): void
 {
     Http::fake([
         '*/transaction/initialize' => Http::response(['status' => true, 'data' => ['authorization_url' => 'https://checkout.paystack.com/abc123', 'reference' => 'x']]),
@@ -37,7 +37,7 @@ function fakePaystack(string $status = 'success', int $amount = 500000): void
     ]);
 }
 
-function startPack($t, int $galleryId, string $pack = 'small'): string
+function gpStartPack($t, int $galleryId, string $pack = 'small'): string
 {
     return $t->postJson("/api/me/site/galleries/$galleryId/packs", ['pack' => $pack])->assertCreated()->json('data.reference');
 }
@@ -53,9 +53,9 @@ it('lists the packs with their sizes, prices and how long they last', function (
 });
 
 it('starts a payment for one project and records it as waiting', function () {
-    fakePaystack();
+    gpFakePaystack();
 
-    $reference = startPack($this, $this->gallery->id, 'medium');
+    $reference = gpStartPack($this, $this->gallery->id, 'medium');
 
     $p = SiteGalleryPurchase::where('reference', $reference)->firstOrFail();
     expect($reference)->toStartWith('GP-')
@@ -69,11 +69,11 @@ it('starts a payment for one project and records it as waiting', function () {
 });
 
 it('only sells a real pack, to the owner of the project, and only when payments are on', function () {
-    fakePaystack();
+    gpFakePaystack();
 
     $this->postJson("/api/me/site/galleries/{$this->gallery->id}/packs", ['pack' => 'huge'])->assertStatus(422)->assertJsonValidationErrors('pack');
 
-    $other = packGallery(User::factory()->create(), 'Not mine');
+    $other = gpGallery(User::factory()->create(), 'Not mine');
     $this->postJson("/api/me/site/galleries/{$other->id}/packs", ['pack' => 'small'])->assertNotFound();
 
     config(['services.paystack.secret_key' => '']);
@@ -82,8 +82,8 @@ it('only sells a real pack, to the owner of the project, and only when payments 
 });
 
 it('gives the room once Paystack confirms the money, and only once', function () {
-    fakePaystack();
-    $reference = startPack($this, $this->gallery->id);
+    gpFakePaystack();
+    $reference = gpStartPack($this, $this->gallery->id);
 
     $res = $this->postJson("/api/me/site/gallery-packs/$reference/check")->assertOk()->json('data');
     expect($res['paid'])->toBeTrue()
@@ -107,16 +107,16 @@ it('lets more pictures in after paying', function () {
 
     $add()->assertStatus(422)->assertJsonValidationErrors('photo');
 
-    fakePaystack();
-    $this->postJson('/api/me/site/gallery-packs/'.startPack($this, $this->gallery->id).'/check')->assertOk();
+    gpFakePaystack();
+    $this->postJson('/api/me/site/gallery-packs/'.gpStartPack($this, $this->gallery->id).'/check')->assertOk();
 
     $add()->assertCreated();
 });
 
 it('gives nothing when the payment failed, was left unpaid or was for too little', function () {
     foreach ([['abandoned', 500000], ['failed', 500000], ['success', 100000]] as [$status, $amount]) {
-        fakePaystack($status, $amount);
-        $reference = startPack($this, $this->gallery->id);
+        gpFakePaystack($status, $amount);
+        $reference = gpStartPack($this, $this->gallery->id);
 
         $this->postJson("/api/me/site/gallery-packs/$reference/check")->assertOk()->assertJsonPath('data.paid', false);
         expect(SiteGalleryPurchase::where('reference', $reference)->value('status'))->toBe('pending');
@@ -126,20 +126,20 @@ it('gives nothing when the payment failed, was left unpaid or was for too little
 });
 
 it('does not let someone confirm another person\'s payment', function () {
-    fakePaystack();
-    $reference = startPack($this, $this->gallery->id);
+    gpFakePaystack();
+    $reference = gpStartPack($this, $this->gallery->id);
 
     Sanctum::actingAs(User::factory()->create());
     $this->postJson("/api/me/site/gallery-packs/$reference/check")->assertNotFound();
 });
 
 it('adds on to a pack that is still running, and keeps the larger size', function () {
-    fakePaystack('success', 1200000);
-    $this->postJson('/api/me/site/gallery-packs/'.startPack($this, $this->gallery->id, 'medium').'/check')->assertOk();
+    gpFakePaystack('success', 1200000);
+    $this->postJson('/api/me/site/gallery-packs/'.gpStartPack($this, $this->gallery->id, 'medium').'/check')->assertOk();
     $first = $this->gallery->fresh()->limit_expires_at->copy();
 
-    fakePaystack('success', 500000);
-    $this->postJson('/api/me/site/gallery-packs/'.startPack($this, $this->gallery->id, 'small').'/check')->assertOk();
+    gpFakePaystack('success', 500000);
+    $this->postJson('/api/me/site/gallery-packs/'.gpStartPack($this, $this->gallery->id, 'small').'/check')->assertOk();
 
     $g = $this->gallery->fresh();
     expect($g->photo_limit)->toBe(1000)
@@ -160,8 +160,8 @@ it('goes back to the free size when the pack ends, but keeps the pictures and th
 });
 
 it('gives the room when Paystack tells us itself, with a genuine signature', function () {
-    fakePaystack();
-    $reference = startPack($this, $this->gallery->id);
+    gpFakePaystack();
+    $reference = gpStartPack($this, $this->gallery->id);
 
     $body = json_encode(['event' => 'charge.success', 'data' => ['reference' => $reference]]);
     $call = fn (string $sig) => $this->call('POST', '/api/webhooks/paystack', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_PAYSTACK_SIGNATURE' => $sig], $body);

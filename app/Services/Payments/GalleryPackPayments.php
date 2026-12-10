@@ -5,6 +5,7 @@ namespace App\Services\Payments;
 use App\Models\SiteGallery;
 use App\Models\SiteGalleryPurchase;
 use App\Models\User;
+use App\Support\Emails;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -76,7 +77,9 @@ class GalleryPackPayments
      */
     public function settle(SiteGalleryPurchase $purchase, int $fees = 0): void
     {
-        DB::transaction(function () use ($purchase, $fees) {
+        $settled = null;
+
+        DB::transaction(function () use ($purchase, $fees, &$settled) {
             $locked = SiteGalleryPurchase::whereKey($purchase->id)->lockForUpdate()->first();
             if (! $locked || $locked->status === SiteGalleryPurchase::PAID) {
                 return;
@@ -96,6 +99,13 @@ class GalleryPackPayments
                     'limit_expires_at' => $until,
                 ])->save();
             }
+
+            $settled = $locked;
         });
+
+        // The receipt goes once, only for the call that really gave the room.
+        if ($settled) {
+            Emails::galleryPackReceipt($settled->fresh());
+        }
     }
 }

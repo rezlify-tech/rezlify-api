@@ -1279,6 +1279,60 @@ class Emails
         self::send($shop->user, new RezlifyEmail('business_reminder_'.$stage, $subject, $title, $lines, 'Renew now', '/account/business'));
     }
 
+    /* ---------------------------- gallery room packs ---------------------------- */
+
+    /** The receipt for a pack the person has just paid for. */
+    public static function galleryPackReceipt(\App\Models\SiteGalleryPurchase $purchase): void
+    {
+        $purchase->loadMissing('user', 'gallery');
+        $project = $purchase->gallery?->title ?: 'your project';
+        $until = $purchase->valid_until?->timezone('Africa/Lagos')->format('j F Y');
+
+        self::send($purchase->user, new RezlifyEmail(
+            'gallery_pack_receipt',
+            "Receipt: room for {$purchase->photos} pictures",
+            'Your payment is confirmed',
+            array_values(array_filter([
+                "{$project} now has room for ".number_format($purchase->photos).' pictures'.($until ? ", until {$until}." : '.'),
+                'Paid: ₦'.number_format($purchase->amount / 100).'. Reference: '.$purchase->reference.'.',
+                'Your clients can keep viewing and downloading everything for as long as the project is open.',
+            ])),
+            'Open your galleries',
+            '/account/website/galleries',
+        ));
+    }
+
+    /**
+     * A heads-up as a pack runs out. $stage: 7 (days left) or ended.
+     * Pictures are never deleted; only new uploads go back to the free size.
+     */
+    public static function galleryPackReminder(\App\Models\SiteGallery $gallery, string $stage): void
+    {
+        $gallery->loadMissing('user');
+        $free = GalleryPacks::freePhotos();
+        $end = $gallery->limit_expires_at?->timezone('Africa/Lagos')->format('j F Y');
+
+        [$subject, $title, $lines] = $stage === 'ended'
+            ? [
+                "Room for {$gallery->title} has ended",
+                'Your extra room has ended',
+                [
+                    "The extra room for {$gallery->title} ended on {$end}.",
+                    "Nothing is deleted and your clients can still view and download their pictures. You can add new ones only up to {$free} pictures until you add room again.",
+                ],
+            ]
+            : [
+                "Room for {$gallery->title} ends in {$stage} days",
+                "{$stage} days left",
+                [
+                    "The extra room for {$gallery->title} ends on {$end}.",
+                    "After that, nothing is deleted, but new uploads are limited to {$free} pictures until you add room again.",
+                ],
+            ];
+
+        self::send($gallery->user, new RezlifyEmail('gallery_pack_reminder_'.$stage, $subject, $title, $lines, 'Add more room', '/account/website/galleries'));
+    }
+
     /** Admin emails go to everyone in config rezlify.admin_emails. */
     /* ------------------------------- lawyers ------------------------------- */
 
