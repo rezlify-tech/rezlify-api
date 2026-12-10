@@ -54,6 +54,11 @@ class SiteProduct extends Model
         return $this->hasMany(SiteProductVariant::class);
     }
 
+    public function choiceGroups(): HasMany
+    {
+        return $this->hasMany(SiteProductChoiceGroup::class)->orderBy('position');
+    }
+
     /**
      * Adds an option (Size, Colour…) with its values, then makes every combination.
      * Values are labels, or label => swatch colour for a colour option.
@@ -182,7 +187,8 @@ class SiteProduct extends Model
             'min_quantity' => $this->min_quantity,
             'quantity_step' => $this->quantity_step,
             'photos' => collect($this->photos ?? [])->map(fn (string $path) => ['path' => $path, 'url' => $disk->url($path)])->all(),
-            'in_stock' => $this->inStock($variants),
+            'in_stock' => $this->inStock($variants) && $this->choicesPossible(),
+            'choice_groups' => $this->presentChoices(),
             'options' => $options->map(fn (SiteProductOption $option) => [
                 'id' => $option->id,
                 'name' => $option->name,
@@ -209,6 +215,34 @@ class SiteProduct extends Model
             'is_visible' => $this->is_visible,
             'position' => $this->position,
         ] : []);
+    }
+
+    /** The questions a customer answers on this item, with each answer's price change. */
+    private function presentChoices(): array
+    {
+        return $this->choiceGroups()->with('choices')->get()->map(fn (SiteProductChoiceGroup $group) => [
+            'id' => $group->id,
+            'name' => $group->name,
+            'required' => $group->required,
+            'multiple' => $group->multiple,
+            'min' => $group->least(),
+            'max' => $group->most(),
+            'choices' => $group->choices->map(fn (SiteProductChoice $choice) => [
+                'id' => $choice->id,
+                'name' => $choice->name,
+                'price_delta' => $choice->price_delta,
+                'available' => $choice->is_available,
+                'default' => $choice->is_default,
+            ])->all(),
+        ])->all();
+    }
+
+    /** False when a required question has nothing left to pick (every protein is sold out, say). */
+    private function choicesPossible(): bool
+    {
+        return $this->choiceGroups()->with('choices')->get()->every(
+            fn (SiteProductChoiceGroup $group) => $group->least() === 0 || $group->choices->where('is_available', true)->count() >= $group->least()
+        );
     }
 
     /** Whether any way of buying it is still available. */

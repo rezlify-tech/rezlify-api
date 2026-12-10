@@ -69,6 +69,9 @@ class SiteStorefrontController extends Controller
         $data = $request->validate([
             'product_id' => ['required', 'integer'],
             'variant_id' => ['nullable', 'integer'],
+            'choices' => ['nullable', 'array', 'max:40'],
+            'choices.*' => ['integer'],
+            'note' => ['nullable', 'string', 'max:200'],
             'quantity' => ['required', 'numeric', 'gt:0', 'max:100000'],
         ]);
 
@@ -84,7 +87,7 @@ class SiteStorefrontController extends Controller
         $basket = SiteBasket::findFor($site, $request->header(self::TOKEN_HEADER)) ?? SiteBasket::startFor($site);
 
         try {
-            $basket->add($product, (float) $data['quantity'], $variant);
+            $basket->add($product, (float) $data['quantity'], $variant, $data['choices'] ?? [], $data['note'] ?? null);
         } catch (DomainException $e) {
             throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
         }

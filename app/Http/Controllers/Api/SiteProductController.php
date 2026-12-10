@@ -109,6 +109,83 @@ class SiteProductController extends Controller
         return response()->json(['data' => $product->fresh()->present(owner: true)]);
     }
 
+    /**
+     * PUT /api/me/site/products/{id}/choices   { groups: [{ id?, name, required?, multiple?, min_picks?, max_picks?,
+     *   choices: [{ id?, name, price_delta_naira?, is_available?, is_default? }] }] }
+     * Replaces the item's choices. Groups and choices that keep their id keep it, so baskets that hold them stay valid.
+     */
+    public function choices(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+
+        $request->validate([
+            'groups' => ['present', 'array', 'max:8'],
+            'groups.*.id' => ['nullable', 'integer'],
+            'groups.*.name' => ['required', 'string', 'max:60'],
+            'groups.*.required' => ['boolean'],
+            'groups.*.multiple' => ['boolean'],
+            'groups.*.min_picks' => ['nullable', 'integer', 'min:0', 'max:30'],
+            'groups.*.max_picks' => ['nullable', 'integer', 'min:1', 'max:30'],
+            'groups.*.choices' => ['required', 'array', 'min:1', 'max:30'],
+            'groups.*.choices.*.id' => ['nullable', 'integer'],
+            'groups.*.choices.*.name' => ['required', 'string', 'max:60'],
+            'groups.*.choices.*.price_delta_naira' => ['nullable', 'integer', 'min:-1000000', 'max:1000000'],
+            'groups.*.choices.*.is_available' => ['boolean'],
+            'groups.*.choices.*.is_default' => ['boolean'],
+        ], [
+            'groups.*.choices.required' => 'Give each group at least one choice.',
+            'groups.*.name.required' => 'Name each group, for example Protein or Extras.',
+        ]);
+
+        foreach ($request->input('groups') as $i => $group) {
+            if (($group['multiple'] ?? false) && isset($group['max_picks'], $group['min_picks']) && $group['max_picks'] < $group['min_picks']) {
+                throw ValidationException::withMessages(["groups.$i.max_picks" => 'The most can\'t be less than the least.']);
+            }
+        }
+
+        DB::transaction(function () use ($product, $request) {
+            $keepGroups = [];
+            foreach (array_values($request->input('groups')) as $gi => $row) {
+                $required = (bool) ($row['required'] ?? false);
+                $multiple = (bool) ($row['multiple'] ?? false);
+                $columns = [
+                    'name' => trim($row['name']),
+                    'required' => $required,
+                    'multiple' => $multiple,
+                    'min_picks' => $multiple ? max($required ? 1 : 0, (int) ($row['min_picks'] ?? 0)) : ($required ? 1 : 0),
+                    'max_picks' => $multiple ? ($row['max_picks'] ?? null) : null,
+                    'position' => $gi,
+                ];
+                $group = isset($row['id']) ? $product->choiceGroups()->whereKey($row['id'])->first() : null;
+                $group ? $group->update($columns) : $group = $product->choiceGroups()->create($columns);
+                $keepGroups[] = $group->id;
+
+                $keepChoices = [];
+                $defaults = 0;
+                foreach (array_values($row['choices']) as $ci => $choice) {
+                    $isDefault = (bool) ($choice['is_default'] ?? false) && ($multiple || $defaults === 0);
+                    $defaults += $isDefault ? 1 : 0;
+                    $cols = [
+                        'name' => trim($choice['name']),
+                        'price_delta' => ((int) ($choice['price_delta_naira'] ?? 0)) * 100,
+                        'is_available' => (bool) ($choice['is_available'] ?? true),
+                        'is_default' => $isDefault,
+                        'position' => $ci,
+                    ];
+                    $model = isset($choice['id']) ? $group->choices()->whereKey($choice['id'])->first() : null;
+                    $model ? $model->update($cols) : $model = $group->choices()->create($cols);
+                    $keepChoices[] = $model->id;
+                }
+                $group->choices()->whereNotIn('id', $keepChoices)->delete();
+            }
+            $product->choiceGroups()->whereNotIn('id', $keepGroups)->delete();
+        });
+        $site->touch();
+
+        return response()->json(['data' => $product->fresh()->present(owner: true)]);
+    }
+
     public function variant(Request $request, int $id, int $variantId): JsonResponse
     {
         $site = $this->mySite($request);

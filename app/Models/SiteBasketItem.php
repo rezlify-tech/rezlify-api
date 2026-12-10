@@ -7,11 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SiteBasketItem extends Model
 {
-    protected $fillable = ['site_product_id', 'site_product_variant_id', 'quantity'];
+    protected $fillable = ['site_product_id', 'site_product_variant_id', 'quantity', 'choices', 'note'];
 
     protected function casts(): array
     {
-        return ['quantity' => 'float'];
+        return ['quantity' => 'float', 'choices' => 'array'];
     }
 
     public function basket(): BelongsTo

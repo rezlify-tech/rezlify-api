@@ -226,6 +226,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::patch('/me/site/products/{id}', [\App\Http\Controllers\Api\SiteProductController::class, 'update'])->whereNumber('id')->middleware('throttle:300,60,patch-me-site-products-id');
     Route::delete('/me/site/products/{id}', [\App\Http\Controllers\Api\SiteProductController::class, 'destroy'])->whereNumber('id');
     Route::put('/me/site/products/{id}/options', [\App\Http\Controllers\Api\SiteProductController::class, 'options'])->whereNumber('id')->middleware('throttle:60,60,put-me-site-products-options');
+    Route::put('/me/site/products/{id}/choices', [\App\Http\Controllers\Api\SiteProductController::class, 'choices'])->whereNumber('id')->middleware('throttle:60,60,put-me-site-products-choices');
     Route::patch('/me/site/products/{id}/variants/{variantId}', [\App\Http\Controllers\Api\SiteProductController::class, 'variant'])->whereNumber(['id', 'variantId'])->middleware('throttle:600,60,patch-me-site-variants');
     Route::post('/me/site/products/{id}/photos', [\App\Http\Controllers\Api\SiteProductController::class, 'addPhotos'])->whereNumber('id')->middleware('throttle:60,60,post-me-site-products-photos');
     Route::patch('/me/site/products/{id}/photos', [\App\Http\Controllers\Api\SiteProductController::class, 'keepPhotos'])->whereNumber('id');

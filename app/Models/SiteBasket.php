@@ -58,9 +58,11 @@ class SiteBasket extends Model
      *
      * @throws DomainException with a message the visitor can read
      */
-    public function add(SiteProduct $product, float $quantity, ?SiteProductVariant $variant = null): SiteBasketItem
+    public function add(SiteProduct $product, float $quantity, ?SiteProductVariant $variant = null, array $choiceIds = [], ?string $note = null): SiteBasketItem
     {
-        $existing = $this->lineFor($product, $variant);
+        $picked = \App\Support\SiteChoices::resolve($product, $choiceIds);
+        $note = \App\Support\SiteChoices::cleanNote($note);
+        $existing = $this->lineFor($product, $variant, $picked['ids'], $note);
         $total = $quantity + ($existing?->quantity ?? 0.0);
 
         $this->checkAllowed($product, $total, $variant);
@@ -68,6 +70,8 @@ class SiteBasket extends Model
         $line = $existing ?? new SiteBasketItem([
             'site_product_id' => $product->id,
             'site_product_variant_id' => $variant?->id,
+            'choices' => $picked['ids'] ?: null,
+            'note' => $note,
         ]);
         $line->quantity = $total;
         $this->items()->save($line);
@@ -112,7 +116,19 @@ class SiteBasket extends Model
                 continue;
             }
 
-            $unitPrice = $product->unitPrice($line->variant);
+            // Prices come from what the owner has set now, so a changed price or a sold-out choice shows up here.
+            $picks = [];
+            $delta = 0;
+            $choicesOk = true;
+            try {
+                $resolved = \App\Support\SiteChoices::resolve($product, $line->choices ?? []);
+                $picks = $resolved['picks'];
+                $delta = $resolved['delta'];
+            } catch (DomainException) {
+                $choicesOk = false;
+            }
+
+            $unitPrice = \App\Support\SiteChoices::unitPrice($product->unitPrice($line->variant), $delta);
             $lineTotal = (int) round($unitPrice * $line->quantity);
             $subtotal += $lineTotal;
 
@@ -121,11 +137,13 @@ class SiteBasket extends Model
                 'product_id' => $product->id,
                 'name' => $product->name,
                 'variant' => $line->variant?->label(),
+                'choices' => $picks,
+                'note' => $line->note,
                 'quantity' => $line->quantity,
                 'quantity_label' => \App\Support\SiteUnits::label($product->unit, $line->quantity),
                 'unit_price' => $unitPrice,
                 'line_total' => $lineTotal,
-                'in_stock' => $product->acceptsQuantity($line->quantity, $line->variant),
+                'in_stock' => $choicesOk && $product->acceptsQuantity($line->quantity, $line->variant),
                 'min_quantity' => $product->min_quantity,
                 'quantity_step' => $product->quantity_step,
             ];
@@ -134,12 +152,14 @@ class SiteBasket extends Model
         return ['lines' => $lines, 'count' => count($lines), 'subtotal' => $subtotal, 'online_payment' => \App\Services\Payments\Paystack::enabled(), 'delivery' => $this->site ? \App\Support\SiteDelivery::for($this->site) : null];
     }
 
-    private function lineFor(SiteProduct $product, ?SiteProductVariant $variant): ?SiteBasketItem
+    /** The line holding this same thing: same item, variant, choices and note. */
+    private function lineFor(SiteProduct $product, ?SiteProductVariant $variant, array $choiceIds = [], ?string $note = null): ?SiteBasketItem
     {
         return $this->items()
             ->where('site_product_id', $product->id)
             ->where('site_product_variant_id', $variant?->id)
-            ->first();
+            ->get()
+            ->first(fn (SiteBasketItem $line) => array_map('intval', $line->choices ?? []) === $choiceIds && $line->note === $note);
     }
 
     private function checkAllowed(SiteProduct $product, float $quantity, ?SiteProductVariant $variant): void

@@ -125,8 +125,16 @@ class SiteOrder extends Model
                     throw new DomainException("There isn't enough of {$name} left. Please change the amount and try again.");
                 }
 
-                $unitPrice = $product->unitPrice($variant);
+                try {
+                    $picked = \App\Support\SiteChoices::resolve($product, $line->choices ?? []);
+                } catch (DomainException $e) {
+                    throw new DomainException($product->name.': '.$e->getMessage());
+                }
+
+                $unitPrice = \App\Support\SiteChoices::unitPrice($product->unitPrice($variant), $picked['delta']);
                 $order->items()->create([
+                    'choices' => $picked['picks'] ?: null,
+                    'note' => $line->note,
                     'site_product_id' => $product->id,
                     'site_product_variant_id' => $variant?->id,
                     'name' => $product->name,
@@ -316,6 +324,8 @@ class SiteOrder extends Model
             'items' => $this->items->map(fn (SiteOrderItem $item) => [
                 'name' => $item->name,
                 'variant' => $item->variant_label,
+                'choices' => $item->choices ?? [],
+                'note' => $item->note,
                 'quantity' => $item->quantity,
                 'quantity_label' => SiteUnits::label($item->unit, $item->quantity),
                 'unit_price' => $item->unit_price,
