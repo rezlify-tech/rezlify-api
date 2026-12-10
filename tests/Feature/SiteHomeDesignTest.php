@@ -17,7 +17,7 @@ it('lists Home as a store design', function () {
 
 it('starts Home with the whole shop on the home page and only valid section types', function () {
     $pages = SiteStarter::pages('home');
-    expect(array_column($pages, 'key'))->toBe(['home', 'about', 'contact']);
+    expect(array_column($pages, 'key'))->toBe(['home', 'shop', 'about', 'delivery', 'reviews', 'faq', 'contact']);
 
     $types = array_map(fn ($s) => $s[0], $pages[0]['sections']);
     expect($types)->toContain('hero', 'categories', 'products', 'promos', 'sale', 'logos');
@@ -38,6 +38,6 @@ it('seeds the Home pages and sections on a new site', function () {
 
     SiteStarter::seed($site);
 
-    expect($site->pages()->count())->toBe(3)
+    expect($site->pages()->count())->toBe(7)
         ->and($site->pages()->where('key', 'home')->first()->sections()->where('type', 'products')->exists())->toBeTrue();
 });
