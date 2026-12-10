@@ -66,10 +66,15 @@ class ChatController extends Controller
     {
         $me = $request->user();
         $data = $request->validate([
-            'listing_id' => ['nullable', 'string', 'required_without:post_id'],
-            'post_id' => ['nullable', 'string', 'required_without:listing_id'],
+            'listing_id' => ['nullable', 'string', 'required_without_all:post_id,site'],
+            'post_id' => ['nullable', 'string', 'required_without_all:listing_id,site'],
+            'site' => ['nullable', 'string', 'max:30', 'required_without_all:listing_id,post_id'],
             'body' => ['required', 'string', 'min:1', 'max:2000'],
         ], ['body.required' => 'Write a message first.']);
+
+        if (empty($data['listing_id']) && empty($data['post_id'])) {
+            return $this->startAboutSite($me, (string) $data['site'], trim($data['body']));
+        }
 
         if (empty($data['listing_id'])) {
             return $this->startAboutPost($me, (string) $data['post_id'], trim($data['body']));
@@ -134,6 +139,48 @@ class ChatController extends Controller
             $conversation = Conversation::firstOrCreate(
                 ['post_id' => $post->id, 'buyer_id' => $me->id],
                 ['seller_id' => $post->user_id, 'listing_id' => null],
+            );
+
+            $message = $conversation->messages()->create([
+                'sender_id' => $me->id,
+                'type' => MessageType::Text,
+                'body' => $body,
+            ]);
+
+            $conversation->refresh()->markReadBy($me);
+
+            return [$conversation, $message];
+        });
+
+        $this->seen($me);
+        $this->announce(new MessageSent($message, $conversation->buyer_id, $conversation->seller_id));
+        Emails::newMessage($message, $conversation);
+
+        if (\App\Jobs\ScanMessageForScams::worthChecking($message)) {
+            \App\Jobs\ScanMessageForScams::dispatch($message)->afterCommit();
+        }
+
+        return (new ConversationResource($this->load($conversation, $me)))->response()->setStatusCode(201);
+    }
+
+    /** A visitor writing to the owner of a business website: a private chat about that website. */
+    private function startAboutSite(User $me, string $name, string $body): JsonResponse
+    {
+        $site = \App\Models\Site::query()->where('name', $name)->whereNotNull('published')->whereNull('suspended_at')->first();
+        if (! $site) {
+            abort(404, 'This website is not available.');
+        }
+        if ($site->user_id === $me->id) {
+            abort(422, "This is your own website, so you can't message yourself about it.");
+        }
+
+        $owner = User::findOrFail($site->user_id);
+        $this->ensureCanMessage($me, $owner);
+
+        [$conversation, $message] = DB::transaction(function () use ($me, $site, $body) {
+            $conversation = Conversation::firstOrCreate(
+                ['site_id' => $site->id, 'buyer_id' => $me->id],
+                ['seller_id' => $site->user_id, 'listing_id' => null],
             );
 
             $message = $conversation->messages()->create([
@@ -344,7 +391,7 @@ class ChatController extends Controller
                 ->where('blocks.user_id', $me->id)
                 ->whereRaw('blocks.blocked_user_id = CASE WHEN conversations.buyer_id = ? THEN conversations.seller_id ELSE conversations.buyer_id END', [$me->id])
                 ->limit(1)])
-            ->with(['listing.coverPhoto', 'listing.user.defaultPayoutAccount', 'post.photos', 'post.shop', 'booking.shop', 'buyer', 'seller', 'latestMessage']);
+            ->with(['listing.coverPhoto', 'listing.user.defaultPayoutAccount', 'post.photos', 'post.shop', 'site', 'booking.shop', 'buyer', 'seller', 'latestMessage']);
     }
 
     private function load(Conversation $conversation, User $me): Conversation

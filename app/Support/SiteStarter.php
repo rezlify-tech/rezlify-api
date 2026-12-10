@@ -823,7 +823,7 @@ class SiteStarter
             ],
         ], $anim];
 
-        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat with us', 'note' => 'We usually reply within the hour.'], $anim];
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
 
         $cta = ['cta', 'band', ['title' => 'Ready to order?', 'text' => 'Pick your favourites and we will take it from there.', 'buttonLabel' => 'Shop now'], $anim];
 
@@ -899,7 +899,7 @@ class SiteStarter
             ],
         ], $anim];
 
-        $contact = ['contact', 'find', ['title' => 'Visit or message us', 'buttonLabel' => 'Chat with us', 'note' => 'We usually reply within the hour.'], $anim];
+        $contact = ['contact', 'find', ['title' => 'Visit or message us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
 
         $cta = ['cta', 'band', ['title' => 'Find something you love', 'text' => 'New pieces arrive every week. Have a look.', 'buttonLabel' => 'Shop now'], $anim];
 

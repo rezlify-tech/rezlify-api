@@ -47,6 +47,8 @@ class ConversationResource extends JsonResource
                 'byBusiness' => $this->post->shop?->name,
                 'isMine' => $this->post->user_id === $me->id,
             ] : null,
+            // Started from a business website.
+            'site' => $this->site ? ['name' => $this->site->name, 'title' => $this->site->title, 'isMine' => $this->site->user_id === $me->id] : null,
             // A project chat: the booking it's about (the full booking comes from /api/bookings/{id}).
             'booking' => ($b = $this->booking) ? [
                 'id' => $b->id,
@@ -63,7 +65,7 @@ class ConversationResource extends JsonResource
                     ? intdiv($b->shop?->user_id === $me->id ? (int) $b->invoice_total : $b->customerTotal(), 100)
                     : null,
             ] : null,
-            'about' => $this->booking_id !== null ? 'booking' : ($this->post_id !== null ? 'post' : ($this->listing_id !== null ? 'listing' : 'none')),
+            'about' => $this->booking_id !== null ? 'booking' : ($this->post_id !== null ? 'post' : ($this->site_id !== null ? 'site' : ($this->listing_id !== null ? 'listing' : 'none'))),
             'otherUser' => [
                 'id' => $other->id,
                 'name' => $other->name,

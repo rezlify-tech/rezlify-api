@@ -360,7 +360,7 @@ class Emails
             [
                 "{$from?->name} wrote about ".($booking
                     ? "the {$booking->tradeName()} job ({$booking->reference})"
-                    : ($listing?->title ?? ($conversation->post_id ? 'a post in the feed' : 'an ad'))).':',
+                    : ($listing?->title ?? ($conversation->site_id ? 'your website' : ($conversation->post_id ? 'a post in the feed' : 'an ad')))).':',
                 $preview,
             ],
             'Reply',

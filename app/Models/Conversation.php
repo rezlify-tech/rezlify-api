@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Conversation extends Model
 {
-    protected $fillable = ['listing_id', 'post_id', 'booking_id', 'buyer_id', 'seller_id', 'last_message_at', 'buyer_read_at', 'seller_read_at'];
+    protected $fillable = ['listing_id', 'post_id', 'site_id', 'booking_id', 'buyer_id', 'seller_id', 'last_message_at', 'buyer_read_at', 'seller_read_at'];
 
     /** Defaults for a new conversation, so they're right before the first save. */
     protected $attributes = [
@@ -35,6 +35,12 @@ class Conversation extends Model
     public function post(): BelongsTo
     {
         return $this->belongsTo(Post::class);
+    }
+
+    /** The business website it's about, when a visitor started it from a website. */
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(Site::class);
     }
 
     /**
