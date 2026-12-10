@@ -77,6 +77,11 @@ class Site extends Model
         return $this->hasManyThrough(SiteSection::class, SitePage::class);
     }
 
+    public function previews(): HasMany
+    {
+        return $this->hasMany(SitePreview::class);
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(SiteProduct::class)->orderBy('position');

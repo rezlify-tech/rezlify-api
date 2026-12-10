@@ -121,6 +121,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/site-templates', [\App\Http\Controllers\Api\SiteTemplateController::class, 'index']);
     Route::get('/site-templates/{key}/preview', [\App\Http\Controllers\Api\SiteTemplateController::class, 'preview'])->where('key', '[a-z0-9-]{2,40}');
     Route::get('/sites/{name}', [\App\Http\Controllers\Api\PublicSiteController::class, 'show'])->where('name', '[a-z0-9-]{3,30}');
+    Route::get('/previews/{token}', [\App\Http\Controllers\Api\SitePreviewController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:120,1,get-previews-token');
     // Its shop window and basket (no account needed).
     Route::get('/sites/{name}/products', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'products'])->where('name', '[a-z0-9-]{3,30}');
     Route::get('/sites/{name}/products/{slug}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'product'])->where(['name' => '[a-z0-9-]{3,30}', 'slug' => '[a-z0-9-]{1,140}']);
@@ -196,6 +197,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/site/template/undo', [\App\Http\Controllers\Api\SiteBuilderController::class, 'undoTemplate'])->middleware('throttle:20,60,post-me-site-template-undo');
     Route::post('/me/site/ai-fill', [\App\Http\Controllers\Api\SiteAiController::class, 'fill'])->middleware('throttle:6,1,post-me-site-ai-fill');
     Route::post('/me/site/publish', [\App\Http\Controllers\Api\SiteBuilderController::class, 'publish'])->middleware('throttle:30,60,post-me-site-publish');
+    Route::get('/me/site/preview-link', [\App\Http\Controllers\Api\SitePreviewController::class, 'current']);
+    Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SitePreviewController::class, 'store'])->middleware('throttle:30,60,post-me-site-preview-link');
+    Route::delete('/me/site/preview-link', [\App\Http\Controllers\Api\SitePreviewController::class, 'destroy']);
     Route::get('/me/site/galleries', [\App\Http\Controllers\Api\SiteGalleryController::class, 'index']);
     Route::post('/me/site/galleries', [\App\Http\Controllers\Api\SiteGalleryController::class, 'store'])->middleware('throttle:30,60,post-me-site-galleries');
     Route::get('/me/site/galleries/{id}', [\App\Http\Controllers\Api\SiteGalleryController::class, 'show'])->where('id', '[0-9]+');
