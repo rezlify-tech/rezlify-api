@@ -1208,13 +1208,18 @@ class SiteStarter
     {
         $anim = ['animations' => true];
 
-        $hero = ['hero', 'dark', [
+        $hero = ['hero', 'slider', [
             'eyebrow' => '[Shop name] · [City]',
             'headline' => 'The latest tech, at fair prices.',
             'intro' => '[One or two sentences on what you sell, e.g. Phones, laptops and accessories, with warranty and delivery across Akure.]',
             'primaryLabel' => 'Shop now',
             'secondaryLabel' => 'Chat on Rezlify',
             'photo' => '',
+            'items' => [
+                ['tag' => '[New arrival]', 'title' => '[The latest phones are here.]', 'text' => '[Original, sealed and with a warranty.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+                ['tag' => '[Up to 40% off]', 'title' => '[Laptops for work and school.]', 'text' => '[Say which brands and the starting price.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+                ['tag' => '[Free delivery]', 'title' => '[Audio you will love.]', 'text' => '[Earbuds, speakers and headphones.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+            ],
         ], $anim];
 
         $perks = ['stats', 'strip', ['items' => [
