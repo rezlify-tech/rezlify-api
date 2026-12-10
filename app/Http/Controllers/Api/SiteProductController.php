@@ -216,6 +216,7 @@ class SiteProductController extends Controller
         $data = $request->validate([
             'name' => [$required, 'string', 'max:120'],
             'description' => ['sometimes', 'nullable', 'string', 'max:3000'],
+            'category' => ['sometimes', 'nullable', 'string', 'max:40'],
             'price_naira' => [$required, 'integer', 'min:1', 'max:100000000'],
             'compare_at_price_naira' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000000'],
             'unit' => ['sometimes', Rule::in(array_keys(SiteUnits::UNITS))],
@@ -252,7 +253,10 @@ class SiteProductController extends Controller
     /** Naira in the request become kobo in the table; the other fields pass straight through. */
     private function columns(array $data): array
     {
-        $columns = collect($data)->only(['name', 'description', 'unit', 'min_quantity', 'quantity_step', 'track_stock', 'stock', 'is_visible'])->all();
+        $columns = collect($data)->only(['name', 'description', 'category', 'unit', 'min_quantity', 'quantity_step', 'track_stock', 'stock', 'is_visible'])->all();
+        if (array_key_exists('category', $data)) {
+            $columns['category'] = trim((string) $data['category']) === '' ? null : trim((string) $data['category']);
+        }
         if (array_key_exists('price_naira', $data)) {
             $columns['price'] = $data['price_naira'] * 100;
         }

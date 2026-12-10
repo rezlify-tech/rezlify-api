@@ -20,7 +20,7 @@ class SiteProduct extends Model
     ];
 
     protected $fillable = [
-        'name', 'slug', 'description', 'price', 'compare_at_price', 'unit', 'min_quantity', 'quantity_step',
+        'name', 'slug', 'description', 'category', 'price', 'compare_at_price', 'unit', 'min_quantity', 'quantity_step',
         'track_stock', 'stock', 'photos', 'is_visible', 'position',
     ];
 
@@ -171,6 +171,7 @@ class SiteProduct extends Model
             'name' => $this->name,
             'slug' => $this->slug,
             'description' => $this->description,
+            'category' => $this->category,
             'price' => $this->price,
             'price_naira' => intdiv($this->price, 100),
             'compare_at_price' => $this->compare_at_price,

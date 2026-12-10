@@ -904,7 +904,7 @@ class SiteStarter
         $cta = ['cta', 'band', ['title' => 'Find something you love', 'text' => 'New pieces arrive every week. Have a look.', 'buttonLabel' => 'Shop now'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $featured, $story, $steps, $reviews, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $featured, $trust, $story, $steps, $reviews, $cta]],
             ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$everything]],
             ['key' => 'gallery', 'slug' => 'lookbook', 'title' => 'Lookbook', 'sections' => [$lookbook, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust, $cta]],
