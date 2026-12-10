@@ -838,6 +838,82 @@ class SiteStarter
         ];
     }
 
+    /** Boutique: an editorial store website for fashion, shoes, bags and gifts. Seven pages, with a basket and checkout. */
+    private static function forBoutique(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'split', [
+            'eyebrow' => '[Shop name] · [City]',
+            'headline' => 'Dress the life you want.',
+            'intro' => '[One or two sentences on what you sell and who it is for, e.g. Handpicked dresses, bags and shoes for women who like to stand out. New pieces every week.]',
+            'primaryLabel' => 'Shop now',
+            'secondaryLabel' => 'How to order',
+        ], $anim];
+
+        $trust = ['stats', 'strip', ['items' => [
+            ['icon' => 'sparkle', 'value' => 'Handpicked', 'label' => '[Every piece chosen by us]'],
+            ['icon' => 'shield', 'value' => 'Pay online', 'label' => 'Safe card payment, no stress'],
+            ['icon' => 'truck', 'value' => 'Fast delivery', 'label' => '[Tell customers where you deliver]'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Styling help on WhatsApp'],
+        ]], $anim];
+
+        $featured = ['products', 'grid', ['title' => 'The collection', 'intro' => 'New and loved. Pick a piece and order in a minute.', 'count' => 8], $anim];
+        $everything = ['products', 'grid', ['title' => 'Shop everything', 'intro' => 'Tap a piece to see more and add it to your basket.', 'count' => 24], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'Our story',
+            'text' => "[Tell customers who you are and why you started. Two or three short sentences are enough.]\n\n[Then say what makes your pieces special, e.g. made by local tailors, imported in small batches, or never more than a few of each.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We believe in ',
+            'highlight' => '[what you stand for]',
+            'after' => '. [Add one sentence on what every customer can count on.]',
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How ordering works',
+            'items' => [
+                ['icon' => 'cart', 'title' => 'Choose your pieces', 'text' => 'Browse the shop and add what you love to your basket.'],
+                ['icon' => 'card', 'title' => 'Pay safely', 'text' => 'Pay online with your card or bank. You get a code for your order.'],
+                ['icon' => 'box', 'title' => 'We wrap it', 'text' => 'We check, wrap and contact you to confirm.'],
+                ['icon' => 'truck', 'title' => 'It arrives', 'text' => '[Pick it up from our shop, or we deliver to you.]'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'Kind words',
+            'intro' => 'What our customers say.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $lookbook = ['gallery', 'lookbook', ['title' => 'Lookbook', 'intro' => '[@yourshop]'], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Delivery and returns',
+            'items' => [
+                ['q' => 'Where do you deliver?', 'a' => '[Your answer, e.g. Anywhere in Akure the same day, and nationwide in 2 to 4 days.]'],
+                ['q' => 'How do I know my size?', 'a' => '[Your answer, e.g. Each piece lists its measurements. Message us and we will help you choose.]'],
+                ['q' => 'Can I return something?', 'a' => '[Your answer, e.g. Yes, within 3 days if it is unworn and the tags are on. Message us and we will sort it out.]'],
+            ],
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Visit or message us', 'buttonLabel' => 'Chat with us', 'note' => 'We usually reply within the hour.'], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Find something you love', 'text' => 'New pieces arrive every week. Have a look.', 'buttonLabel' => 'Shop now'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $featured, $story, $steps, $reviews, $cta]],
+            ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$everything]],
+            ['key' => 'gallery', 'slug' => 'lookbook', 'title' => 'Lookbook', 'sections' => [$lookbook, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust, $cta]],
+            ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery', 'sections' => [$steps, $faq]],
+            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews, $cta]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
+
     /** Studio: a clean website for people who sell their time and skill. Seven pages, with a booking form. */
     private static function forStudio(): array
     {

@@ -110,6 +110,15 @@ class SiteTemplates
             'sample_title' => 'Lens Studio',
             'sample_tagline' => 'Light, held still.',
         ],
+        'boutique' => [
+            'name' => 'Boutique',
+            'category' => 'Store',
+            'blurb' => 'Editorial and sharp-cornered, for fashion, shoes, bags and gifts: a big serif headline beside one tall photo, a lookbook, basket and checkout, how-it-works steps and delivery answers.',
+            'accent' => '#15110E',
+            'mode' => 'light',
+            'sample_title' => 'Zuri Boutique',
+            'sample_tagline' => 'Pieces chosen with care.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
