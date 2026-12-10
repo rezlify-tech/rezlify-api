@@ -205,9 +205,20 @@ class SiteBuilderController extends Controller
             'contact.email' => ['nullable', 'email', 'max:160'],
             'contact.address' => ['nullable', 'string', 'max:200'],
             'contact.hours' => ['nullable', 'string', 'max:200'],
+            'footer' => ['sometimes', 'nullable', 'array'],
+            'footer.bg' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'footer.tagline' => ['nullable', 'string', 'max:160'],
+            'footer.copyright' => ['nullable', 'string', 'max:120'],
+            'footer.show' => ['nullable', 'array'],
+            'footer.show.*' => ['nullable', 'boolean'],
+            'footer.links' => ['nullable', 'array', 'max:'.\App\Support\SiteFooter::MAX_LINKS],
+            'footer.links.*.label' => ['nullable', 'string', 'max:40'],
+            'footer.links.*.url' => ['nullable', 'string', 'max:300', 'regex:/^https?:\/\/\S+$/i'],
             'name' => $this->nameRules($site),
         ], [
             'colors.*.regex' => 'Colours look like #1B1B1B.',
+            'footer.bg.regex' => 'The footer colour looks like #1B1B1B.',
+            'footer.links.*.url.regex' => 'Footer links start with https://',
         ]);
 
         if (isset($data['colors'])) {
@@ -215,6 +226,9 @@ class SiteBuilderController extends Controller
             if ($unknown !== []) {
                 throw ValidationException::withMessages(['colors' => 'You can change: '.implode(', ', SiteSectionTypes::COLOUR_KEYS).'.']);
             }
+        }
+        if (array_key_exists('footer', $data)) {
+            $data['footer'] = \App\Support\SiteFooter::clean($data['footer']);
         }
         if (isset($data['contact'])) {
             $data['contact'] = array_filter($data['contact'], fn ($value) => $value !== null && $value !== '');

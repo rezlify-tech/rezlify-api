@@ -22,6 +22,7 @@ class Site extends Model
         'tagline',
         'logo_path',
         'contact',
+        'footer',
         'name',
     ];
 
@@ -30,6 +31,7 @@ class Site extends Model
         return [
             'colors' => 'array',
             'contact' => 'array',
+            'footer' => 'array',
             'delivery' => 'array',
             'published' => 'array',
             'previous_design' => 'array',
@@ -148,6 +150,7 @@ class Site extends Model
             'tagline' => $this->tagline,
             'logo_path' => $this->logo_path,
             'contact' => $this->contact ?? [],
+            'footer' => $this->footer,
             'name' => $this->name,
             'published_at' => $this->published_at?->toIso8601String(),
             'has_unpublished_changes' => $this->hasUnpublishedChanges(),
@@ -257,6 +260,7 @@ class Site extends Model
             'tagline' => $this->tagline,
             'logo_path' => $this->logo_path,
             'contact' => $this->contact ?? [],
+            ...($this->footer ? ['footer' => $this->footer] : []),
             'social' => $this->socialLinks()->get()->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
             'pages' => $this->visibleTree(),
         ];
