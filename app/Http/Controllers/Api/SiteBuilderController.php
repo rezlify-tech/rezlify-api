@@ -31,7 +31,7 @@ use Illuminate\Validation\ValidationException;
  *   Every /api/me/site... call is about the website in the X-Site header (else the oldest one).
  *   GET    /api/me/site                                   everything being edited (404 until started)
  *   POST   /api/me/site            { template_key, mode?, title, name? }     start the website (with the design's pages and sections)
- *   PATCH  /api/me/site            { mode?, colors?, title?, tagline?, logo_path?, contact?, name? }
+ *   PATCH  /api/me/site            { mode?, colors?, title?, tagline?, logo_path?, favicon_path?, contact?, name? }
  *   PUT    /api/me/site/social     { links: { facebook: "gracechapel", whatsapp: "0814…" } }
  *   POST   /api/me/site/publish                           what the public sees becomes what is edited now
  *   POST   /api/me/site/photos     photo (one picture)    saves it for this website; answers { url } to put in a section
@@ -199,6 +199,7 @@ class SiteBuilderController extends Controller
             'title' => ['sometimes', 'string', 'max:80'],
             'tagline' => ['sometimes', 'nullable', 'string', 'max:160'],
             'logo_path' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'favicon_path' => ['sometimes', 'nullable', 'string', 'max:255'],
             'contact' => ['sometimes', 'nullable', 'array'],
             'contact.phone' => ['nullable', 'string', 'max:30'],
             'contact.whatsapp' => ['nullable', 'string', 'max:30'],
