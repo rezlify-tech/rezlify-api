@@ -220,6 +220,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::patch('/me/site/sections/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'updateSection'])->whereNumber('id')->middleware('throttle:300,60,patch-me-site-sections-id');
     Route::post('/me/site/sections/{id}/unlink', [\App\Http\Controllers\Api\SiteBuilderController::class, 'unlinkSection'])->whereNumber('id');
     Route::delete('/me/site/sections/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'destroySection'])->whereNumber('id');
+    Route::get('/me/site/store-products', [\App\Http\Controllers\Api\SiteProductController::class, 'storeSlice']);
     Route::get('/me/site/products', [\App\Http\Controllers\Api\SiteProductController::class, 'index']);
     Route::post('/me/site/products', [\App\Http\Controllers\Api\SiteProductController::class, 'store'])->middleware('throttle:120,60,post-me-site-products');
     Route::post('/me/site/products/bulk', [\App\Http\Controllers\Api\SiteProductController::class, 'bulk'])->middleware('throttle:60,60,post-me-site-products-bulk');

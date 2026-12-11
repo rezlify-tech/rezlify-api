@@ -38,13 +38,10 @@ class SiteStorefrontController extends Controller
 {
     public const TOKEN_HEADER = 'X-Basket-Token';
 
-    public function products(string $name): JsonResponse
+    /** GET /api/sites/{name}/products : see App\Support\SiteProductSlice for the parameters. */
+    public function products(Request $request, string $name): JsonResponse
     {
-        $site = $this->publishedSite($name);
-
-        return response()->json([
-            'data' => $site->products()->where('is_visible', true)->get()->map(fn (SiteProduct $product) => $product->present())->values(),
-        ])->header('Cache-Control', 'public, max-age=30');
+        return response()->json(\App\Support\SiteProductSlice::run($this->publishedSite($name), $request))->header('Cache-Control', 'public, max-age=30');
     }
 
     public function product(string $name, string $slug): JsonResponse

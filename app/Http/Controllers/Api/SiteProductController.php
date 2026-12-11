@@ -123,6 +123,12 @@ class SiteProductController extends Controller
         ]);
     }
 
+    /** GET /api/me/site/store-products : what visitors would see (visible products), sliced, for the editor's preview. */
+    public function storeSlice(Request $request): JsonResponse
+    {
+        return response()->json(\App\Support\SiteProductSlice::run($this->mySite($request), $request));
+    }
+
     /**
      * POST /api/me/site/products/bulk   { ids: [..up to 200], action: show|hide|delete|feature|unfeature|top|category, category? }
      * One change for many products at once. Only the owner's own products are touched.
