@@ -450,6 +450,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
         Route::post('/lawyers/{id}/payment/decline', [LawyerReviewController::class, 'declinePayment'])->whereNumber('id');
     });
 
+    // Paid website publishing: who has paid, whose time is ending, which websites are paused.
+    Route::middleware($can('money.confirm'))->get('/website-publishing', [\App\Http\Controllers\Api\Admin\SitePublishingController::class, 'index']);
+
     // Custom website requests ("Talk to our experts")
     Route::middleware($can('businesses.review'))->group(function () {
         Route::get('/site-requests', [\App\Http\Controllers\Api\Admin\SiteRequestController::class, 'index']);
