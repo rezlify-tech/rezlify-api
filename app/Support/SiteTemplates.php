@@ -146,6 +146,15 @@ class SiteTemplates
             'sample_title' => 'Kaito Kitchen',
             'sample_tagline' => 'Made fresh. Made your way.',
         ],
+        'swift' => [
+            'name' => 'Swift',
+            'category' => 'Store',
+            'blurb' => 'Built for phones, for kitchens that deliver: a compact banner, a menu in rows with category chips that stay in view, a "Choose" sheet for protein, size and extras with a live price, a basket bar at the bottom, open and closed hours, and delivery or pickup at checkout.',
+            'accent' => '#1F4D4A',
+            'mode' => 'light',
+            'sample_title' => 'Kaito Kitchen',
+            'sample_tagline' => 'Hot food, at your door.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

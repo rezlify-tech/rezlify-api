@@ -1695,4 +1695,101 @@ class SiteStarter
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
         ];
     }
+
+    /** Swift: a phone-first website for kitchens that deliver. Five pages, with a menu people order from in a few taps. */
+    private static function forSwift(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'compact', [
+            'eyebrow' => '[30 to 45 minutes]',
+            'headline' => 'Hot food, at your door.',
+            'intro' => '[One or two sentences, e.g. Smoky jollof, grilled suya and fresh rolls, made to order and delivered across Akure.]',
+            'primaryLabel' => 'See the menu',
+            'secondaryLabel' => 'Chat on Rezlify',
+            'photo' => '',
+            'photos' => ['', '', ''],
+            'items' => [
+                ['tag' => '[Today only]', 'title' => '[Our best seller, fresh from the grill.]', 'text' => '[Say what it is and what makes it good.]', 'label' => 'Order now', 'link' => '', 'photo' => ''],
+                ['tag' => '[New on the menu]', 'title' => '[Something you have not tried yet.]', 'text' => '[Say what is new and when it is available.]', 'label' => 'See the menu', 'link' => '', 'photo' => ''],
+                ['tag' => '[Weekend special]', 'title' => '[A meal for the whole table.]', 'text' => '[Say what is included and the price.]', 'label' => 'Order now', 'link' => '', 'photo' => ''],
+            ],
+        ], $anim];
+
+        $perks = ['stats', 'strip', ['items' => [
+            ['icon' => 'smile', 'value' => 'Made to order', 'label' => 'Pick your protein, size and extras'],
+            ['icon' => 'truck', 'value' => 'Delivery or pickup', 'label' => '[Where you deliver and how long it takes]'],
+            ['icon' => 'card', 'value' => 'Easy payment', 'label' => 'Pay online when you order'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Ask anything on Rezlify before you order'],
+        ]], $anim];
+
+        $categories = ['categories', 'default', [
+            'title' => 'What we cook',
+            'intro' => '',
+            'items' => array_map(fn ($n) => ['name' => "[Menu group {$n}]", 'text' => '', 'photo' => ''], range(1, 4)),
+        ], $anim];
+
+        $menu = ['products', 'shop', [
+            'title' => 'Order now',
+            'intro' => 'Pick a group, tap a dish, choose your protein, size and extras. The price updates as you pick.',
+            'count' => 12,
+        ], $anim];
+
+        $menuAll = ['products', 'shop', [
+            'title' => 'The full menu',
+            'intro' => 'Search, or pick a group. Tap a dish to choose how you want it.',
+            'count' => 60,
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How ordering works',
+            'items' => [
+                ['icon' => 'cart', 'title' => 'Choose your dish', 'text' => 'Pick your protein, size and extras. Add a note if you want it a certain way.'],
+                ['icon' => 'phone', 'title' => 'We confirm', 'text' => 'We check your order and your delivery details with you.'],
+                ['icon' => 'truck', 'title' => 'We cook and deliver', 'text' => '[Say how long it takes, e.g. Ready in 30 to 45 minutes. Delivery within Akure.]'],
+                ['icon' => 'smile', 'title' => 'You enjoy', 'text' => 'Track your order any time with "Check an order".'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What our guests say',
+            'intro' => 'Kind words from people who ordered from us.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $gallery = ['gallery', 'mosaic', ['title' => 'From our kitchen', 'intro' => '', 'items' => array_map(fn ($n) => ['title' => "[Dish {$n}]", 'photo' => ''], range(1, 6))], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'How long does an order take?', 'a' => '[Your answer, e.g. Most orders are ready in 30 to 45 minutes.]'],
+                ['q' => 'Do you deliver?', 'a' => '[Your answer, e.g. Yes, across Akure. The delivery fee depends on where you are.]'],
+                ['q' => 'Can I change my order?', 'a' => 'Yes, before we start cooking. Chat with us on Rezlify as soon as you can.'],
+                ['q' => 'How do I check on my order?', 'a' => 'Use "Check an order" at the bottom of any page, with your order number and phone number.'],
+            ],
+        ], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Hungry?', 'text' => 'Look at the menu, or ask us a question on Rezlify.', 'buttonLabel' => 'Order now'], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'Our story',
+            'text' => "[Tell guests who you are and how the kitchen started. Two or three short sentences are enough.]\n\n[Then say what makes your food different, e.g. a family recipe, fresh ingredients every morning, or cooking over firewood.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We cook ',
+            'highlight' => '[what you are known for]',
+            'after' => '. [Add one sentence on what every guest can count on.]',
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $menu, $steps, $reviews, $cta]],
+            ['key' => 'menu', 'slug' => 'menu', 'title' => 'Menu', 'sections' => [$menuAll, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
+            ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
 }
