@@ -35,6 +35,7 @@ class SiteEnquiryController extends Controller
             'email' => ['nullable', 'email', 'max:160'],
             'service' => ['nullable', 'string', 'max:80'],
             'wanted_on' => ['nullable', 'date', 'after_or_equal:today', 'before:+1 year'],
+            'wanted_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'details' => ['nullable', 'string', 'max:1000'],
             'website' => ['nullable', 'string', 'max:200'],
         ], [
@@ -62,6 +63,7 @@ class SiteEnquiryController extends Controller
             'phone' => $phone,
             'email' => $data['email'] ?? null,
             'wanted_on' => $data['wanted_on'] ?? null,
+            'wanted_time' => ! empty($data['wanted_on']) ? ($data['wanted_time'] ?? null) : null,
             'details' => filled($data['details'] ?? null) ? trim($data['details']) : null,
             'ip_hash' => $ipHash,
         ]);
@@ -122,6 +124,7 @@ class SiteEnquiryController extends Controller
             'phone' => $e->phone,
             'email' => $e->email,
             'wanted_on' => $e->wanted_on?->toDateString(),
+            'wanted_time' => $e->wanted_time,
             'details' => $e->details,
             'status' => $e->status,
             'is_new' => $e->read_at === null,

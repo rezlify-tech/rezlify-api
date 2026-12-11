@@ -182,6 +182,15 @@ class SiteTemplates
             'sample_title' => 'Pure Glow',
             'sample_tagline' => 'Skin that glows, naturally.',
         ],
+        'salon' => [
+            'name' => 'Salon',
+            'category' => 'Beauty & Fashion',
+            'blurb' => 'For hair, nails and makeup: a booking bar on the first screen, services with prices and times, your team, your work, and a booking panel where clients choose a day and a time.',
+            'accent' => '#3E6B68',
+            'mode' => 'light',
+            'sample_title' => 'Maison Bella',
+            'sample_tagline' => 'Look good. Book in a minute.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

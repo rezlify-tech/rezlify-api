@@ -37,7 +37,7 @@ class Emails
             array_values(array_filter([
                 "{$enquiry->name} wrote to you from your website.",
                 $enquiry->service ? "They are asking about: {$enquiry->service}" : null,
-                $enquiry->wanted_on ? 'They would like: '.$enquiry->wanted_on->format('l, j F Y') : null,
+                $enquiry->wanted_on ? 'They would like: '.$enquiry->wanted_on->format('l, j F Y').($enquiry->wanted_time ? ' at '.$enquiry->wanted_time : '') : null,
                 $enquiry->details ? 'Their message: '.$enquiry->details : null,
                 "Phone: {$enquiry->phone}".($enquiry->email ? " · Email: {$enquiry->email}" : ''),
                 'Call or message them soon. People usually go with whoever replies first.',

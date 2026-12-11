@@ -16,7 +16,7 @@ class SiteEnquiry extends Model
 
     public const LOST = 'lost';
 
-    protected $fillable = ['service', 'name', 'phone', 'email', 'wanted_on', 'details', 'ip_hash'];
+    protected $fillable = ['service', 'name', 'phone', 'email', 'wanted_on', 'wanted_time', 'details', 'ip_hash'];
 
     protected function casts(): array
     {
