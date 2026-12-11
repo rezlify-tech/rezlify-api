@@ -218,11 +218,16 @@ class SiteBuilderController extends Controller
             'footer.links' => ['nullable', 'array', 'max:'.\App\Support\SiteFooter::MAX_LINKS],
             'footer.links.*.label' => ['nullable', 'string', 'max:40'],
             'footer.links.*.url' => ['nullable', 'string', 'max:300', 'regex:/^https?:\/\/\S+$/i'],
+            'footer.badge' => ['nullable', 'array'],
+            'footer.badge.hide' => ['nullable', 'boolean'],
+            'footer.badge.text' => ['nullable', 'string', 'max:40'],
+            'footer.badge.url' => ['nullable', 'string', 'max:300', 'regex:/^https?:\/\/\S+$/i'],
             'name' => $this->nameRules($site),
         ], [
             'colors.*.regex' => 'Colours look like #1B1B1B.',
             'footer.bg.regex' => 'The footer colour looks like #1B1B1B.',
             'footer.links.*.url.regex' => 'Footer links start with https://',
+            'footer.badge.url.regex' => 'The badge link starts with https://',
         ]);
 
         if (isset($data['colors'])) {

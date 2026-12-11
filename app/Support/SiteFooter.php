@@ -54,6 +54,21 @@ class SiteFooter
             $out['links'] = array_slice($links, 0, self::MAX_LINKS);
         }
 
+        // The small badge at the bottom of the website: "Made with Rezlify" unless the owner changes the words or hides it.
+        $badge = $input['badge'] ?? null;
+        if (is_array($badge)) {
+            if (filter_var($badge['hide'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $out['badge'] = ['hide' => true];
+            } else {
+                $words = trim((string) ($badge['text'] ?? ''));
+                $link = trim((string) ($badge['url'] ?? ''));
+                $kept = array_filter(['text' => $words !== '' ? $words : null, 'url' => $link !== '' ? $link : null]);
+                if ($kept !== []) {
+                    $out['badge'] = $kept;
+                }
+            }
+        }
+
         return $out === [] ? null : $out;
     }
 }
