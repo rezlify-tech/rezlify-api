@@ -33,7 +33,15 @@ use Illuminate\Validation\ValidationException;
  */
 class SiteProductController extends Controller
 {
-    public const MAX_PRODUCTS = 300;
+    public const MAX_PRODUCTS = 5000;
+
+    /** Products per page in the owner's list, and the most a single page may hold. */
+    public const PER_PAGE = 25;
+
+    public const MAX_PER_PAGE = 100;
+
+    /** The most products one bulk action may change at once. */
+    public const MAX_BULK = 200;
 
     public const MAX_PHOTOS = 8;
 
@@ -41,15 +49,136 @@ class SiteProductController extends Controller
 
     public const MAX_VARIANTS = 100;
 
+    /**
+     * GET /api/me/site/products   ?page &per_page &q &category &status &sort &ids &with_choices
+     *
+     * One page of the owner's products, so a shop with thousands stays quick. `category` is a name, or "-" for the ones
+     * with none. `status` is visible, hidden or sold_out. `sort` is arranged (the owner's order), newest, name,
+     * price_low or price_high. `ids` is a comma list (the ones a section has picked); `with_choices` keeps only
+     * products that have choice groups (to copy from). The counts and categories always cover the whole shop.
+     */
     public function index(Request $request): JsonResponse
     {
         $site = $this->mySite($request);
+        $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:'.self::MAX_PER_PAGE],
+            'q' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'category' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'status' => ['sometimes', 'nullable', 'in:visible,hidden,sold_out'],
+            'sort' => ['sometimes', 'nullable', 'in:arranged,newest,name,price_low,price_high'],
+            'ids' => ['sometimes', 'nullable', 'string', 'max:2000'],
+        ]);
+
+        $query = $site->products();
+
+        if (($q = trim((string) $request->query('q', ''))) !== '') {
+            $like = '%'.mb_strtolower($q).'%';
+            $query->where(fn ($w) => $w->whereRaw('LOWER(name) LIKE ?', [$like])->orWhereRaw('LOWER(COALESCE(category, \'\')) LIKE ?', [$like]));
+        }
+        if (($category = (string) $request->query('category', '')) !== '') {
+            $category === '-' ? $query->where(fn ($w) => $w->whereNull('category')->orWhere('category', '')) : $query->where('category', $category);
+        }
+        match ($request->query('status')) {
+            'visible' => $query->where('is_visible', true),
+            'hidden' => $query->where('is_visible', false),
+            'sold_out' => $query->where('track_stock', true)->whereColumn('stock', '<', 'min_quantity'),
+            default => null,
+        };
+        if (($ids = (string) $request->query('ids', '')) !== '') {
+            $query->whereIn('id', array_slice(array_filter(array_map('intval', explode(',', $ids))), 0, 100));
+        }
+        if ($request->boolean('with_choices')) {
+            $query->whereHas('choiceGroups');
+        }
+
+        match ($request->query('sort')) {
+            'newest' => $query->reorder()->orderByDesc('id'),
+            'name' => $query->reorder()->orderByRaw('LOWER(name)'),
+            'price_low' => $query->reorder()->orderBy('price')->orderBy('id'),
+            'price_high' => $query->reorder()->orderByDesc('price')->orderBy('id'),
+            default => $query->reorder()->orderBy('position')->orderBy('id'),
+        };
+
+        $page = $query->paginate((int) $request->query('per_page', self::PER_PAGE));
+
+        $all = $site->products();
+        $categories = (clone $all)->reorder()->whereNotNull('category')->where('category', '!=', '')
+            ->selectRaw('category as name, COUNT(*) as count')->groupBy('category')->orderBy('category')->get()
+            ->map(fn ($row) => ['name' => $row->name, 'count' => (int) $row->count])->values();
 
         return response()->json([
-            'data' => $site->products()->get()->map(fn (SiteProduct $product) => $product->present(owner: true))->values(),
+            'data' => $page->getCollection()->map(fn (SiteProduct $product) => $product->present(owner: true))->values(),
+            'meta' => ['total' => $page->total(), 'page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'per_page' => $page->perPage()],
+            'counts' => [
+                'all' => (clone $all)->count(),
+                'visible' => (clone $all)->where('is_visible', true)->count(),
+                'hidden' => (clone $all)->where('is_visible', false)->count(),
+                'sold_out' => (clone $all)->where('track_stock', true)->whereColumn('stock', '<', 'min_quantity')->count(),
+                'no_category' => (clone $all)->where(fn ($w) => $w->whereNull('category')->orWhere('category', ''))->count(),
+            ],
+            'categories' => $categories,
             'units' => SiteUnits::options(),
             'max' => self::MAX_PRODUCTS,
         ]);
+    }
+
+    /**
+     * POST /api/me/site/products/bulk   { ids: [..up to 200], action: show|hide|delete|feature|unfeature|top|category, category? }
+     * One change for many products at once. Only the owner's own products are touched.
+     */
+    public function bulk(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_BULK],
+            'ids.*' => ['integer'],
+            'action' => ['required', 'in:show,hide,delete,feature,unfeature,top,category'],
+            'category' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $products = $site->products()->whereIn('id', array_map('intval', $data['ids']))->get();
+        $changed = $products->count();
+
+        DB::transaction(function () use ($site, $products, $data) {
+            $ids = $products->pluck('id')->all();
+            switch ($data['action']) {
+                case 'show':
+                    $site->products()->whereIn('id', $ids)->update(['is_visible' => true]);
+                    break;
+                case 'hide':
+                    $site->products()->whereIn('id', $ids)->update(['is_visible' => false]);
+                    break;
+                case 'feature':
+                    $site->products()->whereIn('id', $ids)->update(['is_featured' => true]);
+                    break;
+                case 'unfeature':
+                    $site->products()->whereIn('id', $ids)->update(['is_featured' => false]);
+                    break;
+                case 'category':
+                    $name = trim((string) ($data['category'] ?? ''));
+                    $site->products()->whereIn('id', $ids)->update(['category' => $name === '' ? null : $name]);
+                    break;
+                case 'top':
+                    // They go first, in the order they were listed; everything else keeps its order after them.
+                    $first = $site->products()->whereIn('id', $ids)->orderBy('position')->orderBy('id')->pluck('id')->all();
+                    $rest = $site->products()->whereNotIn('id', $ids)->orderBy('position')->orderBy('id')->pluck('id')->all();
+                    foreach (array_merge($first, $rest) as $position => $id) {
+                        $site->products()->whereKey($id)->update(['position' => $position]);
+                    }
+                    break;
+                case 'delete':
+                    foreach ($products as $product) {
+                        Storage::disk(ImageStore::disk())->delete($product->photos ?? []);
+                        $product->delete();
+                    }
+                    break;
+            }
+        });
+
+        $site->touch();
+
+        return response()->json(['changed' => $changed, 'message' => $changed === 1 ? '1 product updated.' : "{$changed} products updated."]);
     }
 
     public function store(Request $request): JsonResponse
