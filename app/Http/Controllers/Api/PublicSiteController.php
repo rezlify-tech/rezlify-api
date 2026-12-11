@@ -14,6 +14,12 @@ class PublicSiteController extends Controller
 {
     public function show(string $name): JsonResponse
     {
+        // A website whose paid time ran out says so (410), so the page can say "paused" instead of "not found".
+        $paused = Site::query()->where('name', $name)->whereNotNull('published')->whereNotNull('suspended_at')->where('suspended_reason', 'expired')->first();
+        if ($paused) {
+            return response()->json(['paused' => true, 'name' => $paused->name, 'title' => $paused->title], 410)->header('Cache-Control', 'public, max-age=60');
+        }
+
         $site = Site::query()
             ->where('name', $name)
             ->whereNotNull('published')

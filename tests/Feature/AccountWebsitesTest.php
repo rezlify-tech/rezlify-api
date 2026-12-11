@@ -19,6 +19,7 @@ function startAccountSite($t, string $name, string $title = 'My website')
 
 it('lets someone with no business page make websites, up to five', function () {
     $user = User::factory()->create();
+    $user->forceFill(['publishing_free' => true])->save();
     Sanctum::actingAs($user);
 
     $this->getJson('/api/me/sites')->assertOk()->assertJsonPath('data.sites', [])->assertJsonPath('data.can_create', true);

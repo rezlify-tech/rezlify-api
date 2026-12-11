@@ -17,7 +17,7 @@ class SitePaymentController extends Controller
      * POST /api/webhooks/paystack: Paystack tells us a customer paid.
      * Checked by signature, then confirmed by asking Paystack directly; the notice's own numbers are never trusted.
      */
-    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments, GalleryPackPayments $packs): JsonResponse
+    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments, GalleryPackPayments $packs, \App\Services\Payments\SitePublishPayments $publishing): JsonResponse
     {
         if (! $paystack->validSignature($request->getContent(), $request->header('x-paystack-signature'))) {
             return response()->json(['ok' => false], 401);
@@ -34,6 +34,12 @@ class SitePaymentController extends Controller
             $purchase = $reference !== '' ? SiteGalleryPurchase::query()->where('reference', $reference)->first() : null;
             if ($purchase) {
                 $packs->sync($purchase);
+            }
+
+            // Putting a website live.
+            $publish = $reference !== '' ? \App\Models\SitePublishPayment::query()->where('reference', $reference)->first() : null;
+            if ($publish) {
+                $publishing->sync($publish);
             }
         }
 

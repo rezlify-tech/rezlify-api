@@ -210,6 +210,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/site/gallery-packs', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'index']);
     Route::post('/me/site/galleries/{id}/packs', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'buy'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-site-gallery-packs');
     Route::post('/me/site/gallery-packs/{reference}/check', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'check'])->where('reference', 'GP-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-gallery-pack-check');
+    Route::get('/me/site/publishing', [\App\Http\Controllers\Api\SitePublishingController::class, 'index']);
+    Route::post('/me/site/publish-payments', [\App\Http\Controllers\Api\SitePublishingController::class, 'pay'])->middleware('throttle:20,60,post-me-site-publish-payments');
+    Route::post('/me/site/publish-payments/{reference}/check', [\App\Http\Controllers\Api\SitePublishingController::class, 'check'])->where('reference', 'PB-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-publish-payment-check');
     Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteBuilderController::class, 'photo'])->middleware('throttle:60,60,post-me-site-photos');
     Route::post('/me/site/pages', [\App\Http\Controllers\Api\SiteBuilderController::class, 'storePage'])->middleware('throttle:60,60,post-me-site-pages');
     Route::post('/me/site/pages/order', [\App\Http\Controllers\Api\SiteBuilderController::class, 'orderPages']);

@@ -29,6 +29,8 @@ Schedule::command('siteenquiries:remind')->everyFifteenMinutes()->withoutOverlap
 Schedule::command('businesses:remind')->dailyAt('09:00')->timezone('Africa/Lagos')->withoutOverlapping();
 Schedule::command('lawyers:remind')->dailyAt('09:10')->timezone('Africa/Lagos')->withoutOverlapping();
 Schedule::command('gallerypacks:remind')->dailyAt('09:20')->timezone('Africa/Lagos')->withoutOverlapping();
+// Websites: switch off the ones whose paid time ran out, and remind owners before and after.
+Schedule::command('sitepublishing:run')->hourly()->withoutOverlapping();
 
 // Bookings: close requests artisans didn't answer in time.
 Schedule::command('bookings:expire')->everyFifteenMinutes()->withoutOverlapping();

@@ -71,8 +71,8 @@ class SiteBuilderController extends Controller
                 'earned' => (int) $site->orders()->where('payment_status', SiteOrder::PAID)->reorder()->sum('owner_amount'),
                 'product_count' => $site->products()->count(),
             ])->all(),
-            'limit' => SiteSectionTypes::MAX_SITES,
-            'can_create' => $sites->count() < SiteSectionTypes::MAX_SITES,
+            'limit' => \App\Support\PublishingAccess::siteLimit($request->user()),
+            'can_create' => $sites->count() < \App\Support\PublishingAccess::siteLimit($request->user()),
         ]]);
     }
 
@@ -104,7 +104,8 @@ class SiteBuilderController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        abort_if(OwnerSite::sites($request)->count() >= SiteSectionTypes::MAX_SITES, 422, 'You can have up to '.SiteSectionTypes::MAX_SITES.' websites. Delete one to make another.');
+        $siteLimit = \App\Support\PublishingAccess::siteLimit($request->user());
+        abort_if(OwnerSite::sites($request)->count() >= $siteLimit, 422, 'You can have up to '.$siteLimit.' websites. Delete one to make another.');
 
         $data = $request->validate([
             'template_key' => ['required', 'string', Rule::in(SiteTemplates::startable())],
@@ -274,10 +275,20 @@ class SiteBuilderController extends Controller
     {
         $site = $this->mySite($request);
         abort_unless($site->name, 422, 'Choose your website address first.');
-        abort_if($site->suspended_at, 403, 'Your website is switched off. Contact us to find out why.');
+        // A website that ran out of time is switched off too, but paying brings it back, so it is not a dead end here.
+        abort_if($site->suspended_at && $site->suspended_reason !== 'expired', 403, 'Your website is switched off. Contact us to find out why.');
 
         $hasVisibleSection = $site->sections()->where('site_sections.is_visible', true)->exists();
         abort_unless($hasVisibleSection, 422, 'Add at least one section before publishing.');
+
+        if (! \App\Support\PublishingAccess::covered($site, $request->user()) || \App\Support\PublishingAccess::isExpired($site)) {
+            return response()->json([
+                'message' => 'Pay ₦'.number_format(\App\Support\PublishingAccess::PRICE).' to put your website live for '.\App\Support\PublishingAccess::MONTHS.' months.',
+                'payment_required' => true,
+                'price' => \App\Support\PublishingAccess::PRICE,
+                'months' => \App\Support\PublishingAccess::MONTHS,
+            ], 402);
+        }
 
         $site->publish();
 

@@ -62,6 +62,17 @@ class AppSettings
                 ],
                 'default' => (string) config('rezlify.listings.approval', 'smart'),
             ],
+            'paid_publishing' => [
+                'group' => 'Websites',
+                'label' => 'Websites are paid to publish',
+                'hint' => 'Off: websites publish for free and never expire. On: a website goes live for 6 months for 9,800 naira, then renews. Accounts marked as free (the team) never pay. Turn this on only when the payment page is live on the website.',
+                'type' => 'choice',
+                'options' => [
+                    'off' => 'Off (free for now)',
+                    'on' => 'On (9,800 naira for 6 months)',
+                ],
+                'default' => 'off',
+            ],
             'business_subscriptions' => [
                 'group' => 'Business accounts',
                 'label' => 'Business accounts are paid',
