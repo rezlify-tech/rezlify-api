@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 
 it('lists Hush as a store design', function () {
     expect(SiteTemplates::has('hush'))->toBeTrue()
-        ->and(SiteTemplates::category('hush'))->toBe('Store')
+        ->and(SiteTemplates::category('hush'))->toBe('Food & drink')
         ->and(SiteTemplates::startable())->toContain('hush');
 });
 

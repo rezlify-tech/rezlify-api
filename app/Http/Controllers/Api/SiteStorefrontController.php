@@ -133,6 +133,7 @@ class SiteStorefrontController extends Controller
             'delivery_area' => ['nullable', 'string', 'max:80'],
             'note' => ['nullable', 'string', 'max:500'],
             'needed_on' => ['nullable', 'string', 'max:10'],
+            'delivery_slot' => ['nullable', Rule::in(\App\Support\SiteDeliverySlots::KEYS)],
             'website' => ['nullable', 'string'],
         ], [
             'address.required_if' => 'Tell us where to deliver it.',
@@ -196,6 +197,7 @@ class SiteStorefrontController extends Controller
                 'delivery_fee_online' => $quote['online'],
                 'delivery_eta' => $quote['eta'],
                 'needed_on' => $neededOn,
+                'delivery_slot' => $data['delivery_method'] === 'delivery' ? ($data['delivery_slot'] ?? null) : null,
             ], $ipHash);
         } catch (DomainException $e) {
             throw ValidationException::withMessages(['basket' => $e->getMessage()]);

@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 
 it('lists Swift as a store design', function () {
     expect(SiteTemplates::has('swift'))->toBeTrue()
-        ->and(SiteTemplates::category('swift'))->toBe('Store')
+        ->and(SiteTemplates::category('swift'))->toBe('Food & drink')
         ->and(SiteTemplates::startable())->toContain('swift');
 });
 

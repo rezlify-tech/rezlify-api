@@ -45,7 +45,7 @@ class SiteOrder extends Model
         self::CANCELLED => [],
     ];
 
-    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at', 'delivery_fee', 'delivery_area', 'delivery_fee_online', 'delivery_eta', 'needed_on', 'dispatched_at', 'rider_name', 'rider_phone'];
+    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at', 'delivery_fee', 'delivery_area', 'delivery_fee_online', 'delivery_eta', 'needed_on', 'delivery_slot', 'dispatched_at', 'rider_name', 'rider_phone'];
 
     protected function casts(): array
     {
@@ -318,6 +318,8 @@ class SiteOrder extends Model
             'pay_rider' => $this->delivery_method === 'delivery' && ! $this->delivery_fee_online ? (int) $this->delivery_fee : 0,
             'delivery_eta' => $this->delivery_eta,
             'needed_on' => $this->needed_on?->toDateString(),
+            'delivery_slot' => $this->delivery_slot,
+            'delivery_slot_label' => \App\Support\SiteDeliverySlots::label($this->delivery_slot),
             'dispatched_at' => $this->dispatched_at?->toIso8601String(),
             'rider_name' => $this->rider_name,
             'rider_phone' => $this->rider_phone,

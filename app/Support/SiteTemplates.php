@@ -31,7 +31,7 @@ class SiteTemplates
         ],
         'feast' => [
             'name' => 'Feast',
-            'category' => 'Restaurant',
+            'category' => 'Food & drink',
             'blurb' => 'For restaurants, bakeries and caterers: a menu with prices, reviews, and a form to reserve a table or place an order.',
             'accent' => '#E0A458',
             'mode' => 'dark',
@@ -139,7 +139,7 @@ class SiteTemplates
         ],
         'hush' => [
             'name' => 'Hush',
-            'category' => 'Store',
+            'category' => 'Food & drink',
             'blurb' => 'Dark and warm, for restaurants, grills and kitchens that take orders: a dark panel with one big plate, a menu with category chips, a "Choose" sheet for protein, size and extras with a live price, how ordering works, reviews and Rezlify chat.',
             'accent' => '#B94E31',
             'mode' => 'light',
@@ -148,7 +148,7 @@ class SiteTemplates
         ],
         'swift' => [
             'name' => 'Swift',
-            'category' => 'Store',
+            'category' => 'Food & drink',
             'blurb' => 'Built for phones, for kitchens that deliver: a compact banner, a menu in rows with category chips that stay in view, a "Choose" sheet for protein, size and extras with a live price, a basket bar at the bottom, open and closed hours, and delivery or pickup at checkout.',
             'accent' => '#1F4D4A',
             'mode' => 'light',
@@ -157,12 +157,21 @@ class SiteTemplates
         ],
         'bakery' => [
             'name' => 'Bakery',
-            'category' => 'Store',
+            'category' => 'Food & drink',
             'blurb' => 'Soft and warm, for bakeries and cake shops: ready-made treats to add in one tap, custom cakes with size, flavour, layers and a message on the cake, a date picker that respects how much notice you need, delivery or pickup, and Rezlify chat.',
             'accent' => '#5B2F45',
             'mode' => 'light',
             'sample_title' => 'Sweet Tolu',
             'sample_tagline' => 'Baked fresh. Made for your day.',
+        ],
+        'market' => [
+            'name' => 'Market',
+            'category' => 'Food & drink',
+            'blurb' => 'Fresh and plain, for grocers and farm-produce shops: a hero with a delivery promise, aisle tiles, produce sold by the kilogram or by the piece, a delivery time (morning, afternoon or evening) at checkout, delivery or pickup, and Rezlify chat.',
+            'accent' => '#2F6B4A',
+            'mode' => 'light',
+            'sample_title' => 'Green Basket',
+            'sample_tagline' => 'From the farm to your kitchen.',
         ],
     ];
 

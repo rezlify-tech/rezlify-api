@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 
 it('lists Bakery as a store design', function () {
     expect(SiteTemplates::has('bakery'))->toBeTrue()
-        ->and(SiteTemplates::category('bakery'))->toBe('Store')
+        ->and(SiteTemplates::category('bakery'))->toBe('Food & drink')
         ->and(SiteTemplates::startable())->toContain('bakery');
 });
 

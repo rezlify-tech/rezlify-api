@@ -1889,4 +1889,102 @@ class SiteStarter
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
         ];
     }
+
+    /** Market: a fresh, plain website for grocers and farm-produce shops. Five pages, produce sold by weight, and a delivery slot at checkout. */
+    private static function forMarket(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'split', [
+            'eyebrow' => '[Farm fresh] · [City]',
+            'headline' => 'From the farm to your kitchen.',
+            'intro' => '[One or two sentences, e.g. Vegetables, fruit, grains and eggs, picked this morning and weighed the way you like it.]',
+            'primaryLabel' => 'Shop fresh produce',
+            'secondaryLabel' => 'Chat on Rezlify',
+            'badge' => '[Order by 10am, delivered today]',
+            'photo' => '',
+            'photos' => ['', '', ''],
+            'items' => [
+                ['tag' => '[Picked this morning]', 'title' => '[Fresh from the farm.]', 'text' => '[Say what is fresh today.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+                ['tag' => '[Weekly box]', 'title' => '[A box for the week.]', 'text' => '[Say what is in the box and the price.]', 'label' => 'See the box', 'link' => '', 'photo' => ''],
+                ['tag' => '[In season]', 'title' => '[What is best this month.]', 'text' => '[Say what is in season.]', 'label' => 'Order now', 'link' => '', 'photo' => ''],
+            ],
+        ], $anim];
+
+        $perks = ['stats', 'strip', ['items' => [
+            ['icon' => 'smile', 'value' => 'Picked fresh', 'label' => '[Say when you harvest, e.g. every morning]'],
+            ['icon' => 'gift', 'value' => 'Weighed to order', 'label' => 'Choose 500 g, 1 kg or more'],
+            ['icon' => 'truck', 'value' => 'Pick a delivery time', 'label' => 'Morning, afternoon or evening'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Ask anything on Rezlify before you order'],
+        ]], $anim];
+
+        $categories = ['categories', 'default', [
+            'title' => 'Shop by aisle',
+            'intro' => '',
+            'items' => array_map(fn ($n) => ['name' => "[Aisle {$n}]", 'text' => '', 'photo' => ''], range(1, 5)),
+        ], $anim];
+
+        $shop = ['products', 'shop', [
+            'title' => 'Fresh today',
+            'intro' => 'Choose how much you want. Prices are per kilogram, per bunch or per tray, as shown.',
+            'count' => 8,
+        ], $anim];
+
+        $shopAll = ['products', 'shop', [
+            'title' => 'Everything we sell',
+            'intro' => 'Search, or pick an aisle. Choose a delivery time at checkout.',
+            'count' => 60,
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How it works',
+            'items' => [
+                ['icon' => 'cart', 'title' => 'Fill your basket', 'text' => 'Choose what you need and how much of it.'],
+                ['icon' => 'gift', 'title' => 'Pick a delivery time', 'text' => '[Say your cut-off, e.g. Order before 10am for delivery the same day.]'],
+                ['icon' => 'phone', 'title' => 'We confirm', 'text' => 'We check your order and call if anything is out of stock.'],
+                ['icon' => 'smile', 'title' => 'Fresh at your door', 'text' => '[Say where you deliver, and where to collect.]'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What our customers say',
+            'intro' => 'Kind words from people we deliver to.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $gallery = ['gallery', 'mosaic', ['title' => 'From our farm', 'intro' => '', 'items' => array_map(fn ($n) => ['title' => "[Photo {$n}]", 'photo' => ''], range(1, 6))], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'How fresh is it?', 'a' => '[Your answer, e.g. Picked the same day or the day before.]'],
+                ['q' => 'Can I choose when it arrives?', 'a' => 'Yes. Choose morning, afternoon or evening at checkout.'],
+                ['q' => 'Do you deliver?', 'a' => '[Your answer, e.g. Yes, across Akure. The fee depends on where you are.]'],
+                ['q' => 'What if something is not right?', 'a' => '[Your answer, e.g. Tell us within a day and we will replace it or refund you.]'],
+            ],
+        ], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Hungry for something fresh?', 'text' => 'Fill your basket, or ask us a question on Rezlify.', 'buttonLabel' => 'Shop fresh produce'], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'Our story',
+            'text' => "[Tell customers who you are and where your produce comes from. Two or three short sentences are enough.]\n\n[Then say what makes it different, e.g. grown without chemicals, bought straight from farmers, or delivered the same day.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We grow and sell ',
+            'highlight' => '[what you are known for]',
+            'after' => '. [Add one sentence on what every customer can count on.]',
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $cta]],
+            ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$shopAll, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
+            ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
 }
