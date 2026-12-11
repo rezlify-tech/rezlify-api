@@ -21,6 +21,7 @@ class Site extends Model
         'title',
         'tagline',
         'logo_path',
+        'logo_spec',
         'favicon_path',
         'contact',
         'footer',
@@ -32,6 +33,7 @@ class Site extends Model
         return [
             'colors' => 'array',
             'contact' => 'array',
+            'logo_spec' => 'array',
             'footer' => 'array',
             'delivery' => 'array',
             'kitchen' => 'array',
@@ -151,6 +153,7 @@ class Site extends Model
             'title' => $this->title,
             'tagline' => $this->tagline,
             'logo_path' => $this->logo_path,
+            'logo_spec' => $this->logo_spec,
             'favicon_path' => $this->favicon_path,
             'contact' => $this->contact ?? [],
             'footer' => $this->footer,
