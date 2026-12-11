@@ -135,6 +135,7 @@ class SiteStorefrontController extends Controller
             'address' => ['nullable', 'required_if:delivery_method,delivery', 'string', 'max:300'],
             'delivery_area' => ['nullable', 'string', 'max:80'],
             'note' => ['nullable', 'string', 'max:500'],
+            'needed_on' => ['nullable', 'string', 'max:10'],
             'website' => ['nullable', 'string'],
         ], [
             'address.required_if' => 'Tell us where to deliver it.',
@@ -167,6 +168,14 @@ class SiteStorefrontController extends Controller
             throw ValidationException::withMessages(['basket' => $e->getMessage()]);
         }
 
+        // Made-to-order items need notice, so the date can't be sooner than the longest one.
+        $lead = \App\Support\SiteLeadTime::forBasket($basket);
+        try {
+            $neededOn = \App\Support\SiteLeadTime::check($data['needed_on'] ?? null, $lead['days'], $lead['names']);
+        } catch (DomainException $e) {
+            throw ValidationException::withMessages(['needed_on' => $e->getMessage()]);
+        }
+
         // The fee is worked out here from the owner's rules, never taken from the browser.
         $quote = ['fee' => 0, 'area' => null, 'online' => false, 'eta' => null];
         if ($data['delivery_method'] === 'delivery') {
@@ -189,6 +198,7 @@ class SiteStorefrontController extends Controller
                 'delivery_area' => $quote['area'],
                 'delivery_fee_online' => $quote['online'],
                 'delivery_eta' => $quote['eta'],
+                'needed_on' => $neededOn,
             ], $ipHash);
         } catch (DomainException $e) {
             throw ValidationException::withMessages(['basket' => $e->getMessage()]);

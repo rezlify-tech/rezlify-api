@@ -45,11 +45,11 @@ class SiteOrder extends Model
         self::CANCELLED => [],
     ];
 
-    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at', 'delivery_fee', 'delivery_area', 'delivery_fee_online', 'delivery_eta', 'dispatched_at', 'rider_name', 'rider_phone'];
+    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at', 'delivery_fee', 'delivery_area', 'delivery_fee_online', 'delivery_eta', 'needed_on', 'dispatched_at', 'rider_name', 'rider_phone'];
 
     protected function casts(): array
     {
-        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer', 'owner_amount' => 'integer', 'release_at' => 'datetime', 'refunded_at' => 'datetime', 'delivery_fee' => 'integer', 'delivery_fee_online' => 'boolean', 'dispatched_at' => 'datetime'];
+        return ['subtotal' => 'integer', 'amount_paid' => 'integer', 'status_changed_at' => 'datetime', 'payment_expires_at' => 'datetime', 'paid_at' => 'datetime', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer', 'owner_amount' => 'integer', 'release_at' => 'datetime', 'refunded_at' => 'datetime', 'delivery_fee' => 'integer', 'delivery_fee_online' => 'boolean', 'needed_on' => 'date', 'dispatched_at' => 'datetime'];
     }
 
     public function site(): BelongsTo
@@ -317,6 +317,7 @@ class SiteOrder extends Model
             'total' => $this->chargeable(),
             'pay_rider' => $this->delivery_method === 'delivery' && ! $this->delivery_fee_online ? (int) $this->delivery_fee : 0,
             'delivery_eta' => $this->delivery_eta,
+            'needed_on' => $this->needed_on?->toDateString(),
             'dispatched_at' => $this->dispatched_at?->toIso8601String(),
             'rider_name' => $this->rider_name,
             'rider_phone' => $this->rider_phone,

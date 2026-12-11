@@ -21,7 +21,7 @@ class SiteProduct extends Model
 
     protected $fillable = [
         'name', 'slug', 'description', 'category', 'price', 'compare_at_price', 'unit', 'min_quantity', 'quantity_step',
-        'track_stock', 'stock', 'photos', 'is_visible', 'is_featured', 'position',
+        'track_stock', 'stock', 'photos', 'is_visible', 'is_featured', 'position', 'lead_days', 'note_label',
     ];
 
     protected function casts(): array
@@ -31,6 +31,7 @@ class SiteProduct extends Model
             'compare_at_price' => 'integer',
             'min_quantity' => 'float',
             'quantity_step' => 'float',
+            'lead_days' => 'integer',
             'stock' => 'float',
             'track_stock' => 'boolean',
             'photos' => 'array',
@@ -186,6 +187,8 @@ class SiteProduct extends Model
             'unit' => $this->unit,
             'min_quantity' => $this->min_quantity,
             'quantity_step' => $this->quantity_step,
+            'lead_days' => (int) $this->lead_days,
+            'note_label' => $this->note_label,
             'photos' => collect($this->photos ?? [])->map(fn (string $path) => ['path' => $path, 'url' => $disk->url($path)])->all(),
             'in_stock' => $this->inStock($variants) && $this->choicesPossible(),
             'choice_groups' => $this->presentChoices(),

@@ -303,6 +303,8 @@ class SiteProductController extends Controller
             'stock' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:1000000'],
             'is_visible' => ['sometimes', 'boolean'],
             'is_featured' => ['sometimes', 'boolean'],
+            'lead_days' => ['sometimes', 'integer', 'min:0', 'max:30'],
+            'note_label' => ['sometimes', 'nullable', 'string', 'max:40'],
             ...($creating ? ['options' => ['sometimes', 'array', 'max:'.self::MAX_OPTIONS], ...$this->optionRules()] : []),
         ], [
             'price_naira.min' => 'Give the price in naira, at least ₦1.',
@@ -331,7 +333,10 @@ class SiteProductController extends Controller
     /** Naira in the request become kobo in the table; the other fields pass straight through. */
     private function columns(array $data): array
     {
-        $columns = collect($data)->only(['name', 'description', 'category', 'unit', 'min_quantity', 'quantity_step', 'track_stock', 'stock', 'is_visible', 'is_featured'])->all();
+        $columns = collect($data)->only(['name', 'description', 'category', 'unit', 'min_quantity', 'quantity_step', 'track_stock', 'stock', 'is_visible', 'is_featured', 'lead_days'])->all();
+        if (array_key_exists('note_label', $data)) {
+            $columns['note_label'] = trim((string) $data['note_label']) === '' ? null : trim((string) $data['note_label']);
+        }
         if (array_key_exists('category', $data)) {
             $columns['category'] = trim((string) $data['category']) === '' ? null : trim((string) $data['category']);
         }

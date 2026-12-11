@@ -155,6 +155,15 @@ class SiteTemplates
             'sample_title' => 'Kaito Kitchen',
             'sample_tagline' => 'Hot food, at your door.',
         ],
+        'bakery' => [
+            'name' => 'Bakery',
+            'category' => 'Store',
+            'blurb' => 'Soft and warm, for bakeries and cake shops: ready-made treats to add in one tap, custom cakes with size, flavour, layers and a message on the cake, a date picker that respects how much notice you need, delivery or pickup, and Rezlify chat.',
+            'accent' => '#5B2F45',
+            'mode' => 'light',
+            'sample_title' => 'Sweet Tolu',
+            'sample_tagline' => 'Baked fresh. Made for your day.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */

@@ -1792,4 +1792,101 @@ class SiteStarter
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
         ];
     }
+
+    /** Bakery: a soft website for bakeries and cake shops. Five pages, ready-made treats to add in one tap and custom cakes made to a date. */
+    private static function forBakery(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'split', [
+            'eyebrow' => '[Cakes and bakes] · [City]',
+            'headline' => 'Baked fresh. Made for your day.',
+            'intro' => '[One or two sentences, e.g. Birthday and wedding cakes made to order, plus fresh pastries every morning in Akure.]',
+            'primaryLabel' => 'Order a cake',
+            'secondaryLabel' => 'Chat on Rezlify',
+            'photo' => '',
+            'photos' => ['', '', ''],
+            'items' => [
+                ['tag' => '[Made to order]', 'title' => '[Cakes for the days you remember.]', 'text' => '[Say what you make and how far ahead to order.]', 'label' => 'Order a cake', 'link' => '', 'photo' => ''],
+                ['tag' => '[Fresh every morning]', 'title' => '[Pastries, pies and treats.]', 'text' => '[Say what is baked daily.]', 'label' => 'See what is fresh', 'link' => '', 'photo' => ''],
+                ['tag' => '[Weekend special]', 'title' => '[Something sweet for the table.]', 'text' => '[Say what is included and the price.]', 'label' => 'Order now', 'link' => '', 'photo' => ''],
+            ],
+        ], $anim];
+
+        $perks = ['stats', 'strip', ['items' => [
+            ['icon' => 'gift', 'value' => 'Custom cakes', 'label' => '[Order a few days ahead, e.g. 2 days]'],
+            ['icon' => 'smile', 'value' => 'Baked fresh', 'label' => 'Made with care, not a day old'],
+            ['icon' => 'truck', 'value' => 'Delivery or pickup', 'label' => '[Where you deliver and how long it takes]'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Ask anything on Rezlify before you order'],
+        ]], $anim];
+
+        $categories = ['categories', 'tall', [
+            'title' => 'What we bake',
+            'intro' => '',
+            'items' => array_map(fn ($n) => ['name' => "[Bake {$n}]", 'text' => '', 'photo' => ''], range(1, 4)),
+        ], $anim];
+
+        $shop = ['products', 'shop', [
+            'title' => 'Our bakes',
+            'intro' => 'Add ready-made treats in one tap. For cakes, choose the size, flavour and the date you need it.',
+            'count' => 8,
+        ], $anim];
+
+        $shopAll = ['products', 'shop', [
+            'title' => 'Everything we bake',
+            'intro' => 'Search, or pick a group. Cakes are made to order, so you choose the date at checkout.',
+            'count' => 60,
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How to order a custom cake',
+            'items' => [
+                ['icon' => 'cart', 'title' => 'Choose your cake', 'text' => 'Pick the size, flavour and layers. Add the message you want on it.'],
+                ['icon' => 'gift', 'title' => 'Pick your date', 'text' => '[Say how much notice you need, e.g. Order at least 2 days before you need it.]'],
+                ['icon' => 'phone', 'title' => 'We confirm', 'text' => 'We check the details and the date with you.'],
+                ['icon' => 'smile', 'title' => 'Collect or deliver', 'text' => '[Say where to collect it, and whether you deliver.]'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What our customers say',
+            'intro' => 'Kind words from people we baked for.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $gallery = ['gallery', 'mosaic', ['title' => 'From our bakery', 'intro' => '', 'items' => array_map(fn ($n) => ['title' => "[Cake {$n}]", 'photo' => ''], range(1, 6))], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'How far ahead should I order a cake?', 'a' => '[Your answer, e.g. At least 2 days. For weddings, a week or more.]'],
+                ['q' => 'Can you write a message on the cake?', 'a' => 'Yes. Type it in the box when you order, and we will write it for you.'],
+                ['q' => 'Do you deliver?', 'a' => '[Your answer, e.g. Yes, across Akure. The fee depends on where you are.]'],
+                ['q' => 'Can I change my order?', 'a' => 'Yes, before we start baking. Chat with us on Rezlify as soon as you can.'],
+            ],
+        ], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Something sweet?', 'text' => 'Choose a cake, or ask us a question on Rezlify.', 'buttonLabel' => 'Order a cake'], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'Our story',
+            'text' => "[Tell customers who you are and how the bakery started. Two or three short sentences are enough.]\n\n[Then say what makes your cakes different, e.g. a family recipe, fresh butter, or everything made by hand.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We bake ',
+            'highlight' => '[what you are known for]',
+            'after' => '. [Add one sentence on what every customer can count on.]',
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $cta]],
+            ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$shopAll, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
+            ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
 }

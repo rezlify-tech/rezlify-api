@@ -195,6 +195,7 @@ class Emails
                 "Phone: {$order->phone}".($order->email ? " · Email: {$order->email}" : ''),
                 $paid ? 'They paid online. Rezlify holds the money and pays it out to you.' : null,
                 $how,
+                $order->needed_on ? 'They need it on '.$order->needed_on->format('D j M Y').'.' : null,
                 $order->note ? 'Their note: '.$order->note : null,
                 'Contact them to confirm the order, then mark it as confirmed so they know it is on its way.',
             ])),
@@ -210,6 +211,7 @@ class Emails
                     'Thank you for your order',
                     [
                         $paid ? "We received your payment of {$total} for order {$order->code} with {$site?->title}." : "{$site?->title} has your order {$order->code}, {$total} in all.",
+                        ...($order->needed_on ? ['You asked for it on '.$order->needed_on->format('D j M Y').'.'] : []),
                         'They will contact you on '.$order->phone.' to confirm it.'.($paid ? '' : ' You pay them directly. Nothing was charged on the website.'),
                         'Keep your order code: you will need it if you get in touch.',
                     ],
