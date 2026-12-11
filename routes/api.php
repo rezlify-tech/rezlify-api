@@ -235,6 +235,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::patch('/me/site/enquiries/{id}', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'update'])->where('id', '[0-9]{1,12}')->middleware('throttle:120,60,patch-me-site-enquiries-id');
     Route::get('/me/site/delivery', [\App\Http\Controllers\Api\SiteOrderController::class, 'delivery']);
     Route::put('/me/site/delivery', [\App\Http\Controllers\Api\SiteOrderController::class, 'updateDelivery'])->middleware('throttle:30,60,put-me-site-delivery');
+    Route::get('/me/site/kitchen', [\App\Http\Controllers\Api\SiteOrderController::class, 'kitchen']);
+    Route::put('/me/site/kitchen', [\App\Http\Controllers\Api\SiteOrderController::class, 'updateKitchen'])->middleware('throttle:30,60,put-me-site-kitchen');
+    Route::post('/me/site/kitchen/pause', [\App\Http\Controllers\Api\SiteOrderController::class, 'pauseKitchen'])->middleware('throttle:60,60,post-me-site-kitchen-pause');
     Route::get('/me/site/earnings', [\App\Http\Controllers\Api\SiteOrderController::class, 'earnings']);
     Route::get('/me/site/orders/{id}', [\App\Http\Controllers\Api\SiteOrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::patch('/me/site/orders/{id}', [\App\Http\Controllers\Api\SiteOrderController::class, 'update'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,60,patch-me-site-orders-id');

@@ -174,6 +174,60 @@ class SiteOrderController extends Controller
         return response()->json(['data' => \App\Support\SiteDelivery::for($site->fresh())]);
     }
 
+    /** GET /api/me/site/kitchen : the saved rules, and how the shop looks to a customer right now. */
+    public function kitchen(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->kitchenPayload($this->mySite($request))]);
+    }
+
+    /**
+     * PUT /api/me/site/kitchen : { hours_on, days: { mon: { open, from, to }, ... }, paused, paused_message, minimum_naira }
+     */
+    public function updateKitchen(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $data = $request->validate([
+            'hours_on' => ['required', 'boolean'],
+            'days' => ['nullable', 'array'],
+            'days.*.open' => ['required', 'boolean'],
+            'days.*.from' => ['nullable', 'date_format:H:i'],
+            'days.*.to' => ['nullable', 'date_format:H:i'],
+            'paused' => ['required', 'boolean'],
+            'paused_message' => ['nullable', 'string', 'max:160'],
+            'minimum_naira' => ['nullable', 'integer', 'min:0', 'max:'.(\App\Support\SiteKitchen::MAX_MINIMUM / 100)],
+        ]);
+
+        if ($data['hours_on'] && ! collect($data['days'] ?? [])->contains(fn ($d) => ! empty($d['open']))) {
+            throw ValidationException::withMessages(['days' => 'Open at least one day, or turn opening hours off.']);
+        }
+
+        $data['minimum'] = ! empty($data['minimum_naira']) ? (int) $data['minimum_naira'] * 100 : null;
+        $site->forceFill(['kitchen' => \App\Support\SiteKitchen::clean($data)])->save();
+
+        return response()->json(['data' => $this->kitchenPayload($site->fresh())]);
+    }
+
+    /** POST /api/me/site/kitchen/pause : { paused, message? } stops or restarts orders in one tap. */
+    public function pauseKitchen(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $data = $request->validate(['paused' => ['required', 'boolean'], 'message' => ['nullable', 'string', 'max:160']]);
+
+        $rules = \App\Support\SiteKitchen::for($site);
+        $rules['paused'] = (bool) $data['paused'];
+        if (array_key_exists('message', $data)) {
+            $rules['paused_message'] = (string) $data['message'];
+        }
+        $site->forceFill(['kitchen' => \App\Support\SiteKitchen::clean($rules)])->save();
+
+        return response()->json(['data' => $this->kitchenPayload($site->fresh())]);
+    }
+
+    private function kitchenPayload(Site $site): array
+    {
+        return \App\Support\SiteKitchen::for($site) + ['status' => \App\Support\SiteKitchen::status($site)];
+    }
+
     private function mySite(Request $request): Site
     {
         return \App\Support\OwnerSite::resolve($request);

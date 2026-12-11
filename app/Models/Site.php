@@ -33,6 +33,7 @@ class Site extends Model
             'contact' => 'array',
             'footer' => 'array',
             'delivery' => 'array',
+            'kitchen' => 'array',
             'published' => 'array',
             'previous_design' => 'array',
             'published_at' => 'datetime',

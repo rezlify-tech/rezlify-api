@@ -60,7 +60,7 @@ class SiteStorefrontController extends Controller
         $site = $this->publishedSite($name);
         $basket = SiteBasket::findFor($site, $request->header(self::TOKEN_HEADER));
 
-        return response()->json(['data' => $basket ? $basket->summary() : ['lines' => [], 'count' => 0, 'subtotal' => 0]]);
+        return response()->json(['data' => $basket ? $basket->summary() : ['lines' => [], 'count' => 0, 'subtotal' => 0, 'kitchen' => \App\Support\SiteKitchen::status($site)]]);
     }
 
     public function addItem(Request $request, string $name): JsonResponse
@@ -158,6 +158,13 @@ class SiteStorefrontController extends Controller
         $basket = SiteBasket::findFor($site, $request->header(self::TOKEN_HEADER));
         if (! $basket) {
             throw ValidationException::withMessages(['basket' => 'Your basket is empty.']);
+        }
+
+        // Closed, paused, or under the minimum: the basket is kept, and the customer is told why.
+        try {
+            \App\Support\SiteKitchen::assertCanOrder($site, (int) $basket->summary()['subtotal']);
+        } catch (DomainException $e) {
+            throw ValidationException::withMessages(['basket' => $e->getMessage()]);
         }
 
         // The fee is worked out here from the owner's rules, never taken from the browser.
