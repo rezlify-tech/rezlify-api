@@ -137,6 +137,15 @@ class SiteTemplates
             'sample_title' => 'Zuri Styles',
             'sample_tagline' => 'Style that fits you.',
         ],
+        'hush' => [
+            'name' => 'Hush',
+            'category' => 'Store',
+            'blurb' => 'Dark and warm, for restaurants, grills and kitchens that take orders: a dark panel with one big plate, a menu with category chips, a "Choose" sheet for protein, size and extras with a live price, how ordering works, reviews and Rezlify chat.',
+            'accent' => '#B94E31',
+            'mode' => 'light',
+            'sample_title' => 'Kaito Kitchen',
+            'sample_tagline' => 'Made fresh. Made your way.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
