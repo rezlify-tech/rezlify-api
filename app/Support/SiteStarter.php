@@ -1987,4 +1987,102 @@ class SiteStarter
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
         ];
     }
+
+    /** Glow: a soft, clean website for skincare and cosmetics shops. Five pages, a hero with a promise, shop by concern, and a gentle story. */
+    private static function forGlow(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'split', [
+            'eyebrow' => '[Skincare] · [City]',
+            'headline' => 'Skin that glows, naturally.',
+            'intro' => '[One or two sentences, e.g. Gentle cleansers, serums and creams made for African skin, with ingredients you can pronounce.]',
+            'primaryLabel' => 'Shop skincare',
+            'secondaryLabel' => 'Chat on Rezlify',
+            'badge' => '[Free delivery on orders over ₦30,000]',
+            'photo' => '',
+            'photos' => ['', '', ''],
+            'items' => [
+                ['tag' => '[New in]', 'title' => '[Meet the new serum.]', 'text' => '[Say what is new and who it is for.]', 'label' => 'Shop now', 'link' => '', 'photo' => ''],
+                ['tag' => '[Gift set]', 'title' => '[A routine in a box.]', 'text' => '[Say what is in the set and the price.]', 'label' => 'See the set', 'link' => '', 'photo' => ''],
+                ['tag' => '[Best sellers]', 'title' => '[What customers love most.]', 'text' => '[Say what they are and why.]', 'label' => 'Order now', 'link' => '', 'photo' => ''],
+            ],
+        ], $anim];
+
+        $perks = ['stats', 'strip', ['items' => [
+            ['icon' => 'smile', 'value' => 'Gentle on skin', 'label' => '[Say what you leave out, e.g. no harsh perfumes]'],
+            ['icon' => 'gift', 'value' => 'Made in small batches', 'label' => '[Say where and how, e.g. made fresh in Akure]'],
+            ['icon' => 'truck', 'value' => 'Fast delivery', 'label' => '[Say how fast, e.g. same day in Akure]'],
+            ['icon' => 'chat', 'value' => 'Chat with us', 'label' => 'Ask anything on Rezlify before you order'],
+        ]], $anim];
+
+        $categories = ['categories', 'default', [
+            'title' => 'Shop by concern',
+            'intro' => '',
+            'items' => array_map(fn ($n) => ['name' => "[Concern {$n}]", 'text' => '', 'photo' => ''], range(1, 5)),
+        ], $anim];
+
+        $shop = ['products', 'shop', [
+            'title' => 'Our favourites',
+            'intro' => 'Cleansers, serums, creams and more. Tap a product to see what is in it and how to use it.',
+            'count' => 8,
+        ], $anim];
+
+        $shopAll = ['products', 'shop', [
+            'title' => 'Everything we sell',
+            'intro' => 'Search, or pick a concern. Delivery or pickup at checkout.',
+            'count' => 60,
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How it works',
+            'items' => [
+                ['icon' => 'cart', 'title' => 'Choose your products', 'text' => 'Pick what your skin needs. Ask us if you are not sure.'],
+                ['icon' => 'gift', 'title' => 'Fast delivery', 'text' => '[Say how delivery works, e.g. Order before 2pm for same-day delivery.]'],
+                ['icon' => 'phone', 'title' => 'We confirm', 'text' => 'We check your order and message you if anything is out of stock.'],
+                ['icon' => 'smile', 'title' => 'Glow at your door', 'text' => '[Say where you deliver, and where to collect.]'],
+            ],
+        ], $anim];
+
+        $reviews = ['reviews', 'cards', [
+            'title' => 'What our customers say',
+            'intro' => 'Kind words from people who use our products.',
+            'items' => array_map(fn ($n) => ['name' => '[Customer name]', 'text' => '[A short, honest review from a real customer.]', 'role' => '[City]'], range(1, 3)),
+        ], $anim];
+
+        $gallery = ['gallery', 'mosaic', ['title' => 'Our work', 'intro' => '', 'items' => array_map(fn ($n) => ['title' => "[Photo {$n}]", 'photo' => ''], range(1, 6))], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'Is it safe for sensitive skin?', 'a' => '[Your answer, e.g. Our products are gentle and patch-tested. Ask us if you have a skin condition.]'],
+                ['q' => 'How long does delivery take?', 'a' => '[Your answer, e.g. Same day in Akure, 2 to 3 days elsewhere.]'],
+                ['q' => 'Do you deliver?', 'a' => '[Your answer, e.g. Yes, across Akure. The fee depends on where you are.]'],
+                ['q' => 'What if something is not right?', 'a' => '[Your answer, e.g. Tell us within a day and we will replace it or refund you.]'],
+            ],
+        ], $anim];
+
+        $cta = ['cta', 'band', ['title' => 'Ready to glow?', 'text' => 'Choose your products, or ask us a question on Rezlify.', 'buttonLabel' => 'Shop skincare'], $anim];
+
+        $story = ['about', 'split', [
+            'title' => 'Our story',
+            'text' => "[Tell customers who you are and why you started. Two or three short sentences are enough.]\n\n[Then say what makes it different, e.g. natural ingredients, made in small batches, or tested on real skin.]",
+        ], $anim];
+
+        $statement = ['about', 'statement', [
+            'before' => 'We make and sell ',
+            'highlight' => '[what you are known for]',
+            'after' => '. [Add one sentence on what every customer can count on.]',
+        ], $anim];
+
+        $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $cta]],
+            ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$shopAll, $cta]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
+            ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $faq]],
+        ];
+    }
 }

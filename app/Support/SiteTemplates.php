@@ -173,6 +173,15 @@ class SiteTemplates
             'sample_title' => 'Green Basket',
             'sample_tagline' => 'From the farm to your kitchen.',
         ],
+        'glow' => [
+            'name' => 'Glow',
+            'category' => 'Beauty & Fashion',
+            'blurb' => 'Soft and clean, for skincare, cosmetics and beauty-product shops: a hero with a promise, shop by concern, gentle product pages, delivery or pickup, and Rezlify chat.',
+            'accent' => '#7B4B63',
+            'mode' => 'light',
+            'sample_title' => 'Pure Glow',
+            'sample_tagline' => 'Skin that glows, naturally.',
+        ],
     ];
 
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
