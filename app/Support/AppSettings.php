@@ -140,6 +140,17 @@ class AppSettings
                 'type' => 'integer', 'min' => 12, 'max' => 168,
                 'default' => 48,
             ],
+            'site_online_payments' => [
+                'group' => 'Website orders',
+                'label' => 'Customers can pay online on business websites',
+                'hint' => 'On: customers pay by card or bank on Paystack and the business is paid after the order is done. Off: orders are settled directly with the business. Rezlify\'s own charges (publishing, gallery packs) are not affected.',
+                'type' => 'choice',
+                'options' => [
+                    'on' => 'On',
+                    'off' => 'Off (settle with the business)',
+                ],
+                'default' => 'on',
+            ],
             'site_order_fee_percent' => [
                 'group' => 'Website orders',
                 'label' => 'Rezlify fee on website orders (%)',

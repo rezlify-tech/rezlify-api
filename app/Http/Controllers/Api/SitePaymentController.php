@@ -17,7 +17,7 @@ class SitePaymentController extends Controller
      * POST /api/webhooks/paystack: Paystack tells us a customer paid.
      * Checked by signature, then confirmed by asking Paystack directly; the notice's own numbers are never trusted.
      */
-    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments, GalleryPackPayments $packs, \App\Services\Payments\SitePublishPayments $publishing): JsonResponse
+    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments, GalleryPackPayments $packs, \App\Services\Payments\SitePublishPayments $publishing, \App\Services\Payments\SiteOrderPayouts $payouts): JsonResponse
     {
         if (! $paystack->validSignature($request->getContent(), $request->header('x-paystack-signature'))) {
             return response()->json(['ok' => false], 401);
@@ -41,6 +41,11 @@ class SitePaymentController extends Controller
             if ($publish) {
                 $publishing->sync($publish);
             }
+        }
+
+        // A payout to a business finished (or failed): ask Paystack, then update it.
+        if (in_array($request->input('event'), ['transfer.success', 'transfer.failed', 'transfer.reversed'], true)) {
+            $payouts->settleReference((string) $request->input('data.reference'));
         }
 
         // Always answer 200 for a genuine notice, so Paystack doesn't keep retrying ones that aren't ours.

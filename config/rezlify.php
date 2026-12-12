@@ -89,6 +89,8 @@ return [
     'payments' => [
         // "vfd" in production; "fake" for local testing (pay with the simulate button). Never fake in production.
         'provider' => env('PAYMENT_PROVIDER', 'fake'),
+        // How businesses are paid for website orders: "provider" (the one above) or "paystack" (Paystack Transfers).
+        'site_payouts' => env('SITE_PAYOUT_PROVIDER', 'provider'),
         // How long a buyer has to pay before the order is cancelled and the item goes back on sale.
         'expires_minutes' => (int) env('PAYMENT_EXPIRES_MINUTES', 30),
         // Wrong release codes allowed before the code is locked (the buyer confirms in the app instead).

@@ -16,6 +16,8 @@ class SiteOrderPayouts
      */
     public function releaseDue(): int
     {
+        $this->settleProcessing();
+
         $count = 0;
 
         SiteOrder::query()
@@ -65,7 +67,9 @@ class SiteOrderPayouts
         ])->save();
 
         try {
-            $result = $this->payments->transfer($account, $amount, $reference, "Rezlify website order {$order->code}");
+            $result = $this->viaPaystack()
+                ? app(PaystackTransfers::class)->send($account, $amount, $reference, "Rezlify website order {$order->code}")
+                : $this->payments->transfer($account, $amount, $reference, "Rezlify website order {$order->code}");
         } catch (PaymentUnavailable $e) {
             report($e);
             $payout->forceFill(['status' => SiteOrderPayout::FAILED, 'failure_reason' => 'Payment provider unavailable'])->save();
@@ -87,5 +91,48 @@ class SiteOrderPayouts
             'provider_reference' => $result->providerReference ?? $reference,
             'sent_at' => now(),
         ])->save();
+    }
+
+    /** Businesses are paid through Paystack Transfers when SITE_PAYOUT_PROVIDER=paystack. */
+    private function viaPaystack(): bool
+    {
+        return config('rezlify.payments.site_payouts') === 'paystack';
+    }
+
+    /** Transfers Paystack was still working on: ask it, and finish them. Runs with every payout run. */
+    public function settleProcessing(): void
+    {
+        if (! $this->viaPaystack()) {
+            return;
+        }
+
+        SiteOrderPayout::query()
+            ->where('status', SiteOrderPayout::PROCESSING)
+            ->where('updated_at', '<=', now()->subMinutes(2))
+            ->limit(200)
+            ->get()
+            ->each(fn (SiteOrderPayout $payout) => $this->settleReference((string) $payout->provider_reference));
+    }
+
+    /**
+     * Paystack says a transfer finished (webhook) or we are checking one: ask Paystack, never trust the notice.
+     * Returns the status the payout now has, or null when there is no such payout or Paystack could not be asked.
+     */
+    public function settleReference(string $reference): ?string
+    {
+        $payout = $reference !== '' ? SiteOrderPayout::query()->where('provider_reference', $reference)->first() : null;
+        if (! $payout || $payout->status === SiteOrderPayout::SUCCESSFUL) {
+            return $payout?->status;
+        }
+
+        $status = app(PaystackTransfers::class)->status($reference);
+        if ($status === 'successful') {
+            $payout->forceFill(['status' => SiteOrderPayout::SUCCESSFUL, 'sent_at' => now(), 'failure_reason' => null])->save();
+        } elseif ($status === 'failed') {
+            // Failed for good: the next payout run sends it again with a new reference.
+            $payout->forceFill(['status' => SiteOrderPayout::FAILED, 'failure_reason' => 'The bank transfer did not go through'])->save();
+        }
+
+        return $status === null ? null : $payout->status;
     }
 }

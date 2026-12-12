@@ -17,6 +17,12 @@ class Paystack
         return filled(config('services.paystack.secret_key'));
     }
 
+    /** Customers may pay online on business websites: a key is set and staff have not switched it off. */
+    public static function customersCanPay(): bool
+    {
+        return self::enabled() && \App\Support\AppSettings::get('site_online_payments') !== 'off';
+    }
+
     private function http()
     {
         return Http::baseUrl(rtrim((string) config('services.paystack.base_url'), '/'))

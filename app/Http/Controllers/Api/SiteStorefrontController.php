@@ -127,7 +127,7 @@ class SiteStorefrontController extends Controller
             'customer_name' => ['required', 'string', 'max:80'],
             'phone' => ['required', 'string', 'max:20'],
             // Paystack needs an email for the receipt.
-            'email' => [Rule::requiredIf(Paystack::enabled()), 'nullable', 'email', 'max:160'],
+            'email' => [Rule::requiredIf(Paystack::customersCanPay()), 'nullable', 'email', 'max:160'],
             'delivery_method' => ['required', Rule::in(['pickup', 'delivery'])],
             'address' => ['nullable', 'required_if:delivery_method,delivery', 'string', 'max:300'],
             'delivery_area' => ['nullable', 'string', 'max:80'],
@@ -204,7 +204,7 @@ class SiteStorefrontController extends Controller
         }
 
         // Pay online: the order waits for payment, and the customer goes to Paystack to pay.
-        if (Paystack::enabled()) {
+        if (Paystack::customersCanPay()) {
             $order->startOnlinePayment();
             try {
                 $start = app(Paystack::class)->initialize($order->payment_reference, $order->chargeable(), (string) $order->email, $site->publicUrl('/shop/order?code='.$order->code), ['order_id' => $order->id, 'site' => $site->name, 'code' => $order->code]);
