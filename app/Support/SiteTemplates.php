@@ -38,6 +38,15 @@ class SiteTemplates
             'sample_title' => 'Lumen Church',
             'sample_tagline' => 'Come as you are. Grow together.',
         ],
+        'beacon' => [
+            'name' => 'Beacon',
+            'category' => 'Church',
+            'blurb' => 'Bold and welcoming: a dark welcome with a notice card, big sliding mission words, the latest sermon in one large photo card, two by two ministry tiles, events, beliefs, sermon books, photo albums, your pastors, giving, a prayer request form and an email signup.',
+            'accent' => '#4B57F0',
+            'mode' => 'light',
+            'sample_title' => 'Beacon Church',
+            'sample_tagline' => 'A house of hope and welcome.',
+        ],
         'anchor' => [
             'name' => 'Anchor',
             'hidden' => true,
