@@ -27,7 +27,7 @@ function spUser(bool $free = false): User
 
 function spSite(string $name, string $title = 'Zuri'): Site
 {
-    test()->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => $title, 'name' => $name])->assertCreated();
+    test()->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => $title, 'name' => $name])->assertCreated();
 
     return Site::firstWhere('name', $name);
 }

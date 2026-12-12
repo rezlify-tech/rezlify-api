@@ -184,14 +184,14 @@ it('needs the owner to choose an address before publishing', function () {
     $this->postJson('/api/me/site/publish')->assertStatus(422)->assertJsonPath('message', 'Choose your website address first.');
 });
 
-it('starts an Anchor website with seven pages of sections to edit', function () {
-    $site = $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Grace Chapel', 'name' => 'gracechapel'])->assertCreated()->json('data');
+it('starts a Hearth website with seven pages of sections to edit', function () {
+    $site = $this->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Grace Chapel', 'name' => 'gracechapel'])->assertCreated()->json('data');
 
-    expect(collect($site['pages'])->pluck('slug')->all())->toBe(['', 'about', 'messages', 'groups', 'events', 'give', 'visit'])
-        ->and(collect($site['pages'][0]['sections'])->pluck('type')->all())->toBe(['hero', 'about', 'services', 'ministries', 'sermons', 'events', 'steps', 'about', 'give', 'gallery', 'faq', 'contact'])
-        ->and($site['pages'][0]['sections'][0]['variant'])->toBe('photo-pill')
-        ->and($site['pages'][0]['sections'][0]['content']['headlineStart'])->toBe('Welcome')
-        ->and($site['pages'][0]['sections'][0]['settings']['marquee'])->toBeTrue();
+    expect(collect($site['pages'])->pluck('slug')->all())->toBe(['', 'about', 'messages', 'get-involved', 'events', 'give', 'visit'])
+        ->and(collect($site['pages'][0]['sections'])->pluck('type')->all())->toBe(['hero', 'steps', 'about', 'sermons', 'books', 'events', 'ministries', 'team', 'albums', 'give', 'booking', 'reviews', 'faq', 'cta', 'signup', 'contact'])
+        ->and($site['pages'][0]['sections'][0]['variant'])->toBe('tilted')
+        ->and($site['pages'][0]['sections'][0]['content']['headlineStart'])->toBe('Come as you are.')
+        ->and($site['pages'][0]['sections'][0]['settings']['animations'])->toBeTrue();
 
     // Every starter section is a kind the builder knows, and it can be published as it is.
     foreach ($site['pages'] as $page) {
@@ -204,13 +204,13 @@ it('starts an Anchor website with seven pages of sections to edit', function () 
 });
 
 it('keeps starter words and styles apart, so swapping a hero never loses what was typed', function () {
-    $site = $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Grace Chapel'])->json('data');
+    $site = $this->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Grace Chapel'])->json('data');
     $hero = $site['pages'][0]['sections'][0];
 
     $this->patchJson("/api/me/site/sections/{$hero['id']}", ['content' => $hero['content'] + [], 'variant' => 'photo-overlay'])
         ->assertOk()
         ->assertJsonPath('data.pages.0.sections.0.variant', 'photo-overlay')
-        ->assertJsonPath('data.pages.0.sections.0.content.headlineStart', 'Welcome');
+        ->assertJsonPath('data.pages.0.sections.0.content.headlineStart', 'Come as you are.');
 });
 
 it('saves a photo for a section and gives back its address', function () {

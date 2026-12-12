@@ -22,7 +22,7 @@ beforeEach(function () {
     $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
     Sanctum::actingAs($shop->user->fresh());
 
-    $this->site = $this->postJson('/api/me/site', ['template_key' => 'grace', 'mode' => 'dark', 'title' => 'Grace Chapel', 'name' => 'gracechapel'])->assertCreated()->json('data');
+    $this->site = $this->postJson('/api/me/site', ['template_key' => 'hearth', 'mode' => 'dark', 'title' => 'Grace Chapel', 'name' => 'gracechapel'])->assertCreated()->json('data');
 });
 
 function sectionsOf(string $type): \Illuminate\Support\Collection
@@ -34,11 +34,11 @@ it('links the same part shown on several pages when a site starts', function () 
     $sermons = sectionsOf('sermons');
 
     expect($sermons)->toHaveCount(2)
-        ->and($sermons->pluck('link_key')->unique()->all())->toBe(['sermons-photo-player']);
+        ->and($sermons->pluck('link_key')->unique()->all())->toBe(['sermons-featured']);
 
     $home = collect($this->site['pages'])->firstWhere('key', 'home');
     $sermonsOnHome = collect($home['sections'])->firstWhere('type', 'sermons');
-    expect($sermonsOnHome['shared_with'])->toBe(['Sermons']);
+    expect($sermonsOnHome['shared_with'])->toBe(['Messages']);
 
     // The hero lives on one page only, so it is not linked.
     expect(sectionsOf('hero')->first()->link_key)->toBeNull();
@@ -79,14 +79,14 @@ it('keeps the links when the design is switched, and leaves separate copies sepa
     $this->patchJson("/api/me/site/sections/{$b->id}", ['content' => ['title' => 'Only here'] + $b->content])->assertOk();
     $this->patchJson("/api/me/site/sections/{$a->id}", ['content' => ['title' => 'Everywhere else'] + $a->content])->assertOk();
 
-    $this->postJson('/api/me/site/template', ['template_key' => 'shiloh'])->assertOk();
+    $this->postJson('/api/me/site/template', ['template_key' => 'cornerstone'])->assertOk();
     $this->postJson('/api/me/site/template/undo')->assertOk();
 
     // Going back restores exactly what was there, links included.
     $faq = sectionsOf('faq');
     expect($faq->pluck('content.title')->unique()->sort()->values()->all())->toBe(['Everywhere else', 'Only here'])
         ->and($faq->pluck('link_key')->filter()->count())->toBe(2); // the one kept separate is still separate
-    expect(sectionsOf('sermons')->pluck('link_key')->unique()->all())->toBe(['sermons-photo-player']);
+    expect(sectionsOf('sermons')->pluck('link_key')->unique()->all())->toBe(['sermons-featured']);
 });
 
 it('links sites made before linking existed, keeping the most recently edited words', function () {
@@ -99,5 +99,5 @@ it('links sites made before linking existed, keeping the most recently edited wo
     SiteLinks::relink($site, merge: true);
 
     expect(sectionsOf('sermons')->pluck('content.title')->unique()->all())->toBe(['Newest words'])
-        ->and(sectionsOf('sermons')->pluck('link_key')->unique()->all())->toBe(['sermons-photo-player']);
+        ->and(sectionsOf('sermons')->pluck('link_key')->unique()->all())->toBe(['sermons-featured']);
 });

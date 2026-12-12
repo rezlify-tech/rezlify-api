@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 function plShop(int $count = 0): array
 {
     $user = User::factory()->create();
-    $site = new Site(['template_key' => 'anchor', 'mode' => 'light', 'title' => 'Zuri', 'name' => 'zuri'.random_int(100, 999)]);
+    $site = new Site(['template_key' => 'hearth', 'mode' => 'light', 'title' => 'Zuri', 'name' => 'zuri'.random_int(100, 999)]);
     $site->user_id = $user->id;
     $site->save();
     Sanctum::actingAs($user);

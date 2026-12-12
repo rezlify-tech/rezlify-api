@@ -13,7 +13,7 @@ function sdShop(): Site
     config(['services.paystack.secret_key' => null]);
 
     $user = User::factory()->create();
-    $site = new Site(['template_key' => 'anchor', 'mode' => 'light', 'title' => 'Zuri', 'name' => 'sd'.random_int(1000, 9999)]);
+    $site = new Site(['template_key' => 'hearth', 'mode' => 'light', 'title' => 'Zuri', 'name' => 'sd'.random_int(1000, 9999)]);
     $site->user_id = $user->id;
     $site->save();
     $site->forceFill(['published' => ['title' => 'Zuri']])->save();

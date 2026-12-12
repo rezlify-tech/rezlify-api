@@ -13,7 +13,7 @@ function opSite(string $name, bool $account): Site
 {
     $owner = User::factory()->create();
     Sanctum::actingAs($owner);
-    test()->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Zuri', 'name' => $name])->assertCreated();
+    test()->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Zuri', 'name' => $name])->assertCreated();
     if ($account) {
         PayoutAccount::create(['user_id' => $owner->id, 'bank_code' => '058', 'bank_name' => 'GTBank', 'account_number' => '0123456789', 'account_name' => 'ZURI', 'is_default' => true])->forceFill(['verified_at' => now()])->save();
     }

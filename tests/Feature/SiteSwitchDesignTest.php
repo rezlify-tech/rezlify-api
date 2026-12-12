@@ -21,7 +21,7 @@ beforeEach(function () {
     $this->owner = $shop->user->fresh();
     Sanctum::actingAs($this->owner);
 
-    $this->site = $this->postJson('/api/me/site', ['template_key' => 'anchor', 'mode' => 'dark', 'title' => 'Grace Chapel', 'name' => 'gracechapel'])->assertCreated()->json('data');
+    $this->site = $this->postJson('/api/me/site', ['template_key' => 'hearth', 'mode' => 'dark', 'title' => 'Grace Chapel', 'name' => 'gracechapel'])->assertCreated()->json('data');
     $this->patchJson('/api/me/site', ['tagline' => 'A church for every family.', 'colors' => ['accent' => '#112233'], 'contact' => ['phone' => '0803 123 4567']])->assertOk();
     $this->putJson('/api/me/site/social', ['links' => ['instagram' => '@gracechapel']])->assertOk();
 });
@@ -39,7 +39,7 @@ it('moves to another design: new pages and starter words, the business details s
         ->and($site['tagline'])->toBe('A church for every family.')
         ->and($site['contact']['phone'])->toBe('0803 123 4567')
         ->and($site['social'])->toHaveCount(1)
-        ->and($site['previous_template_key'])->toBe('anchor');
+        ->and($site['previous_template_key'])->toBe('hearth');
 
     expect(SiteSection::where('type', 'sermons')->count())->toBe(0); // Anchor's parts are gone from the editor
 });
@@ -51,7 +51,7 @@ it('goes back to the earlier design with the owner\'s words, colours and hidden 
     $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk();
     $back = $this->postJson('/api/me/site/template/undo')->assertOk()->json('data');
 
-    expect($back['template_key'])->toBe('anchor')
+    expect($back['template_key'])->toBe('hearth')
         ->and($back['colors'])->toBe(['accent' => '#112233'])
         ->and($back['pages'])->toHaveCount(7)
         ->and($back['pages'][0]['sections'][0]['content']['intro'])->toBe('My own welcome.')
@@ -107,7 +107,7 @@ it('says so when a part the owner changed has no place in the new design, and br
 it('turns away a design we do not have, the one already in use, and an undo with nothing to go back to', function () {
     $this->postJson('/api/me/site/template', ['template_key' => 'zion'])->assertJsonValidationErrors('template_key');
     $this->postJson('/api/me/site/template', ['template_key' => 'blank'])->assertJsonValidationErrors('template_key');
-    $this->postJson('/api/me/site/template', ['template_key' => 'anchor'])->assertStatus(422);
+    $this->postJson('/api/me/site/template', ['template_key' => 'hearth'])->assertStatus(422);
     $this->postJson('/api/me/site/template/undo')->assertStatus(422);
 });
 
@@ -115,7 +115,7 @@ it('leaves the live website alone until the owner publishes', function () {
     $this->postJson('/api/me/site/publish')->assertOk();
 
     $this->postJson('/api/me/site/template', ['template_key' => 'studio'])->assertOk()->assertJsonPath('data.has_unpublished_changes', true);
-    $this->getJson('/api/sites/gracechapel')->assertOk()->assertJsonPath('data.template_key', 'anchor');
+    $this->getJson('/api/sites/gracechapel')->assertOk()->assertJsonPath('data.template_key', 'hearth');
 
     $this->postJson('/api/me/site/publish')->assertOk();
     $this->getJson('/api/sites/gracechapel')->assertJsonPath('data.template_key', 'studio');

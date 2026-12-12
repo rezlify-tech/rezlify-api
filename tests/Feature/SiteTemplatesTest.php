@@ -83,18 +83,18 @@ it('starts a Lens photographer website with its seven pages, a viewfinder hero, 
 });
 
 it('shows a design filled with its starter words, in the mode asked for', function () {
-    $light = $this->getJson('/api/site-templates/anchor/preview?mode=light')->assertOk()->json('data');
+    $light = $this->getJson('/api/site-templates/hearth/preview?mode=light')->assertOk()->json('data');
 
-    expect($light['template_key'])->toBe('anchor')->and($light['mode'])->toBe('light')
-        ->and($light['title'])->toBe('Grace Chapel')
+    expect($light['template_key'])->toBe('hearth')->and($light['mode'])->toBe('light')
+        ->and($light['title'])->toBe('Hearth Church')
         ->and($light['pages'])->toHaveCount(7)
         ->and($light['pages'][0]['slug'])->toBe('')
         ->and($light['pages'][0]['sections'][0])->toHaveKeys(['id', 'type', 'variant', 'content', 'settings']);
 
     $this->getJson('/api/site-templates/feast/preview?mode=dark')->assertOk()->assertJsonCount(7, 'data.pages');
-    $this->getJson('/api/site-templates/anchor/preview')->assertOk()->assertJsonPath('data.mode', 'dark');
+    $this->getJson('/api/site-templates/hearth/preview')->assertOk()->assertJsonPath('data.mode', 'dark');
     $this->getJson('/api/site-templates/zion/preview')->assertNotFound();
-    $this->getJson('/api/site-templates/anchor/preview?mode=pink')->assertStatus(422);
+    $this->getJson('/api/site-templates/hearth/preview?mode=pink')->assertStatus(422);
 });
 
 it('only starts a website from a design we have', function () {
@@ -106,7 +106,7 @@ it('only starts a website from a design we have', function () {
     Sanctum::actingAs($shop->user->fresh());
 
     $this->postJson('/api/me/site', ['template_key' => 'zion', 'title' => 'Grace Chapel'])->assertJsonValidationErrors('template_key');
-    $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Grace Chapel'])->assertCreated()->assertJsonCount(7, 'data.pages');
+    $this->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Grace Chapel'])->assertCreated()->assertJsonCount(7, 'data.pages');
 });
 
 

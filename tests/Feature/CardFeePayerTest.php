@@ -12,7 +12,7 @@ uses(RefreshDatabase::class);
 function cfSite(string $name): Site
 {
     Sanctum::actingAs(User::factory()->create());
-    test()->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Zuri', 'name' => $name])->assertCreated();
+    test()->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Zuri', 'name' => $name])->assertCreated();
 
     return Site::firstWhere('name', $name);
 }

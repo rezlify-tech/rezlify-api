@@ -24,7 +24,7 @@ function multiSiteOwner(string $name = 'Grace Chapel'): User
 
 function startExtraSite($test, string $title, ?string $name = null): array
 {
-    return $test->postJson('/api/me/site', ['template_key' => 'anchor', 'mode' => 'dark', 'title' => $title, 'name' => $name])->assertCreated()->json('data');
+    return $test->postJson('/api/me/site', ['template_key' => 'hearth', 'mode' => 'dark', 'title' => $title, 'name' => $name])->assertCreated()->json('data');
 }
 
 beforeEach(function () {
@@ -38,7 +38,7 @@ it('lets a business make up to five websites and refuses a sixth', function () {
         startExtraSite($this, "Site $i", "siteno$i");
     }
 
-    $this->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Site 6', 'name' => 'siteno6'])
+    $this->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Site 6', 'name' => 'siteno6'])
         ->assertStatus(422)->assertJsonPath('message', 'You can have up to 5 websites. Delete one to make another.');
 
     expect(Site::count())->toBe(5);

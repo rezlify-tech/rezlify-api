@@ -27,7 +27,7 @@ beforeEach(function () {
     $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
 
     $this->site = $shop->site()->create([
-        'template_key' => 'anchor',
+        'template_key' => 'hearth',
         'mode' => 'dark',
         'title' => 'Grace Chapel',
         'contact' => ['phone' => '08141314105'],

@@ -31,7 +31,7 @@ function ppProcessing(string $reference, string $siteName): SiteOrderPayout
 {
     $owner = User::factory()->create();
     Sanctum::actingAs($owner);
-    test()->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Zuri', 'name' => $siteName])->assertCreated();
+    test()->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Zuri', 'name' => $siteName])->assertCreated();
     $order = SiteOrder::forceCreate(['site_id' => Site::firstWhere('name', $siteName)->id, 'code' => 'ABC123', 'customer_name' => 'Ada', 'phone' => '08012345678', 'delivery_method' => 'pickup', 'subtotal' => 100000]);
 
     return SiteOrderPayout::create(['site_order_id' => $order->id, 'user_id' => $owner->id, 'amount' => 100000, 'status' => 'processing', 'provider_reference' => $reference]);

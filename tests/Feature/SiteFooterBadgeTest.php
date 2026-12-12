@@ -9,7 +9,7 @@ uses(RefreshDatabase::class);
 function sfbSite(string $name = 'badgeshop'): void
 {
     Sanctum::actingAs(User::factory()->create());
-    test()->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => 'Zuri', 'name' => $name])->assertCreated();
+    test()->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Zuri', 'name' => $name])->assertCreated();
 }
 
 it('has no badge settings until the owner sets some', function () {

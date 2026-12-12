@@ -16,7 +16,7 @@ function aspSite(string $name, array $state, bool $free = false): Site
         $owner->forceFill(['publishing_free' => true])->save();
     }
     Sanctum::actingAs($owner);
-    test()->postJson('/api/me/site', ['template_key' => 'anchor', 'title' => ucfirst($name), 'name' => $name])->assertCreated();
+    test()->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => ucfirst($name), 'name' => $name])->assertCreated();
     $site = Site::firstWhere('name', $name);
     $site->forceFill($state)->save();
 

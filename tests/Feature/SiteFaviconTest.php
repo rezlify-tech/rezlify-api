@@ -10,7 +10,7 @@ uses(RefreshDatabase::class);
 function sfavShop(): Site
 {
     $user = User::factory()->create();
-    $site = new Site(['template_key' => 'anchor', 'mode' => 'light', 'title' => 'Zuri', 'name' => 'sfv'.random_int(1000, 9999)]);
+    $site = new Site(['template_key' => 'hearth', 'mode' => 'light', 'title' => 'Zuri', 'name' => 'sfv'.random_int(1000, 9999)]);
     $site->user_id = $user->id;
     $site->save();
     Sanctum::actingAs($user);

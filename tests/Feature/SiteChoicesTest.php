@@ -13,7 +13,7 @@ function scShop(): Site
     config(['services.paystack.secret_key' => null]);
 
     $user = User::factory()->create();
-    $site = new Site(['template_key' => 'anchor', 'mode' => 'light', 'title' => 'Mama Put', 'name' => 'sc'.random_int(1000, 9999)]);
+    $site = new Site(['template_key' => 'hearth', 'mode' => 'light', 'title' => 'Mama Put', 'name' => 'sc'.random_int(1000, 9999)]);
     $site->user_id = $user->id;
     $site->save();
     $site->forceFill(['published' => ['title' => 'Mama Put']])->save();

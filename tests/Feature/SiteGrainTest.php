@@ -2,6 +2,7 @@
 
 use App\Models\Site;
 use App\Models\User;
+use App\Support\SiteStarter;
 use App\Support\SiteTemplates;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -45,12 +46,10 @@ it('refuses a grain it does not have, and goes back to the default when cleared'
     expect($site->fresh()->snapshot())->not->toHaveKey('grain');
 });
 
-it('keeps the four old church designs out of the picker without breaking them', function () {
+it('no longer has the four old church designs', function () {
     $keys = array_column(SiteTemplates::catalogue()['templates'], 'key');
-    expect($keys)->toContain('hearth')
-        ->and($keys)->not->toContain('anchor')->not->toContain('grace')->not->toContain('shiloh')->not->toContain('haven');
-
-    // A website that already uses one of them still has its design.
-    expect(SiteTemplates::has('anchor'))->toBeTrue()
-        ->and(SiteTemplates::preview('grace'))->not->toBeNull();
+    expect($keys)->toContain('hearth')->toContain('cornerstone')->toContain('lumen')->toContain('beacon')
+        ->and($keys)->not->toContain('anchor')->not->toContain('grace')->not->toContain('shiloh')->not->toContain('haven')
+        ->and(SiteTemplates::has('anchor'))->toBeFalse()
+        ->and(SiteStarter::has('haven'))->toBeFalse();
 });
