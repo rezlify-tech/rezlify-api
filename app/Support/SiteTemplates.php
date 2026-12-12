@@ -29,6 +29,15 @@ class SiteTemplates
             'sample_title' => 'Cornerstone Church',
             'sample_tagline' => 'Built on Christ, open to everyone.',
         ],
+        'lumen' => [
+            'name' => 'Lumen',
+            'category' => 'Church',
+            'blurb' => 'Open and friendly, in light or dark: the latest message in one big rounded photo, icon tabs for ways to get involved, events that slide sideways, your pastors, beliefs, sermon books, photo albums, giving, a prayer request form and an email signup.',
+            'accent' => '#2F6F8F',
+            'mode' => 'light',
+            'sample_title' => 'Lumen Church',
+            'sample_tagline' => 'Come as you are. Grow together.',
+        ],
         'anchor' => [
             'name' => 'Anchor',
             'hidden' => true,

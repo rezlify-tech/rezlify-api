@@ -519,6 +519,189 @@ class SiteStarter
     }
 
 
+    /**
+     * Lumen: an open, friendly church website in light or dark. It has every part Hearth has (so books, photo albums,
+     * signup, social links and the rest work the same), with its own layouts and sample words, sermons and events that the
+     * owner replaces or deletes. Seven pages.
+     */
+    private static function forLumen(): array
+    {
+        $anim = ['animations' => true];
+
+        $beliefs = ['faq', 'carousel', [
+            'title' => 'What we believe',
+            'intro' => 'The convictions we hold in common as a church family.',
+            'width' => 'edge',
+            'items' => [
+                ['q' => 'The Bible', 'a' => 'The Bible is God’s word. It is true, it is enough, and it is our guide for how we live.'],
+                ['q' => 'God', 'a' => 'There is one God, Father, Son and Holy Spirit, who made everything and loves the people he made.'],
+                ['q' => 'Salvation', 'a' => 'We are saved by grace, through faith in Jesus Christ, and not by anything we do.'],
+                ['q' => 'The church', 'a' => 'The church is a family of believers, sent to worship together, care for one another and serve our city.'],
+                ['q' => 'Prayer', 'a' => 'We pray because God hears us. It is how we ask, give thanks and listen.'],
+                ['q' => 'Hope', 'a' => 'Jesus will return. Until then we live with hope, and we share it with others.'],
+            ],
+        ], $anim];
+
+        $social = ['social', 'pills', ['title' => 'Follow along', 'intro' => 'See what is happening between Sundays.'], $anim];
+
+        $retune = [
+            'hero' => ['message', [
+                'headlineStart' => 'Come as you are.',
+                'headlineEnd' => 'Stay and belong.',
+                'intro' => 'A church family in Akure learning to love God and our neighbours.',
+                'primaryLabel' => '',
+                'secondaryLabel' => 'More sermons',
+                'announcement' => 'Join us on Sundays at 9am and 11am.',
+                'announcementLabel' => 'Plan your visit',
+                'photo' => '',
+            ]],
+            'steps' => ['default', [
+                'title' => 'Start here',
+                'intro' => 'Three easy steps to your first Sunday.',
+                'items' => [
+                    ['icon' => 'pin', 'title' => 'Plan your visit', 'text' => 'Service times, parking and how to find us.'],
+                    ['icon' => 'user', 'title' => 'Meet someone', 'text' => 'A greeter will welcome you and show you around.'],
+                    ['icon' => 'users', 'title' => 'Find your place', 'text' => 'Join a group and make friends who care.'],
+                ],
+            ]],
+            'about' => ['split', [
+                'eyebrow' => 'Our mission',
+                'title' => 'Help people know God, grow together and serve our city',
+                'text' => 'We are a church family in Akure that loves Jesus and loves our neighbours. Everyone is welcome here, whatever your story.',
+                'byline' => '',
+                'buttonLabel' => 'Who we are',
+                'photo' => '',
+            ]],
+            'sermons' => ['grid', [
+                'title' => 'Latest sermons',
+                'intro' => 'Watch or listen, wherever you are.',
+                'items' => [
+                    ['title' => 'Faith that stands firm', 'speaker' => 'Pastor Tunde Adeyemi', 'date' => '7 Dec 2026', 'length' => '46 min', 'text' => 'What it looks like to keep trusting God when the answer takes longer than we hoped.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'The long obedience', 'speaker' => 'Pastor Tunde Adeyemi', 'date' => '30 Nov 2026', 'length' => '41 min', 'text' => 'Small, steady steps of obedience shape a life far more than one big moment.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'Rest for the weary', 'speaker' => 'Pastor Ada Adeyemi', 'date' => '23 Nov 2026', 'length' => '38 min', 'text' => 'Jesus invites the tired to come to him. We look at what he means by rest.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'Hope in waiting', 'speaker' => 'Pastor Tunde Adeyemi', 'date' => '16 Nov 2026', 'length' => '44 min', 'text' => 'Waiting is not wasted time. A look at how God works while we wait.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'Walking in love', 'speaker' => 'Guest speaker', 'date' => '9 Nov 2026', 'length' => '52 min', 'text' => 'Love is the clearest sign of a changed life.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'A table for everyone', 'speaker' => 'Pastor Ada Adeyemi', 'date' => '2 Nov 2026', 'length' => '39 min', 'text' => 'How a church becomes a place where everyone has a seat.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                ],
+            ]],
+            'books' => ['shelf', [
+                'title' => 'Sermon books',
+                'intro' => 'Messages you can read, keep and share.',
+                'width' => 'edge',
+                'items' => [
+                    ['title' => 'Faith that stands firm', 'series' => 'Faith', 'text' => 'Ten short chapters on trusting God through long seasons.', 'photo' => '', 'price' => '₦3,500', 'pages' => '120 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                    ['title' => 'Rest', 'series' => 'Grace', 'text' => 'A gentle guide to slowing down and finding rest in Jesus.', 'photo' => '', 'price' => 'Free', 'pages' => '48 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                    ['title' => 'Hope in waiting', 'series' => 'Hope', 'text' => 'Notes from our series on waiting well.', 'photo' => '', 'price' => '₦2,500', 'pages' => '80 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                    ['title' => 'Walking in love', 'series' => 'Love', 'text' => 'How love shows up at home, at work and at church.', 'photo' => '', 'price' => 'Free', 'pages' => '64 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                ],
+            ]],
+            'events' => ['float', [
+                'title' => 'Upcoming events',
+                'intro' => '',
+                'width' => 'edge',
+                'items' => [
+                    ['name' => 'Holy Spirit conference', 'day' => '16', 'month' => 'JAN', 'time' => '5:00 PM', 'place' => 'Main auditorium', 'text' => 'Three evenings of teaching, worship and prayer.', 'photo' => ''],
+                    ['name' => 'Together', 'day' => '6', 'month' => 'FEB', 'time' => '10:00 AM', 'place' => 'Church grounds', 'text' => 'A day for families: food, games and fellowship.', 'photo' => ''],
+                    ['name' => 'Young adults at the park', 'day' => '20', 'month' => 'FEB', 'time' => '4:00 PM', 'place' => 'Alagbaka Park', 'text' => 'An afternoon to meet new friends and share a meal.', 'photo' => ''],
+                    ['name' => 'Outreach day', 'day' => '6', 'month' => 'MAR', 'time' => '9:00 AM', 'place' => 'City centre', 'text' => 'We serve our city with food, prayer and free medical checks.', 'photo' => ''],
+                ],
+            ]],
+            'ministries' => ['icons', [
+                'title' => 'Be the hands and feet of Jesus',
+                'intro' => '',
+                'width' => 'edge',
+                'items' => [
+                    ['name' => 'Small groups', 'icon' => 'users', 'text' => 'Small groups are the heartbeat of our church, a place to connect with others, grow in faith and share life together.', 'linkLabel' => 'Find a small group', 'link' => '', 'photo' => ''],
+                    ['name' => 'Kids', 'icon' => 'smile', 'text' => 'A safe, joyful place for children aged 3 to 12 every Sunday at 11am.', 'linkLabel' => 'See kids church', 'link' => '', 'photo' => ''],
+                    ['name' => 'Youth', 'icon' => 'bolt', 'text' => 'Teens meet on Fridays at 5pm for games, worship and real conversations.', 'linkLabel' => 'Meet the youth team', 'link' => '', 'photo' => ''],
+                    ['name' => 'Serving', 'icon' => 'heart', 'text' => 'Welcome, sound, media or outreach: find a team that fits your gifts.', 'linkLabel' => 'Join a team', 'link' => '', 'photo' => ''],
+                    ['name' => 'Giving', 'icon' => 'gift', 'text' => 'Give once or monthly, to the church and to projects that serve our city.', 'linkLabel' => 'Give now', 'link' => '', 'photo' => ''],
+                ],
+            ]],
+            'team' => ['split', [
+                'title' => 'Our pastors',
+                'intro' => '',
+                'items' => [
+                    ['name' => 'Tunde and Ada Adeyemi', 'role' => 'Lead pastors', 'text' => "Tunde and Ada have led Lumen Church since 2008. Tunde is a gifted teacher with a heart for evangelism, and Ada leads our worship.\n\nThey are committed to building a strong, Christ-centred community where people can grow in their walk with God and with one another, and they love this city.", 'photo' => ''],
+                ],
+            ]],
+            'albums' => ['cards', ['title' => 'Photos', 'intro' => 'Moments from our services and events.']],
+            'reviews' => ['quote', [
+                'title' => 'Their stories',
+                'width' => 'edge',
+                'items' => [
+                    ['name' => 'Tolu and Ife', 'text' => 'We walked in as strangers on a Sunday and left feeling like family. Two years on, this is home.', 'role' => 'Home group members', 'photo' => ''],
+                    ['name' => 'Chidi', 'text' => 'The youth fellowship gave me friends who pray for me and push me to grow.', 'role' => 'Youth fellowship', 'photo' => ''],
+                    ['name' => 'Mrs Bakare', 'text' => 'When my husband was sick, the church brought food, prayed with us and stayed close.', 'role' => 'Member since 2012', 'photo' => ''],
+                ],
+            ]],
+            'faq' => ['list', [
+                'title' => 'New here?',
+                'items' => [
+                    ['q' => 'What should I wear?', 'a' => 'Come as you are. Most people wear smart casual.'],
+                    ['q' => 'Is there a children’s programme?', 'a' => 'Yes. Children from 3 to 12 have their own service during the 11:00 AM meeting.'],
+                    ['q' => 'How long is the service?', 'a' => 'About two hours, with time to say hello afterwards.'],
+                    ['q' => 'Where do I park?', 'a' => 'There is free parking on the church grounds. Marshals will guide you.'],
+                ],
+            ]],
+            'cta' => ['banner', [
+                'eyebrow' => 'Join us',
+                'title' => 'Your seat is waiting this Sunday',
+                'text' => 'Come as you are. Sundays at 9am and 11am, at 12 Oba Adesida Road, Akure.',
+                'buttonLabel' => 'Plan your visit',
+            ]],
+        ];
+
+        $pages = array_map(function (array $page) use ($retune) {
+            $page['sections'] = array_map(function (array $section) use ($retune) {
+                [$type, $variant, $content, $settings] = $section;
+                if (isset($retune[$type])) {
+                    [$variant, $words] = $retune[$type];
+                    $content = array_merge($content, $words);
+                }
+
+                return [$type, $variant, $content, $settings];
+            }, $page['sections']);
+
+            return $page;
+        }, self::forHearth());
+
+        // The home page: the welcome, the mission, ways to get involved, then the rest, with beliefs and social links added.
+        foreach ($pages as $i => $page) {
+            if ($page['key'] !== 'home') {
+                continue;
+            }
+            $sections = [];
+            foreach ($page['sections'] as $section) {
+                $sections[] = $section;
+                if ($section[0] === 'hero') {
+                    $sections[] = $beliefs;
+                }
+                if ($section[0] === 'cta') {
+                    $sections[] = $social;
+                }
+            }
+            $order = ['hero', 'about', 'ministries', 'sermons', 'events', 'team', 'faq/carousel', 'steps', 'books', 'albums', 'reviews', 'faq/list', 'give', 'booking', 'cta', 'social', 'signup', 'contact'];
+            $rank = function (array $section) use ($order) {
+                $found = array_search($section[0].'/'.$section[1], $order, true);
+                $found = $found === false ? array_search($section[0], $order, true) : $found;
+
+                return $found === false ? count($order) : $found;
+            };
+            usort($sections, fn ($a, $b) => $rank($a) <=> $rank($b));
+            $pages[$i]['sections'] = $sections;
+        }
+
+        // The about page also shows the beliefs.
+        foreach ($pages as $i => $page) {
+            if ($page['key'] === 'about') {
+                $pages[$i]['sections'] = array_merge([$beliefs], $page['sections']);
+            }
+        }
+
+        return $pages;
+    }
+
     /** Grace: a warm, rounded church website. Seven pages. */
     private static function forGrace(): array
     {
