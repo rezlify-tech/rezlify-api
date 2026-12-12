@@ -207,6 +207,7 @@ class SiteStarter
             'eyebrow' => 'Our mission',
             'title' => 'We exist to help people know God, grow together and serve our city.',
             'text' => '',
+            'byline' => '',
             'buttonLabel' => 'Learn more',
         ], $anim];
 
