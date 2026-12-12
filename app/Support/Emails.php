@@ -39,7 +39,7 @@ class Emails
                 $enquiry->service ? "They are asking about: {$enquiry->service}" : null,
                 $enquiry->wanted_on ? 'They would like: '.$enquiry->wanted_on->format('l, j F Y').($enquiry->wanted_time ? ' at '.$enquiry->wanted_time : '') : null,
                 $enquiry->details ? 'Their message: '.$enquiry->details : null,
-                "Phone: {$enquiry->phone}".($enquiry->email ? " · Email: {$enquiry->email}" : ''),
+                $enquiry->phone !== '' ? "Phone: {$enquiry->phone}".($enquiry->email ? " · Email: {$enquiry->email}" : '') : "Email: {$enquiry->email}",
                 'Call or message them soon. People usually go with whoever replies first.',
             ])),
         ));
@@ -50,7 +50,7 @@ class Emails
                     'site_enquiry_customer',
                     "We got your message, {$enquiry->name}",
                     'Thank you for writing to us',
-                    ["{$site?->title} received your message and will contact you on {$enquiry->phone}."],
+                    [$enquiry->phone !== '' ? "{$site?->title} received your message and will contact you on {$enquiry->phone}." : "{$site?->title} added you to its list. Thank you for joining us."],
                 ));
             } catch (\Throwable $e) {
                 report($e);

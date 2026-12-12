@@ -31,8 +31,8 @@ class SiteEnquiryController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:80'],
-            'phone' => ['required', 'string', 'max:30'],
-            'email' => ['nullable', 'email', 'max:160'],
+            'phone' => ['required_unless:service,Email signup', 'nullable', 'string', 'max:30'],
+            'email' => ['required_if:service,Email signup', 'nullable', 'email', 'max:160'],
             'service' => ['nullable', 'string', 'max:80'],
             'wanted_on' => ['nullable', 'date', 'after_or_equal:today', 'before:+1 year'],
             'wanted_time' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
@@ -43,8 +43,9 @@ class SiteEnquiryController extends Controller
             'wanted_on.after_or_equal' => 'Pick today or a day to come.',
         ]);
 
-        $phone = Phone::normalize($data['phone']);
-        if (! $phone) {
+        // An email signup needs only a name and an email; every other message needs a phone number.
+        $phone = filled($data['phone'] ?? null) ? Phone::normalize($data['phone']) : '';
+        if ($phone === null || ($phone === '' && ($data['service'] ?? null) !== 'Email signup')) {
             throw ValidationException::withMessages(['phone' => 'Enter a Nigerian mobile number, like 0803 123 4567.']);
         }
 

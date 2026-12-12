@@ -310,6 +310,14 @@ class SiteStarter
             'buttonLabel' => 'Plan your visit',
         ], $anim];
 
+        $signup = ['signup', 'simple', [
+            'title' => 'Stay in the loop',
+            'intro' => 'Sunday times, events and encouragement, straight to your inbox.',
+            'buttonLabel' => 'Sign up',
+            'thanks' => 'Thank you. You are on the list.',
+            'note' => 'We only use your email to share church news.',
+        ], $anim];
+
         $visit = ['contact', 'visit', [
             'title' => 'Plan your visit',
             'buttonLabel' => 'Get directions',
@@ -317,7 +325,7 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $start, $mission, $messages, $books, $events, $involved, $pastors, $photos, $give, $prayer, $stories, $faq, $banner, $visit]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $start, $mission, $messages, $books, $events, $involved, $pastors, $photos, $give, $prayer, $stories, $faq, $banner, $signup, $visit]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$mission, $pastors, $stories, $faq]],
             ['key' => 'messages', 'slug' => 'messages', 'title' => 'Messages', 'sections' => [$messages, $books]],
             ['key' => 'groups', 'slug' => 'get-involved', 'title' => 'Get involved', 'sections' => [$involved]],
