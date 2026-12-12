@@ -335,6 +335,190 @@ class SiteStarter
         ];
     }
 
+    /**
+     * Cornerstone: a traditional, tidy church website in light or dark. It has every part Hearth has (so books, photo albums,
+     * signup, social links and the rest work the same), with its own layouts and sample words, sermons and events that the
+     * owner replaces or deletes. Seven pages.
+     */
+    private static function forCornerstone(): array
+    {
+        $anim = ['animations' => true];
+
+        $beliefs = ['faq', 'carousel', [
+            'title' => 'What we believe',
+            'intro' => 'The convictions we hold in common as a church family.',
+            'items' => [
+                ['q' => 'The Bible', 'a' => 'The Bible is God’s word. It is true, it is enough, and it is our guide for how we live.'],
+                ['q' => 'God', 'a' => 'There is one God, Father, Son and Holy Spirit, who made everything and loves the people he made.'],
+                ['q' => 'Salvation', 'a' => 'We are saved by grace, through faith in Jesus Christ, and not by anything we do.'],
+                ['q' => 'The church', 'a' => 'The church is a family of believers, sent to worship together, care for one another and serve our city.'],
+                ['q' => 'Prayer', 'a' => 'We pray because God hears us. It is how we ask, give thanks and listen.'],
+                ['q' => 'Hope', 'a' => 'Jesus will return. Until then we live with hope, and we share it with others.'],
+            ],
+        ], $anim];
+
+        $social = ['social', 'pills', ['title' => 'Follow along', 'intro' => 'See what is happening between Sundays.'], $anim];
+
+        $retune = [
+            'hero' => ['tabs', [
+                'eyebrow' => 'Sundays · 9am and 11am',
+                'headlineStart' => 'Built on Christ,',
+                'headlineEnd' => 'open to everyone.',
+                'intro' => 'A church family in Akure learning to love God and our neighbours. Come and meet us this Sunday.',
+                'primaryLabel' => 'Plan your visit',
+                'secondaryLabel' => 'Watch a message',
+                'announcement' => 'Join us on Sundays at 9am and 11am.',
+                'announcementLabel' => 'Plan your visit',
+                'photo' => '',
+            ]],
+            'steps' => ['default', [
+                'title' => 'Start here',
+                'intro' => 'Three easy steps to your first Sunday.',
+                'width' => 'edge',
+                'items' => [
+                    ['icon' => 'pin', 'title' => 'Plan your visit', 'text' => 'Service times, parking and how to find us.'],
+                    ['icon' => 'user', 'title' => 'Meet someone', 'text' => 'A greeter will welcome you and show you around.'],
+                    ['icon' => 'users', 'title' => 'Find your place', 'text' => 'Join a group and make friends who care.'],
+                ],
+            ]],
+            'about' => ['split', [
+                'eyebrow' => 'Our story',
+                'title' => 'A family of believers in Akure',
+                'text' => 'Cornerstone began in 1998 with twelve people in a living room. Today we gather every Sunday to worship, learn from Scripture and serve our city together.',
+                'byline' => '',
+                'buttonLabel' => 'Our story',
+                'photo' => '',
+            ]],
+            'sermons' => ['stack', [
+                'title' => 'Latest sermons',
+                'intro' => 'Watch or listen, wherever you are.',
+                'width' => 'edge',
+                'items' => [
+                    ['title' => 'Faith that stands firm', 'speaker' => 'Pastor Tunde Adeyemi', 'date' => '7 Dec 2026', 'length' => '46 min', 'text' => 'What it looks like to keep trusting God when the answer takes longer than we hoped.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'The long obedience', 'speaker' => 'Pastor Tunde Adeyemi', 'date' => '30 Nov 2026', 'length' => '41 min', 'text' => 'Small, steady steps of obedience shape a life far more than one big moment.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'Rest for the weary', 'speaker' => 'Pastor Ada Bello', 'date' => '23 Nov 2026', 'length' => '38 min', 'text' => 'Jesus invites the tired to come to him. We look at what he means by rest.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'Hope in waiting', 'speaker' => 'Pastor Tunde Adeyemi', 'date' => '16 Nov 2026', 'length' => '44 min', 'text' => 'Waiting is not wasted time. A look at how God works while we wait.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                    ['title' => 'Walking in love', 'speaker' => 'Guest speaker', 'date' => '9 Nov 2026', 'length' => '52 min', 'text' => 'Love is the clearest sign of a changed life.', 'photo' => '', 'videoUrl' => '', 'audioUrl' => ''],
+                ],
+            ]],
+            'books' => ['shelf', [
+                'title' => 'Sermon books',
+                'intro' => 'Messages you can read, keep and share.',
+                'items' => [
+                    ['title' => 'Faith that stands firm', 'series' => 'Faith', 'text' => 'Ten short chapters on trusting God through long seasons.', 'photo' => '', 'price' => '₦3,500', 'pages' => '120 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                    ['title' => 'Rest', 'series' => 'Grace', 'text' => 'A gentle guide to slowing down and finding rest in Jesus.', 'photo' => '', 'price' => 'Free', 'pages' => '48 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                    ['title' => 'Hope in waiting', 'series' => 'Hope', 'text' => 'Notes from our series on waiting well.', 'photo' => '', 'price' => '₦2,500', 'pages' => '80 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                    ['title' => 'Walking in love', 'series' => 'Love', 'text' => 'How love shows up at home, at work and at church.', 'photo' => '', 'price' => 'Free', 'pages' => '64 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                ],
+            ]],
+            'events' => ['feature', [
+                'title' => 'Upcoming events',
+                'intro' => 'Come and be part of what God is doing.',
+                'width' => 'edge',
+                'items' => [
+                    ['name' => 'Holy Spirit conference', 'day' => '16', 'month' => 'JAN', 'time' => '5:00 PM', 'place' => 'Main auditorium', 'text' => 'Three evenings of teaching, worship and prayer.', 'photo' => ''],
+                    ['name' => 'Together', 'day' => '6', 'month' => 'FEB', 'time' => '10:00 AM', 'place' => 'Church grounds', 'text' => 'A day for families: food, games and fellowship.', 'photo' => ''],
+                    ['name' => 'Young adults at the park', 'day' => '20', 'month' => 'FEB', 'time' => '4:00 PM', 'place' => 'Alagbaka Park', 'text' => 'An afternoon to meet new friends and share a meal.', 'photo' => ''],
+                ],
+            ]],
+            'ministries' => ['rows', [
+                'title' => 'Get involved',
+                'intro' => 'There is a place for you to serve.',
+                'items' => [
+                    ['name' => 'Children’s church', 'text' => 'Ages 3 to 12, every Sunday at 11am.', 'photo' => ''],
+                    ['name' => 'Youth fellowship', 'text' => 'Teens meet on Fridays at 5pm.', 'photo' => ''],
+                    ['name' => 'Choir and music', 'text' => 'Sing, play and lead others in worship.', 'photo' => ''],
+                    ['name' => 'Welcome team', 'text' => 'Be the first smile someone sees on Sunday.', 'photo' => ''],
+                    ['name' => 'Media team', 'text' => 'Share what God is doing with photo and video.', 'photo' => ''],
+                    ['name' => 'Outreach', 'text' => 'Serve our city beyond the church walls.', 'photo' => ''],
+                ],
+            ]],
+            'team' => ['cards', [
+                'title' => 'Our pastors',
+                'intro' => '',
+                'items' => [
+                    ['name' => 'Pastor Tunde and Ada Adeyemi', 'role' => 'Lead pastors', 'text' => 'Tunde and Ada have led Cornerstone since 2008. They love this city, and they love seeing people find a home in church.', 'photo' => ''],
+                ],
+            ]],
+            'albums' => ['cards', ['title' => 'Photos', 'intro' => 'Moments from our services and events.', 'width' => 'edge']],
+            'reviews' => ['quote', [
+                'title' => 'Their stories',
+                'items' => [
+                    ['name' => 'Tolu and Ife', 'text' => 'We walked in as strangers on a Sunday and left feeling like family. Two years on, this is home.', 'role' => 'Home group members', 'photo' => ''],
+                    ['name' => 'Chidi', 'text' => 'The youth fellowship gave me friends who pray for me and push me to grow.', 'role' => 'Youth fellowship', 'photo' => ''],
+                    ['name' => 'Mrs Bakare', 'text' => 'When my husband was sick, the church brought food, prayed with us and stayed close.', 'role' => 'Member since 2012', 'photo' => ''],
+                ],
+            ]],
+            'faq' => ['list', [
+                'title' => 'New here?',
+                'width' => 'edge',
+                'items' => [
+                    ['q' => 'What should I wear?', 'a' => 'Come as you are. Most people wear smart casual.'],
+                    ['q' => 'Is there a children’s programme?', 'a' => 'Yes. Children from 3 to 12 have their own service during the 11:00 AM meeting.'],
+                    ['q' => 'How long is the service?', 'a' => 'About two hours, with time to say hello afterwards.'],
+                    ['q' => 'Where do I park?', 'a' => 'There is free parking on the church grounds. Marshals will guide you.'],
+                ],
+            ]],
+            'cta' => ['banner', [
+                'eyebrow' => 'Join us',
+                'title' => 'Gather with us',
+                'text' => 'Everyone is welcome. Sundays at 9am and 11am, at 12 Oba Adesida Road, Akure.',
+                'buttonLabel' => 'Plan your visit',
+            ]],
+        ];
+
+        $pages = array_map(function (array $page) use ($retune) {
+            $page['sections'] = array_map(function (array $section) use ($retune) {
+                [$type, $variant, $content, $settings] = $section;
+                if (isset($retune[$type])) {
+                    [$variant, $words] = $retune[$type];
+                    $content = array_merge($content, $words);
+                }
+
+                return [$type, $variant, $content, $settings];
+            }, $page['sections']);
+
+            return $page;
+        }, self::forHearth());
+
+        // The home page: the welcome, then beliefs, and the social links before the signup.
+        foreach ($pages as $i => $page) {
+            if ($page['key'] !== 'home') {
+                continue;
+            }
+            $sections = [];
+            foreach ($page['sections'] as $section) {
+                $sections[] = $section;
+                if ($section[0] === 'hero') {
+                    $sections[] = $beliefs;
+                }
+                if ($section[0] === 'cta') {
+                    $sections[] = $social;
+                }
+            }
+            // The order of the design: welcome, beliefs, then sermons, with the closing parts last.
+            $order = ['hero', 'faq/carousel', 'sermons', 'about', 'steps', 'ministries', 'events', 'books', 'team', 'albums', 'give', 'booking', 'reviews', 'faq/list', 'cta', 'social', 'signup', 'contact'];
+            $rank = function (array $section) use ($order) {
+                $found = array_search($section[0].'/'.$section[1], $order, true);
+                $found = $found === false ? array_search($section[0], $order, true) : $found;
+
+                return $found === false ? count($order) : $found;
+            };
+            usort($sections, fn ($a, $b) => $rank($a) <=> $rank($b));
+            $pages[$i]['sections'] = $sections;
+        }
+
+        // The about page also shows the beliefs.
+        foreach ($pages as $i => $page) {
+            if ($page['key'] === 'about') {
+                $pages[$i]['sections'] = array_merge([$beliefs], $page['sections']);
+            }
+        }
+
+        return $pages;
+    }
+
+
     /** Grace: a warm, rounded church website. Seven pages. */
     private static function forGrace(): array
     {

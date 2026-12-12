@@ -20,6 +20,15 @@ class SiteTemplates
             'sample_title' => 'Hearth Church',
             'sample_tagline' => 'Come as you are.',
         ],
+        'cornerstone' => [
+            'name' => 'Cornerstone',
+            'category' => 'Church',
+            'blurb' => 'Traditional and tidy, in light or dark: a welcome over a photo with Welcome, Latest and Upcoming tabs, sermon cards that pile up as you scroll, beliefs that slide sideways, events beside a big photo, books, photo albums, giving, a prayer request form and an email signup.',
+            'accent' => '#3D5A80',
+            'mode' => 'light',
+            'sample_title' => 'Cornerstone Church',
+            'sample_tagline' => 'Built on Christ, open to everyone.',
+        ],
         'anchor' => [
             'name' => 'Anchor',
             'hidden' => true,
