@@ -214,6 +214,7 @@ class SiteBuilderController extends Controller
             'footer.bg' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'footer.tagline' => ['nullable', 'string', 'max:160'],
             'footer.copyright' => ['nullable', 'string', 'max:120'],
+            'footer.layout' => ['nullable', 'string', 'in:columns,centered,big'],
             'footer.show' => ['nullable', 'array'],
             'footer.show.*' => ['nullable', 'boolean'],
             'footer.links' => ['nullable', 'array', 'max:'.\App\Support\SiteFooter::MAX_LINKS],

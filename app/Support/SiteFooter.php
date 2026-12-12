@@ -31,6 +31,11 @@ class SiteFooter
             $out['copyright'] = trim((string) $input['copyright']);
         }
 
+        // The usual four columns are the default and are never stored.
+        if (in_array($input['layout'] ?? null, ['centered', 'big'], true)) {
+            $out['layout'] = $input['layout'];
+        }
+
         // Only what is switched off is kept; everything shows unless the owner says otherwise.
         $hidden = [];
         foreach (self::PARTS as $part) {

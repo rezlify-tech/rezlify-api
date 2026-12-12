@@ -303,6 +303,13 @@ class SiteStarter
             ],
         ], $anim];
 
+        $banner = ['cta', 'banner', [
+            'eyebrow' => 'Join us',
+            'title' => 'Your seat is waiting this Sunday.',
+            'text' => 'Come as you are. We would love to meet you.',
+            'buttonLabel' => 'Plan your visit',
+        ], $anim];
+
         $visit = ['contact', 'visit', [
             'title' => 'Plan your visit',
             'buttonLabel' => 'Get directions',
@@ -310,7 +317,7 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $start, $mission, $messages, $books, $events, $involved, $pastors, $photos, $give, $prayer, $stories, $faq, $visit]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $start, $mission, $messages, $books, $events, $involved, $pastors, $photos, $give, $prayer, $stories, $faq, $banner, $visit]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$mission, $pastors, $stories, $faq]],
             ['key' => 'messages', 'slug' => 'messages', 'title' => 'Messages', 'sections' => [$messages, $books]],
             ['key' => 'groups', 'slug' => 'get-involved', 'title' => 'Get involved', 'sections' => [$involved]],
