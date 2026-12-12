@@ -215,7 +215,7 @@ class SiteTemplates
     /** The keys of the finished designs. */
     public static function keys(): array
     {
-        return array_keys(self::DESIGNS);
+        return array_keys(array_filter(self::DESIGNS, fn (array $design) => ! ($design['hidden'] ?? false)));
     }
 
     public static function name(string $key): ?string

@@ -47,8 +47,11 @@ it('refuses a grain it does not have, and goes back to the default when cleared'
 
 it('keeps the four old church designs out of the picker without breaking them', function () {
     $keys = array_column(SiteTemplates::catalogue()['templates'], 'key');
+
     expect($keys)->toContain('hearth')
-        ->and($keys)->not->toContain('anchor')->not->toContain('grace')->not->toContain('shiloh')->not->toContain('haven');
+        ->and($keys)->not->toContain('anchor')->not->toContain('grace')->not->toContain('shiloh')->not->toContain('haven')
+        ->and(SiteTemplates::startable())->toContain('hearth')->not->toContain('grace')
+        ->and(SiteTemplates::keys())->not->toContain('haven');
 
     // A website that already uses one of them still has its design.
     expect(SiteTemplates::has('anchor'))->toBeTrue()
