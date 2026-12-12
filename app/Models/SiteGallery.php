@@ -14,7 +14,7 @@ class SiteGallery extends Model
 {
     public const DOWNLOADS = ['off', 'web', 'original'];
 
-    protected $fillable = ['title', 'download', 'event_date', 'is_active', 'pin', 'expires_at', 'allow_favourites'];
+    protected $fillable = ['showcase_site_id', 'title', 'download', 'event_date', 'is_active', 'pin', 'expires_at', 'allow_favourites'];
 
     protected function casts(): array
     {
@@ -138,6 +138,7 @@ class SiteGallery extends Model
             'token' => $this->token,
             'share_url' => $this->shareUrl(),
             'is_active' => $this->is_active,
+            'showcase_site_id' => $this->showcase_site_id,
             'pin' => $this->pin,
             'expires_at' => $this->expires_at?->toDateString(),
             'is_expired' => $this->isExpired(),

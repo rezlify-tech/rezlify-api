@@ -260,7 +260,7 @@ class SiteStarter
             ],
         ], $anim];
 
-        $photos = ['gallery', 'grid', ['title' => 'Photos', 'intro' => 'Moments from our services and events.', 'photos' => []], $anim];
+        $photos = ['albums', 'cards', ['title' => 'Photos', 'intro' => 'Moments from our services and events.'], $anim];
 
         $give = ['give', 'cards', [
             'title' => 'Give to what God is doing here',

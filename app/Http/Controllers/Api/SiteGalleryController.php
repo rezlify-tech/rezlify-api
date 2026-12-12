@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Site;
 use App\Models\SiteGallery;
 use App\Models\SiteGalleryPhoto;
 use App\Support\ImageStore;
@@ -260,12 +261,17 @@ class SiteGalleryController extends Controller
             'event_date' => ['sometimes', 'nullable', 'date'],
             'is_active' => ['sometimes', 'boolean'],
             'allow_favourites' => ['sometimes', 'boolean'],
+            'showcase_site_id' => ['sometimes', 'nullable', 'string', 'size:26'],
             'pin' => ['sometimes', 'nullable', 'digits_between:4,6'],
             'expires_at' => ['sometimes', 'nullable', 'date', 'after_or_equal:today'],
         ], [
             'pin.digits_between' => 'The PIN must be 4 to 6 digits.',
             'expires_at.after_or_equal' => 'Pick today or a day after it.',
         ]);
+
+        if (! empty($data['showcase_site_id']) && ! Site::query()->whereKey($data['showcase_site_id'])->where('user_id', $request->user()->id)->exists()) {
+            throw ValidationException::withMessages(['showcase_site_id' => 'Pick one of your own websites.']);
+        }
 
         // The photographer picks a day; the link works through the end of it.
         if (! empty($data['expires_at'])) {

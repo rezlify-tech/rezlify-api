@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 class SiteWriter
 {
     /** Sections whose words are facts only the business knows: never written by AI. */
-    private const NEVER = ['reviews', 'events', 'sermons', 'ministries', 'books'];
+    private const NEVER = ['reviews', 'events', 'sermons', 'ministries', 'books', 'albums'];
 
     /** Boxes that hold a person, a date or a time: never written by AI. */
     private const NEVER_KEYS = ['name', 'role', 'speaker', 'date', 'day', 'month', 'time', 'place', 'length', 'value'];
