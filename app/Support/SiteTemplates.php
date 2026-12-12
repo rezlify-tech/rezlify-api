@@ -11,6 +11,15 @@ class SiteTemplates
 {
     /** @var array<string, array{name: string, category: string, blurb: string, accent: string, mode: string, sample_title: string, sample_tagline: string}> */
     private const DESIGNS = [
+        'hearth' => [
+            'name' => 'Hearth',
+            'category' => 'Church',
+            'blurb' => 'Calm and modern, in light or dark with a soft film grain: a welcome beside two photos, start-here cards, messages to watch or listen to with thumbnails, events, ways to get involved, your pastors, giving and a prayer request form.',
+            'accent' => '#8FB3E0',
+            'mode' => 'dark',
+            'sample_title' => 'Hearth Church',
+            'sample_tagline' => 'Come as you are.',
+        ],
         'anchor' => [
             'name' => 'Anchor',
             'category' => 'Church',
