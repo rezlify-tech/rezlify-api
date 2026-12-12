@@ -219,6 +219,17 @@ class SiteStarter
             ],
         ], $anim];
 
+        $books = ['books', 'shelf', [
+            'title' => 'Sermon books',
+            'intro' => 'Messages you can read, keep and share.',
+            'items' => [
+                ['title' => 'Why prayer comes first', 'series' => 'Prayer', 'text' => 'A short note about this book, so people know what they will find inside.', 'photo' => '', 'price' => 'Free', 'pages' => '64 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                ['title' => 'The power of forgiveness', 'series' => 'Grace', 'text' => '', 'photo' => '', 'price' => 'Free', 'pages' => '48 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                ['title' => 'Walking in love', 'series' => 'Love', 'text' => '', 'photo' => '', 'price' => '₦2,000', 'pages' => '96 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+                ['title' => 'Learning the ways of Jesus', 'series' => 'Discipleship', 'text' => '', 'photo' => '', 'price' => '₦3,500', 'pages' => '120 pages', 'readUrl' => '', 'pdfUrl' => '', 'buyUrl' => ''],
+            ],
+        ], $anim];
+
         $events = ['events', 'list', [
             'title' => 'Upcoming events',
             'intro' => 'See what is happening at church.',
@@ -296,9 +307,9 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $start, $mission, $messages, $events, $involved, $pastors, $photos, $give, $prayer, $stories, $faq, $visit]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $start, $mission, $messages, $books, $events, $involved, $pastors, $photos, $give, $prayer, $stories, $faq, $visit]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$mission, $pastors, $stories, $faq]],
-            ['key' => 'messages', 'slug' => 'messages', 'title' => 'Messages', 'sections' => [$messages]],
+            ['key' => 'messages', 'slug' => 'messages', 'title' => 'Messages', 'sections' => [$messages, $books]],
             ['key' => 'groups', 'slug' => 'get-involved', 'title' => 'Get involved', 'sections' => [$involved]],
             ['key' => 'events', 'slug' => 'events', 'title' => 'Events', 'sections' => [$events, $times]],
             ['key' => 'give', 'slug' => 'give', 'title' => 'Give', 'sections' => [$give, $faq]],

@@ -9,7 +9,7 @@ class SiteSectionTypes
         'hero', 'about', 'services', 'products', 'gallery', 'reviews', 'faq', 'contact', 'give', 'events',
         'team', 'pricing', 'stats', 'logos', 'steps', 'cta', 'text', 'map', 'sermons', 'ministries',
         'listings', 'menu', 'footer', 'booking',
-        'categories', 'promos', 'sale',
+        'categories', 'promos', 'sale', 'books',
     ];
 
     /**
