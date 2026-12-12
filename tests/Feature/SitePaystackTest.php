@@ -41,6 +41,8 @@ beforeEach(function () {
     $this->medium = $this->shirt->variantFor([$size->values()->first()->id]);
     $this->medium->update(['stock' => 5, 'price' => 1800000]);
     $this->rice = $this->site->products()->create(['name' => 'Rice', 'slug' => 'rice', 'price' => 250000, 'unit' => 'kg', 'min_quantity' => 0.5, 'quantity_step' => 0.5, 'stock' => 20]);
+    // Online payment is only offered when there is a verified account to pay into.
+    bankAccount($this->owner);
 });
 
 function payBasket($test): array
@@ -257,6 +259,9 @@ function doneOrder($test, int $fees = 0): SiteOrder
 
 function bankAccount($owner): PayoutAccount
 {
+    if ($owner->defaultPayoutAccount()->exists()) {
+        return $owner->defaultPayoutAccount;
+    }
     $account = new PayoutAccount(['user_id' => $owner->id, 'bank_code' => '058', 'bank_name' => 'GTBank', 'account_number' => '0123456789', 'account_name' => 'Tunde Fashion', 'is_default' => true]);
     $account->forceFill(['verified_at' => now()])->save();
 
@@ -312,6 +317,7 @@ it('pays the business once the waiting time is over, and only once', function ()
 it('waits for a bank account, and pays as soon as the business adds one', function () {
     config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => false]);
     doneOrder($this);
+    PayoutAccount::query()->delete(); // the owner removed the account after the customer paid
     $this->travel(25)->hours();
 
     $this->artisan('siteorders:payout');
@@ -359,10 +365,14 @@ it('never pays out an order that is not paid, not done, or was cancelled', funct
 
 it('shows the owner what is waiting, on its way and paid out', function () {
     config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => false]);
+    // The owner starts with no bank account; one is needed for the customer to pay online, and it is gone again afterwards.
+    PayoutAccount::query()->delete();
     Sanctum::actingAs($this->owner);
     $this->getJson('/api/me/site/earnings')->assertOk()->assertJsonPath('data.has_bank_account', false)->assertJsonPath('data.waiting', 0);
 
+    bankAccount($this->owner);
     $order = doneOrder($this);
+    PayoutAccount::query()->delete();
     $this->getJson('/api/me/site/earnings')
         ->assertJsonPath('data.on_its_way', PAYSTACK_TOTAL)->assertJsonPath('data.paid_out', 0)->assertJsonPath('data.release_hours', 24);
 

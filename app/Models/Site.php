@@ -36,6 +36,7 @@ class Site extends Model
             'logo_spec' => 'array',
             'footer' => 'array',
             'delivery' => 'array',
+            'online_payments' => 'boolean',
             'kitchen' => 'array',
             'published' => 'array',
             'previous_design' => 'array',

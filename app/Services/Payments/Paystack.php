@@ -23,6 +23,14 @@ class Paystack
         return self::enabled() && \App\Support\AppSettings::get('site_online_payments') !== 'off';
     }
 
+    /** This website can take online payments: they are on for everyone, the owner has not switched them off, and there is a verified bank account to pay. */
+    public static function siteCanTakePayments(\App\Models\Site $site): bool
+    {
+        return self::customersCanPay()
+            && $site->getAttribute('online_payments') !== false
+            && $site->user?->defaultPayoutAccount !== null;
+    }
+
     private function http()
     {
         return Http::baseUrl(rtrim((string) config('services.paystack.base_url'), '/'))

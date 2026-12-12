@@ -153,7 +153,7 @@ class SiteBasket extends Model
             ];
         }
 
-        return ['lines' => $lines, 'count' => count($lines), 'subtotal' => $subtotal, 'lead_days' => $lead, 'earliest_on' => $lead > 0 ? \App\Support\SiteLeadTime::earliest($lead) : null, 'online_payment' => \App\Services\Payments\Paystack::customersCanPay(), 'card_fee_payer' => $this->site ? \App\Support\CardFee::payer($this->site) : 'business', 'delivery' => $this->site ? \App\Support\SiteDelivery::for($this->site) : null, 'kitchen' => $this->site ? \App\Support\SiteKitchen::status($this->site) : null];
+        return ['lines' => $lines, 'count' => count($lines), 'subtotal' => $subtotal, 'lead_days' => $lead, 'earliest_on' => $lead > 0 ? \App\Support\SiteLeadTime::earliest($lead) : null, 'online_payment' => $this->site ? \App\Services\Payments\Paystack::siteCanTakePayments($this->site) : false, 'card_fee_payer' => $this->site ? \App\Support\CardFee::payer($this->site) : 'business', 'delivery' => $this->site ? \App\Support\SiteDelivery::for($this->site) : null, 'kitchen' => $this->site ? \App\Support\SiteKitchen::status($this->site) : null];
     }
 
     /** The line holding this same thing: same item, variant, choices and note. */
