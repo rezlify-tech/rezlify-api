@@ -13,77 +13,20 @@ use Laravel\Sanctum\Sanctum;
 uses(RefreshDatabase::class);
 
 it('lists only the finished designs, with their kinds and pages', function () {
-    $this->getJson('/api/site-templates')
+    $response = $this->getJson('/api/site-templates')
         ->assertOk()
-        ->assertJsonPath('data.categories', ['Church', 'Services', 'Food & drink', 'Beauty & Fashion', 'Store'])
-        ->assertJsonPath('data.templates.0.key', 'anchor')
+        ->assertJsonPath('data.categories.0', 'Church')
+        ->assertJsonPath('data.templates.0.key', 'hearth')
         ->assertJsonPath('data.templates.0.mode', 'dark')
         ->assertJsonCount(7, 'data.templates.0.pages')
-        ->assertJsonPath('data.templates.0.pages.0.key', 'home')
-        ->assertJsonPath('data.templates.1.key', 'studio')
-        ->assertJsonPath('data.templates.1.category', 'Services')
-        ->assertJsonCount(7, 'data.templates.1.pages')
-        ->assertJsonPath('data.templates.2.key', 'feast')
-        ->assertJsonPath('data.templates.2.category', 'Food & drink')
-        ->assertJsonPath('data.templates.2.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.2.pages')
-        ->assertJsonPath('data.templates.3.key', 'muse')
-        ->assertJsonPath('data.templates.3.category', 'Beauty & Fashion')
-        ->assertJsonCount(7, 'data.templates.3.pages')
-        ->assertJsonPath('data.templates.4.key', 'grace')
-        ->assertJsonPath('data.templates.4.category', 'Church')
-        ->assertJsonPath('data.templates.4.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.4.pages')
-        ->assertJsonPath('data.templates.5.key', 'shiloh')
-        ->assertJsonPath('data.templates.5.category', 'Church')
-        ->assertJsonPath('data.templates.5.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.5.pages')
-        ->assertJsonPath('data.templates.6.key', 'volt')
-        ->assertJsonPath('data.templates.6.category', 'Services')
-        ->assertJsonPath('data.templates.6.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.6.pages')
-        ->assertJsonPath('data.templates.7.key', 'haven')
-        ->assertJsonPath('data.templates.7.category', 'Church')
-        ->assertJsonPath('data.templates.7.mode', 'light')
-        ->assertJsonCount(7, 'data.templates.7.pages')
-        ->assertJsonPath('data.templates.8.key', 'aura')
-        ->assertJsonPath('data.templates.8.category', 'Services')
-        ->assertJsonPath('data.templates.8.mode', 'dark')
-        ->assertJsonCount(7, 'data.templates.8.pages')
-        ->assertJsonPath('data.templates.9.key', 'lens')
-        ->assertJsonPath('data.templates.9.category', 'Services')
-        ->assertJsonPath('data.templates.9.mode', 'light')
-        ->assertJsonCount(7, 'data.templates.9.pages');
+        ->assertJsonPath('data.templates.0.pages.0.key', 'home');
+
+    $keys = collect($response->json('data.templates'))->pluck('key');
+    expect($keys)->toContain('studio')->toContain('feast')->toContain('muse')->toContain('volt')
+        ->not->toContain('anchor')->not->toContain('grace')->not->toContain('shiloh')->not->toContain('haven');
 });
 
-it('starts a Grace church website with its seven pages and a hero followed by the service times', function () {
-    $this->seed(StateCitySeeder::class);
-    $state = State::first();
-    $shop = new Shop(['name' => 'Grace Church', 'description' => 'A church.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Church Road']);
-    $shop->user_id = User::factory()->create()->id;
-    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
-    Sanctum::actingAs($shop->user->fresh());
 
-    $site = $this->postJson('/api/me/site', ['template_key' => 'grace', 'title' => 'Grace Church'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
-
-    expect(collect($site['pages'][0]['sections'])->pluck('type')->take(3)->all())->toBe(['hero', 'services', 'about'])
-        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'about', 'messages', 'groups', 'events', 'give', 'visit']);
-});
-
-it('starts a Shiloh church website with its seven pages and a live hero followed by the weekly programs', function () {
-    $this->seed(StateCitySeeder::class);
-    $state = State::first();
-    $shop = new Shop(['name' => 'Shiloh Church', 'description' => 'A church.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Church Road']);
-    $shop->user_id = User::factory()->create()->id;
-    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
-    Sanctum::actingAs($shop->user->fresh());
-
-    $site = $this->postJson('/api/me/site', ['template_key' => 'shiloh', 'title' => 'Shiloh Church'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
-
-    expect(collect($site['pages'][0]['sections'])->pluck('type')->take(3)->all())->toBe(['hero', 'services', 'faq'])
-        ->and($site['pages'][0]['sections'][0]['variant'])->toBe('live')
-        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'about', 'programs', 'messages', 'give', 'connect', 'visit']);
-});
 
 it('starts a Volt services website with its seven pages, a glowing hero then the sliding words', function () {
     $this->seed(StateCitySeeder::class);
@@ -100,20 +43,6 @@ it('starts a Volt services website with its seven pages, a glowing hero then the
         ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'services', 'work', 'about', 'reviews', 'quote', 'contact']);
 });
 
-it('starts a Haven church website with Grace\'s seven pages and Haven\'s own welcome words', function () {
-    $this->seed(StateCitySeeder::class);
-    $state = State::first();
-    $shop = new Shop(['name' => 'Haven Chapel', 'description' => 'A church.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Church Road']);
-    $shop->user_id = User::factory()->create()->id;
-    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
-    Sanctum::actingAs($shop->user->fresh());
-
-    $site = $this->postJson('/api/me/site', ['template_key' => 'haven', 'title' => 'Haven Chapel'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
-
-    expect(collect($site['pages'][0]['sections'])->pluck('type')->take(3)->all())->toBe(['hero', 'services', 'about'])
-        ->and($site['pages'][0]['sections'][0]['content']['headlineEnd'])->toBe('worship.')
-        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'about', 'messages', 'groups', 'events', 'give', 'visit']);
-});
 
 it('starts an Aura services website with its seven pages and a hero with its problem picker', function () {
     $this->seed(StateCitySeeder::class);

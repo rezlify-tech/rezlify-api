@@ -195,6 +195,7 @@ class SiteBuilderController extends Controller
 
         $data = $request->validate([
             'mode' => ['sometimes', Rule::in(['light', 'dark'])],
+            'grain' => ['sometimes', 'nullable', Rule::in(['off', 'subtle', 'film'])],
             'colors' => ['sometimes', 'nullable', 'array'],
             'colors.*' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'title' => ['sometimes', 'string', 'max:80'],

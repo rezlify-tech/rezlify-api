@@ -17,6 +17,7 @@ class Site extends Model
     protected $fillable = [
         'template_key',
         'mode',
+        'grain',
         'colors',
         'title',
         'tagline',
@@ -150,6 +151,7 @@ class Site extends Model
             'id' => $this->id,
             'template_key' => $this->template_key,
             'mode' => $this->mode,
+            'grain' => $this->grain,
             'colors' => $this->colors ?? [],
             'title' => $this->title,
             'tagline' => $this->tagline,
@@ -262,6 +264,7 @@ class Site extends Model
         return [
             'template_key' => $this->template_key,
             'mode' => $this->mode,
+            ...($this->grain ? ['grain' => $this->grain] : []),
             'colors' => $this->colors ?? [],
             'title' => $this->title,
             'tagline' => $this->tagline,

@@ -22,6 +22,7 @@ class SiteTemplates
         ],
         'anchor' => [
             'name' => 'Anchor',
+            'hidden' => true,
             'category' => 'Church',
             'blurb' => 'Big welcome, find-your-people groups and a latest message player.',
             'accent' => '#D6B36A',
@@ -58,6 +59,7 @@ class SiteTemplates
         ],
         'grace' => [
             'name' => 'Grace',
+            'hidden' => true,
             'category' => 'Church',
             'blurb' => 'Warm and rounded: a welcome over a big photo, service times, a sermon player, groups, events, giving and a prayer request form.',
             'accent' => '#F2C14E',
@@ -67,6 +69,7 @@ class SiteTemplates
         ],
         'shiloh' => [
             'name' => 'Shiloh',
+            'hidden' => true,
             'category' => 'Church',
             'blurb' => 'Lively and modern: a countdown to the next service, a live picture, weekly programs by day, beliefs, leaders, giving amounts and an I am new here form.',
             'accent' => '#FF9F7A',
@@ -85,6 +88,7 @@ class SiteTemplates
         ],
         'haven' => [
             'name' => 'Haven',
+            'hidden' => true,
             'category' => 'Church',
             'blurb' => 'Warm and traditional: cream paper, serif headings and arched photos, with service times, a sermon player, groups, events, giving and a prayer request form.',
             'accent' => '#8C2F39',
@@ -205,7 +209,7 @@ class SiteTemplates
     /** What a new website may start from: the finished designs, and a bare one with only a home page. */
     public static function startable(): array
     {
-        return [...array_keys(self::DESIGNS), 'blank'];
+        return [...self::keys(), 'blank'];
     }
 
     /** The keys of the finished designs. */
@@ -235,6 +239,9 @@ class SiteTemplates
     {
         $designs = [];
         foreach (self::DESIGNS as $key => $design) {
+            if ($design['hidden'] ?? false) {
+                continue;
+            }
             $designs[] = ['key' => $key] + array_diff_key($design, ['sample_title' => 1, 'sample_tagline' => 1])
                 + ['pages' => array_map(fn ($page) => ['key' => $page['key'], 'title' => $page['title']], SiteStarter::designPages($key))];
         }
