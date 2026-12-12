@@ -180,6 +180,8 @@ class SiteStarter
             'intro' => 'A church family for every season of life. Worship with us, find your people and take your next step.',
             'primaryLabel' => 'Plan your visit',
             'secondaryLabel' => 'Watch a message',
+            'announcement' => 'Sundays at 9am and 11am.',
+            'announcementLabel' => 'Plan your visit',
         ], $anim];
 
         $start = ['steps', 'default', [
