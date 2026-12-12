@@ -45,7 +45,7 @@ class SiteOrder extends Model
         self::CANCELLED => [],
     ];
 
-    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at', 'delivery_fee', 'delivery_area', 'delivery_fee_online', 'delivery_eta', 'needed_on', 'delivery_slot', 'dispatched_at', 'rider_name', 'rider_phone'];
+    protected $fillable = ['customer_name', 'phone', 'email', 'delivery_method', 'address', 'note', 'subtotal', 'status', 'payment_status', 'status_changed_at', 'payment_reference', 'amount_paid', 'payment_expires_at', 'paid_at', 'provider_fee', 'rezlify_fee', 'owner_amount', 'release_at', 'refunded_at', 'delivery_fee', 'delivery_area', 'delivery_fee_online', 'delivery_eta', 'needed_on', 'delivery_slot', 'dispatched_at', 'rider_name', 'rider_phone', 'online_fee'];
 
     protected function casts(): array
     {
@@ -162,7 +162,7 @@ class SiteOrder extends Model
     /** What the customer pays with the order: the goods, plus the delivery fee when it is paid online. Kobo. */
     public function chargeable(): int
     {
-        return (int) $this->subtotal + ($this->delivery_fee_online ? (int) $this->delivery_fee : 0);
+        return (int) $this->subtotal + ($this->delivery_fee_online ? (int) $this->delivery_fee : 0) + (int) $this->online_fee;
     }
 
     /**
@@ -173,7 +173,14 @@ class SiteOrder extends Model
      */
     public function splitFor(int $providerFee): array
     {
-        $split = self::split((int) $this->subtotal, $providerFee);
+        // The customer paid the card charge on top: none of it comes out of the business's share.
+        // The business chose to pay it: it does, whatever the admin default. A business that never chose follows the admin setting.
+        $chose = $this->site?->card_fee_payer;
+        $split = self::split((int) $this->subtotal, (int) $this->online_fee > 0 ? 0 : $providerFee);
+        if ((int) $this->online_fee === 0 && $chose === 'business') {
+            $split['owner_amount'] = max(0, (int) $this->subtotal - $split['rezlify_fee'] - $providerFee);
+        }
+        $split['provider_fee'] = $providerFee;
         $split['owner_amount'] += $this->delivery_fee_online ? (int) $this->delivery_fee : 0;
 
         return $split;
@@ -207,6 +214,7 @@ class SiteOrder extends Model
     {
         $this->update([
             'payment_status' => self::PENDING,
+            'online_fee' => \App\Support\CardFee::surchargeFor($this),
             'payment_reference' => 'rzs_'.strtolower((string) \Illuminate\Support\Str::ulid()),
             'payment_expires_at' => now()->addMinutes((int) config('rezlify.site_orders.payment_expires_minutes', 30)),
         ]);
