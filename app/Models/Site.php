@@ -175,6 +175,7 @@ class Site extends Model
                 'position' => $page->position,
                 'is_visible' => $page->is_visible,
                 'show_in_menu' => $page->show_in_menu,
+                'menu_parent' => $page->menu_parent,
                 'seo_title' => $page->seo_title,
                 'seo_description' => $page->seo_description,
                 'sections' => $page->sections->map(fn (SiteSection $section) => [
@@ -206,6 +207,7 @@ class Site extends Model
                 'position' => $page->position,
                 'is_visible' => $page->is_visible,
                 'show_in_menu' => $page->show_in_menu,
+                'menu_parent' => $page->menu_parent,
                 'seo_title' => $page->seo_title,
                 'seo_description' => $page->seo_description,
                 'sections' => $page->sections->map(fn (SiteSection $section) => [
@@ -227,7 +229,7 @@ class Site extends Model
         $this->pages()->delete();
 
         foreach ($pages as $page) {
-            $row = $this->pages()->create(Arr::only($page, ['key', 'slug', 'title', 'position', 'is_visible', 'show_in_menu', 'seo_title', 'seo_description']));
+            $row = $this->pages()->create(Arr::only($page, ['key', 'slug', 'title', 'position', 'is_visible', 'show_in_menu', 'menu_parent', 'seo_title', 'seo_description']));
             foreach ($page['sections'] ?? [] as $section) {
                 $row->sections()->create(Arr::only($section, ['type', 'variant', 'position', 'is_visible', 'content', 'settings', 'link_key']));
             }
@@ -246,6 +248,7 @@ class Site extends Model
                 'slug' => $page->slug,
                 'title' => $page->title,
                 'show_in_menu' => $page->show_in_menu,
+                'menu_parent' => $page->menu_parent,
                 'seo_title' => $page->seo_title,
                 'seo_description' => $page->seo_description,
                 'sections' => $page->sections->map(fn (SiteSection $section) => [

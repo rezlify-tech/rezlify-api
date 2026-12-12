@@ -85,6 +85,9 @@ class SiteCarryOver
         if ($starter !== null && ($old['show_in_menu'] ?? true) !== ($starter['menu'] ?? true)) {
             $changes['show_in_menu'] = $old['show_in_menu'];
         }
+        if (! empty($old['menu_parent'])) {
+            $changes['menu_parent'] = $old['menu_parent'];
+        }
         foreach (['seo_title', 'seo_description'] as $field) {
             if (! empty($old[$field])) {
                 $changes[$field] = $old[$field];
@@ -118,6 +121,7 @@ class SiteCarryOver
             'title' => $old['title'],
             'position' => $site->pages()->count(),
             'show_in_menu' => $old['show_in_menu'] ?? true,
+            'menu_parent' => $old['menu_parent'] ?? null,
             'seo_title' => $old['seo_title'] ?? null,
             'seo_description' => $old['seo_description'] ?? null,
         ]);

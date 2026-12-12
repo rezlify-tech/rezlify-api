@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SitePage extends Model
 {
-    protected $fillable = ['key', 'slug', 'title', 'position', 'is_visible', 'show_in_menu', 'seo_title', 'seo_description'];
+    protected $fillable = ['key', 'slug', 'title', 'position', 'is_visible', 'show_in_menu', 'menu_parent', 'seo_title', 'seo_description'];
 
     protected function casts(): array
     {

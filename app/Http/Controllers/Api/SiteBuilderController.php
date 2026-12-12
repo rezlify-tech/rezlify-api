@@ -337,6 +337,7 @@ class SiteBuilderController extends Controller
             'slug' => ['sometimes', 'string', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', 'max:60'],
             'is_visible' => ['sometimes', 'boolean'],
             'show_in_menu' => ['sometimes', 'boolean'],
+            'menu_parent' => ['sometimes', 'nullable', 'string', 'max:30'],
             'seo_title' => ['sometimes', 'nullable', 'string', 'max:70'],
             'seo_description' => ['sometimes', 'nullable', 'string', 'max:160'],
         ]);
@@ -351,6 +352,19 @@ class SiteBuilderController extends Controller
             throw ValidationException::withMessages(['slug' => 'Another page already uses that address.']);
         }
 
+        if (array_key_exists('menu_parent', $data)) {
+            $data['menu_parent'] = $data['menu_parent'] === '' ? null : $data['menu_parent'];
+            if ($data['menu_parent'] !== null) {
+                $parent = $site->pages()->where('key', $data['menu_parent'])->first();
+                if ($page->key === 'home' || ! $parent || $parent->is($page) || $parent->key === 'home' || $parent->menu_parent !== null) {
+                    throw ValidationException::withMessages(['menu_parent' => 'Choose another page to put this under.']);
+                }
+                if ($site->pages()->where('menu_parent', $page->key)->exists()) {
+                    throw ValidationException::withMessages(['menu_parent' => 'This page has pages under it, so it can\'t go under another page.']);
+                }
+            }
+        }
+
         $page->update($data);
         $site->touch();
 
@@ -363,6 +377,7 @@ class SiteBuilderController extends Controller
         $page = $site->pages()->whereKey($id)->firstOrFail();
         abort_if($page->key === 'home', 422, 'The home page can\'t be removed.');
 
+        $site->pages()->where('menu_parent', $page->key)->update(['menu_parent' => null]);
         $page->delete();
         $site->touch();
 
