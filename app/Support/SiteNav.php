@@ -98,6 +98,9 @@ class SiteNav
         if (($input['sticky'] ?? false) === true) {
             $out['sticky'] = true;
         }
+        if (($input['wide'] ?? false) === true) {
+            $out['wide'] = true;
+        }
 
         $used = [];
         $buttons = 0;

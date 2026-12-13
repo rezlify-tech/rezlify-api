@@ -238,6 +238,7 @@ class SiteBuilderController extends Controller
             'nav.caps' => ['nullable', 'string', 'in:'.implode(',', \App\Support\SiteNav::CAPS)],
             'nav.edge' => ['nullable', 'string', 'in:'.implode(',', \App\Support\SiteNav::EDGES)],
             'nav.sticky' => ['nullable', 'boolean'],
+            'nav.wide' => ['nullable', 'boolean'],
             'nav.items' => ['nullable', 'array', 'max:'.\App\Support\SiteNav::MAX_ITEMS],
             'nav.items.*.id' => ['nullable', 'string', 'max:20'],
             'nav.items.*.kind' => ['required', 'string', 'in:page,link,button'],
