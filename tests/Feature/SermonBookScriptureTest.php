@@ -33,7 +33,7 @@ function bbText(): string
 function bbBook($t): int
 {
     $id = $t->postJson('/api/me/books', ['title' => 'Beginnings'])->assertCreated()->json('data.id');
-    $t->patchJson("/api/me/books/{$id}", ['chapters' => [['id' => 'a', 'title' => 'Transcript', 'body' => bbText()]]])->assertOk();
+    $t->patchJson("/api/me/books/{$id}", ['chapters' => [['id' => 'a', 'title' => 'Transcript', 'body' => bbText()]], 'settings' => ['kind' => 'sermon']])->assertOk();
 
     return $id;
 }
@@ -99,4 +99,15 @@ it('leaves the Scripture out unless it is asked for', function () {
 
     expect($rules[0])->not->toContain('NEVER write out any Bible verse');
     expect(SermonBook::findOrFail($id)->ai_draft['scriptures'])->toBe(0);
+});
+
+it('does not put in Bible passages for a book that is not a sermon book', function () {
+    $rules = [];
+    bbFake('{{Genesis 1:1}}', $rules);
+    $id = bbBook($this);
+    $this->patchJson("/api/me/books/{$id}", ['settings' => ['kind' => 'memoir']])->assertOk();
+
+    $this->postJson("/api/me/books/{$id}/tidy", ['strength' => 'full', 'scripture' => true])->assertStatus(202);
+
+    expect($rules[0])->not->toContain('NEVER write out any Bible verse');
 });

@@ -7,6 +7,7 @@ use App\Services\Transcribe\TextEditor;
 use App\Services\Transcribe\TranscribeFailed;
 use App\Support\Bible;
 use App\Support\Paragraphs;
+use App\Support\PullQuotes;
 use App\Support\SpokenCleanup;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Support\Str;
@@ -31,8 +32,12 @@ class TidySermonBook
         }
 
         @set_time_limit(0);
-        $full = in_array($book->ai_strength, ['full', 'fullb'], true);
-        $scripture = in_array($book->ai_strength, ['fullb', 'lightb'], true);
+        // ai_strength is "light" or "full", then b (put in Bible passages) and q (mark quotable lines) when asked for.
+        $mode = (string) $book->ai_strength;
+        $full = str_starts_with($mode, 'full');
+        $extras = substr($mode, $full ? 4 : 5);
+        $scripture = str_contains($extras, 'b');
+        $quotes = str_contains($extras, 'q');
 
         try {
             $original = implode("\n\n", array_map(fn ($c) => (string) ($c['body'] ?? ''), (array) $book->chapters));
@@ -45,6 +50,7 @@ class TidySermonBook
             $samples = [];
             $fallbacks = 0;
             $scriptures = 0;
+            $quoted = 0;
             $count = count($windows);
 
             foreach ($windows as $i => $window) {
@@ -52,7 +58,7 @@ class TidySermonBook
                     return; // discarded, or the book was deleted, while this ran
                 }
 
-                $tidied = $editor->tidy($window, $full, $scripture);
+                $tidied = $editor->tidy($window, $full, $scripture, $quotes);
                 $before = SpokenCleanup::wordCount($window);
                 $after = SpokenCleanup::wordCount(str_replace(['[[', ']]'], '', Bible::strip($tidied)));
 
@@ -66,6 +72,11 @@ class TidySermonBook
                     $samples[] = ['lost' => $before - $after, 'before' => Str::limit($window, 520), 'after' => Str::limit(preg_replace('/\{\{([^{}]+)\}\}/u', '[$1 goes here]', str_replace(['[[', ']]'], ['⟦', '⟧'], $tidied)), 520)];
                 }
 
+                if ($quotes) {
+                    $marked = PullQuotes::apply($tidied);
+                    $tidied = $marked['text'];
+                    $quoted += $marked['added'];
+                }
                 if ($scripture) {
                     $expanded = Bible::expand($tidied);
                     $tidied = $expanded['text'];
@@ -108,6 +119,7 @@ class TidySermonBook
                 'doubts' => preg_match_all('/⟦[^⟧]*⟧/u', $joined),
                 'fallbacks' => $fallbacks,
                 'scriptures' => $scriptures,
+                'quotes' => $quoted,
                 'strength' => $full ? 'full' : 'light',
             ];
             $fresh->ai_status = 'ready';

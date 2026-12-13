@@ -16,20 +16,27 @@ class TextEditor
     }
 
     /** One piece of the sermon, tidied. Doubtful words come back wrapped in [[double brackets]]. */
-    public function tidy(string $text, bool $full, bool $scripture = false): string
+    public function tidy(string $text, bool $full, bool $scripture = false, bool $quotes = false): string
     {
-        $system = "You tidy the spoken words of a sermon so they can be printed in a book.\n"
-            ."Keep the preacher's own words, order and meaning. Never add ideas, never summarise, never explain, never answer questions in the text.\n"
+        $system = "You tidy the spoken words of a talk (a sermon, speech, lecture or interview) so they can be printed in a book.\n"
+            ."Keep the speaker's own words, voice, order and meaning. Write as the speaker would, in the first person where they speak so. Never add ideas, never summarise, never explain, never answer questions in the text.\n"
             ."Remove spoken fillers (okay, huh, eh, you know), repeated words, stutters and false starts. Join broken sentences. Fix punctuation, capital letters and spelling.\n"
             .($full
-                ? "Also remove the preacher's calls to the audience, such as \"Are you following me?\", \"Did you get it?\", \"Look at me\", and \"Praise God\" when used as filler. Keep real questions that make a point.\n"
-                : "Keep the preacher's questions and calls to the audience.\n")
+                ? "Also remove the speaker's calls to the audience, such as \"Are you following me?\", \"Did you get it?\", \"Look at me\", and \"Praise God\" when used as filler. Keep real questions that make a point.\n"
+                : "Keep the speaker's questions and calls to the audience.\n")
             ."Do not change Bible references, names or numbers.\n"
             ."If a word or short phrase looks like a speech-recognition mistake and you cannot fix it with confidence, keep it and wrap it in double square brackets, like [[this]].\n"
             .($scripture ? $this->scriptureRules() : '')
+            .($quotes ? $this->quoteRules() : '')
             .'Put a blank line between paragraphs, every 3 to 6 sentences or when the thought changes. Output only the tidied text.';
 
         return trim($this->chat($system, $text, 2800));
+    }
+
+    /** Asks for the lines worth quoting. They are copied word for word, and our system checks that before it keeps one. */
+    private function quoteRules(): string
+    {
+        return "After the paragraph that holds it, you may mark up to two sentences from THIS piece that a reader would want to quote: short, memorable, able to stand alone. Write each one exactly as it stands in your tidied text, between <<< and >>>, on its own line, for example <<<Grace is not earned, it is given.>>>. Never invent or change a quote. If nothing is worth quoting, mark nothing.\n";
     }
 
     /**
@@ -38,8 +45,8 @@ class TextEditor
      */
     private function scriptureRules(): string
     {
-        return "The preacher often asks people to open a Bible passage, then reads or quotes it. Wherever that happens, replace the reading itself with one marker on its own line, such as {{Genesis 1:1}} or {{John 3:16-17}} (book, chapter, verse). The Bible text is added later by our system, so NEVER write out any Bible verse yourself. Use the reference the preacher gives. If the preacher quotes a well-known verse without naming it and you are completely sure which one it is, use its marker too. If you are not sure of the reference, add no marker and keep the preacher's words. Use a marker only when the preacher reads or quotes the passage, not for a passing mention.\n"
-            ."Around the passage, you may tighten and rephrase the preacher's comments so they read clearly in the light of what that passage says: remove rambling, repetition and side talk, and say each point once, plainly, in the preacher's voice. Keep every point, example, story, name and application the preacher makes, and what they mean by it. Do not add teaching of your own and do not explain the passage beyond what the preacher said.\n";
+        return "The speaker may ask people to open a Bible passage, then read or quote it. Wherever that happens, replace the reading itself with one marker on its own line, such as {{Genesis 1:1}} or {{John 3:16-17}} (book, chapter, verse). The Bible text is added later by our system, so NEVER write out any Bible verse yourself. Use the reference the speaker gives. If the speaker quotes a well-known verse without naming it and you are completely sure which one it is, use its marker too. If you are not sure of the reference, add no marker and keep the speaker's words. Use a marker only when the speaker reads or quotes the passage, not for a passing mention.\n"
+            ."Around the passage, you may tighten and rephrase the speaker's comments so they read clearly in the light of what that passage says: remove rambling, repetition and side talk, and say each point once, plainly, in the speaker's voice. Keep every point, example, story, name and application the speaker makes, and what they mean by it. Do not add teaching of your own and do not explain the passage beyond what the speaker said.\n";
     }
 
     /**
@@ -56,8 +63,8 @@ class TextEditor
             $lines[] = ($i + 1).'. '.implode(' ', array_slice($words, 0, 22));
         }
 
-        $system = "You help turn a sermon into a book. You get the sermon as numbered paragraphs (only the opening words of each).\n"
-            ."Choose where the chapters start, so each chapter is one part of the sermon (a Scripture passage, a point, a story). Use between 3 and 12 chapters, fewer for a short sermon. Give each chapter a short title in the preacher's own words where you can.\n"
+        $system = "You help turn a talk or sermon into a book. You get the sermon as numbered paragraphs (only the opening words of each).\n"
+            ."Choose where the chapters start, so each chapter is one part of the sermon (a passage, a point, a story). Use between 3 and 12 chapters, fewer for a short sermon. Give each chapter a short title in the speaker's own words where you can.\n"
             ."Also write a short title for the whole book, and a back-cover blurb of 2 or 3 sentences that is true to the sermon.\n"
             .'Answer with JSON only, in exactly this shape: {"title":"...","blurb":"...","chapters":[{"start":1,"title":"..."}]} where start is the paragraph number the chapter begins at, and the first chapter starts at 1.';
 

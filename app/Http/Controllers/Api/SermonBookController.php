@@ -64,6 +64,7 @@ class SermonBookController extends Controller
             'settings.accent' => ['sometimes', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'settings.font' => ['sometimes', 'string', 'in:'.implode(',', SermonBook::FONTS)],
             'settings.size' => ['sometimes', 'integer', 'between:0,2'],
+            'settings.kind' => ['sometimes', 'string', 'in:general,memoir,teaching,sermon'],
             'chapters' => ['sometimes', 'array', 'max:60'],
             'chapters.*.id' => ['required', 'string', 'max:40'],
             'chapters.*.title' => ['nullable', 'string', 'max:160'],

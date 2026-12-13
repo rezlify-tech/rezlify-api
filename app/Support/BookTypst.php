@@ -191,6 +191,11 @@ class BookTypst
             $o[] = '#heading(level: 1)['.'#'.self::str($t).']';
             foreach (self::paragraphs((string) $c['body']) as $k => $p) {
                 $o[] = '';
+                if (str_starts_with($p, '> ')) {
+                    // A line the author marked to be quoted: set apart, with a bar in the accent colour.
+                    $o[] = '#block(above: 1.1em, below: 1.1em, inset: (left: 14pt, y: 2pt), stroke: (left: 2pt + accent))[#text(style: "italic")[' . '#' . self::str(mb_substr($p, 2)) . ']]';
+                    continue;
+                }
                 if ($k === 0 && $design === 'classic' && mb_strlen($p) > 1) {
                     // A raised first letter in the accent colour (the preview draws the same).
                     $o[] = '#text(size: 1.7em, fill: accent)['.'#'.self::str(mb_substr($p, 0, 1)).']#'.self::str(mb_substr($p, 1));

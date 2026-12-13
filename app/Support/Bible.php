@@ -148,9 +148,9 @@ class Bible
         return ['text' => trim((string) preg_replace("/\n{3,}/", "\n\n", $text)), 'added' => $added];
     }
 
-    /** The text with its markers taken out, for counting what the preacher said. */
+    /** The text with the AI's markers (passages and quotes) taken out, for counting what the speaker said. */
     public static function strip(string $text): string
     {
-        return (string) preg_replace('/\{\{[^{}]*\}\}/u', '', $text);
+        return (string) preg_replace('/\{\{[^{}]*\}\}|<<<.*?>>>/us', '', $text);
     }
 }
