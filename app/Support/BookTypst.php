@@ -195,8 +195,13 @@ class BookTypst
             $t = trim((string) ($c['title'] ?? '')) !== '' ? $c['title'] : 'Chapter '.($i + 1);
             $o[] = '#chn.update('.($i + 1).')';
             $o[] = '#heading(level: 1)['.'#'.self::str($t).']';
-            foreach (self::paragraphs((string) $c['body'], $design === 'poetry') as $k => $p) {
+            foreach (self::paragraphs((string) preg_replace('/^(#{1,3}[ \t]+[^\n]*)\n(?=[^\n])/m', "$1\n\n", str_replace(["\r\n", "\r"], "\n", (string) $c['body'])), $design === 'poetry') as $k => $p) {
                 $o[] = '';
+                if ($design !== 'poetry' && preg_match('/^#{1,3}\s+(.+)$/u', $p, $sub)) {
+                    // A subheading the writer put in: set as a bold heading, never with the marks.
+                    $o[] = '#block(above: 1.3em, below: 0.5em, breakable: false)[#text(weight: "bold", size: 1.08em)[#'.self::str(trim($sub[1])).']]';
+                    continue;
+                }
                 if (preg_match('/^_{3,}$/', $p)) {
                     // Lines to write on (a paragraph of underscores).
                     $o[] = '#block(above: 0.6em, below: 1.2em)[#for i in range(5) { line(length: 100%, stroke: 0.5pt + rgb("#cfd4d1")); v(1.9em) }]';
