@@ -80,6 +80,12 @@ class SermonBookController extends Controller
             'back.quoteBy' => ['nullable', 'string', 'max:80'],
             'back.isbn' => ['nullable', 'string', 'max:20'],
             'back.price' => ['nullable', 'string', 'max:20'],
+            'back.bg' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'back.ink' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'back.accent' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'back.light' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'back.size' => ['nullable', 'integer', 'between:80,125'],
+            'back.aboutLabel' => ['nullable', 'string', 'max:30'],
         ], ['title.required' => 'Give the book a title.']);
 
         if (isset($data['chapters'])) {
