@@ -16,6 +16,12 @@ beforeEach(function () {
 });
 
 /** Sends a file the way the web app does: start, the pieces, then complete. */
+/** Bytes that always look like an MP3 to the file-type check (random bytes sometimes look like something else, so a test using them fails now and then). */
+function audioBytes(int $length): string
+{
+    return str_pad("ID3\x03\x00\x00\x00\x00\x00\x00", $length, "\x00");
+}
+
 function audioUp($t, string $name, string $bytes, ?string $title = null)
 {
     $start = $t->postJson('/api/me/site/audios/uploads', ['name' => $name, 'size' => strlen($bytes), 'title' => $title])->assertCreated()->json('data');
@@ -27,7 +33,7 @@ function audioUp($t, string $name, string $bytes, ?string $title = null)
 }
 
 it('takes an mp3 in pieces and has it ready to play at once', function () {
-    $bytes = random_bytes(7 * 1024 * 1024); // three pieces
+    $bytes = audioBytes(7 * 1024 * 1024); // three pieces
 
     $res = audioUp($this, 'Sunday message.mp3', $bytes)->assertCreated();
 
@@ -43,8 +49,8 @@ it('takes an mp3 in pieces and has it ready to play at once', function () {
 });
 
 it('lists a person\'s recordings with how much room is used', function () {
-    audioUp($this, 'a.mp3', random_bytes(5000), 'First')->assertCreated();
-    audioUp($this, 'b.m4a', random_bytes(6000), 'Second')->assertCreated();
+    audioUp($this, 'a.mp3', audioBytes(5000), 'First')->assertCreated();
+    audioUp($this, 'b.m4a', audioBytes(6000), 'Second')->assertCreated();
 
     $res = $this->getJson('/api/me/site/audios')->assertOk();
     expect(array_column($res->json('data'), 'title'))->toBe(['Second', 'First'])
@@ -76,7 +82,7 @@ it('refuses a file that says it is sound but is a web page', function () {
 });
 
 it('renames, downloads and deletes a recording, and only its owner can', function () {
-    $bytes = random_bytes(3000);
+    $bytes = audioBytes(3000);
     $id = audioUp($this, 'talk.mp3', $bytes, 'Talk')->json('data.id');
 
     $this->patchJson("/api/me/site/audios/$id", ['title' => 'Faith that works'])->assertOk()->assertJsonPath('data.title', 'Faith that works');
