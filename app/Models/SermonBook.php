@@ -12,7 +12,7 @@ class SermonBook extends Model
     protected $table = 'sermon_books';
 
     /** The page designs a book can use. */
-    public const DESIGNS = ['classic', 'modern', 'study', 'devotional', 'bold', 'booklet'];
+    public const DESIGNS = ['classic', 'modern', 'study', 'devotional', 'bold', 'booklet', 'novel', 'memoir', 'business', 'poetry', 'workbook', 'quoteopen'];
 
     /** Fonts for the pages, and the three text sizes. */
     public const FONTS = ['auto', 'serif', 'sans'];

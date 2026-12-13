@@ -22,11 +22,17 @@ class BookTypst
         'devotional' => [58, 52, 66, 52],
         'bold' => [44, 46, 64, 46],
         'booklet' => [48, 32, 58, 32],
+        'novel' => [56, 48, 66, 48],
+        'memoir' => [60, 52, 66, 52],
+        'business' => [54, 48, 64, 48],
+        'poetry' => [78, 60, 78, 60],
+        'workbook' => [54, 48, 64, 48],
+        'quoteopen' => [56, 50, 66, 50],
     ];
 
-    private const FONT = ['classic' => 'serif', 'modern' => 'sans', 'study' => 'sans', 'devotional' => 'serif', 'bold' => 'sans', 'booklet' => 'serif'];
+    private const FONT = ['classic' => 'serif', 'modern' => 'sans', 'study' => 'sans', 'devotional' => 'serif', 'bold' => 'sans', 'booklet' => 'serif', 'novel' => 'serif', 'memoir' => 'serif', 'business' => 'sans', 'poetry' => 'serif', 'workbook' => 'sans', 'quoteopen' => 'serif'];
 
-    private const GAP = ['classic' => 0.55, 'modern' => 0.7, 'study' => 0.7, 'devotional' => 0.8, 'bold' => 0.7, 'booklet' => 0.4];
+    private const GAP = ['classic' => 0.55, 'modern' => 0.7, 'study' => 0.7, 'devotional' => 0.8, 'bold' => 0.7, 'booklet' => 0.4, 'novel' => 0.08, 'memoir' => 0.8, 'business' => 0.75, 'poetry' => 1.1, 'workbook' => 0.7, 'quoteopen' => 0.7];
 
     /** Text written as a Typst string, so nothing in it can be read as markup or code. */
     public static function str(?string $text): string
@@ -43,11 +49,11 @@ class BookTypst
     }
 
     /** @return list<string> the paragraphs of a chapter body */
-    public static function paragraphs(string $body): array
+    public static function paragraphs(string $body, bool $keepLines = false): array
     {
         $out = [];
         foreach (preg_split('/\n\s*\n/', str_replace(["\r\n", "\r"], "\n", $body)) ?: [] as $p) {
-            $p = trim(preg_replace('/\s*\n\s*/', ' ', $p));
+            $p = trim($keepLines ? preg_replace('/[ \t]*\n[ \t]*/', "\n", $p) : preg_replace('/\s*\n\s*/', ' ', $p));
             if ($p !== '') {
                 $out[] = $p;
             }
@@ -70,10 +76,10 @@ class BookTypst
         $size = (self::BODY[(int) ($s['size'] ?? 1)] ?? self::BODY[1]) * self::K;
         $pad = self::PAD[$design];
         $gap = self::GAP[$design];
-        $paper = $design === 'devotional' ? '#faf8f3' : '#ffffff';
+        $paper = $design === 'devotional' ? '#faf8f3' : ($design === 'memoir' ? '#fbf9f4' : '#ffffff');
         $font = $family === 'sans' ? '("Inter", "Liberation Sans", "Fira Sans", "DejaVu Sans")' : '("Libertinus Serif", "New Computer Modern")';
-        $justify = in_array($design, ['classic', 'booklet'], true) ? 'true' : 'false';
-        $fi = $design === 'booklet' ? '1.2em' : '0pt';
+        $justify = in_array($design, ['classic', 'booklet', 'novel'], true) ? 'true' : 'false';
+        $fi = in_array($design, ['booklet', 'novel'], true) ? '1.2em' : '0pt';
         $sz = number_format($size, 2, '.', '').'pt';
         $notes = $design === 'study';
 
@@ -111,7 +117,7 @@ class BookTypst
         $o[] = "#set page(width: 432pt, height: 648pt, margin: {$m}, fill: paper, header: none, footer: none)";
 
         // Title page.
-        $left = in_array($design, ['modern', 'study', 'bold'], true);
+        $left = in_array($design, ['modern', 'study', 'bold', 'business', 'workbook', 'memoir'], true);
         $al = $left ? 'left' : 'center';
         $o[] = "#page(margin: (top: 150pt, x: 56pt))[";
         $o[] = "  #set align({$al})";
@@ -138,7 +144,7 @@ class BookTypst
 
         // Page furniture for the chapter pages.
         $header = match ($design) {
-            'classic' => 'align(center, text(size: 8.5pt, style: "italic", fill: grey)[#booktitle])',
+            'classic', 'novel' => 'align(center, text(size: 8.5pt, style: "italic", fill: grey)[#booktitle])',
             'modern' => 'text(size: 8.5pt, fill: grey)[#booktitle]',
             'booklet' => 'align(center, text(size: 8pt, tracking: 0.12em, fill: grey)[#upper(booktitle)])',
             default => 'none',
@@ -189,14 +195,27 @@ class BookTypst
             $t = trim((string) ($c['title'] ?? '')) !== '' ? $c['title'] : 'Chapter '.($i + 1);
             $o[] = '#chn.update('.($i + 1).')';
             $o[] = '#heading(level: 1)['.'#'.self::str($t).']';
-            foreach (self::paragraphs((string) $c['body']) as $k => $p) {
+            foreach (self::paragraphs((string) $c['body'], $design === 'poetry') as $k => $p) {
                 $o[] = '';
+                if (preg_match('/^_{3,}$/', $p)) {
+                    // Lines to write on (a paragraph of underscores).
+                    $o[] = '#block(above: 0.6em, below: 1.2em)[#for i in range(5) { line(length: 100%, stroke: 0.5pt + rgb("#cfd4d1")); v(1.9em) }]';
+                    continue;
+                }
+                if ($design === 'poetry') {
+                    $o[] = '#align(center)[' . implode(" \\\n", array_map(fn ($l) => '#' . self::str($l), explode("\n", $p))) . ']';
+                    continue;
+                }
+                if ($design === 'quoteopen' && str_starts_with($p, '> ')) {
+                    $o[] = '#block(above: 1.2em, below: 1.5em)[#text(size: 1.45em, style: "italic")[#text(size: 2.4em, fill: accent)[\u{201C}] #' . self::str(mb_substr($p, 2)) . ']]';
+                    continue;
+                }
                 if (str_starts_with($p, '> ')) {
                     // A line the author marked to be quoted: set apart, with a bar in the accent colour.
                     $o[] = '#block(above: 1.1em, below: 1.1em, inset: (left: 14pt, y: 2pt), stroke: (left: 2pt + accent))[#text(style: "italic")[' . '#' . self::str(mb_substr($p, 2)) . ']]';
                     continue;
                 }
-                if ($k === 0 && $design === 'classic' && mb_strlen($p) > 1) {
+                if ($k === 0 && in_array($design, ['classic', 'novel'], true) && mb_strlen($p) > 1) {
                     // A raised first letter in the accent colour (the preview draws the same).
                     $o[] = '#text(size: 1.7em, fill: accent)['.'#'.self::str(mb_substr($p, 0, 1)).']#'.self::str(mb_substr($p, 1));
                 } else {
@@ -257,6 +276,54 @@ T,
         v(bodysize * 1.5)
 T,
             'bold' => '',
+            'novel' => <<<'T'
+        align(center)[
+          #text(size: bodysize * 0.75, tracking: 0.22em, fill: accent)[CHAPTER #chnum()]
+          #v(bodysize * 0.7)
+          #text(size: bodysize * 2, fill: rgb("#1c1c1c"))[#it.body]
+          #v(bodysize * 0.8)
+          #line(length: 28pt, stroke: 0.6pt + accent)
+        ]
+        v(bodysize * 1.6)
+T,
+            'memoir' => <<<'T'
+        text(size: bodysize * 4.6, fill: rgb("#e4dccb"))[#chnum()]
+        v(bodysize * 0.2)
+        text(size: bodysize * 1.9, style: "italic", fill: rgb("#1c1c1c"))[#it.body]
+        v(bodysize * 1.5)
+T,
+            'business' => <<<'T'
+        text(size: bodysize * 0.75, tracking: 0.16em, weight: "semibold", fill: accent)[CHAPTER #chnum()]
+        v(bodysize * 0.3)
+        text(size: bodysize * 2, weight: "bold", fill: rgb("#1c1c1c"))[#it.body]
+        v(bodysize * 0.7)
+        line(length: 34pt, stroke: 3pt + accent)
+        v(bodysize * 1.5)
+T,
+            'poetry' => <<<'T'
+        align(center)[
+          #text(size: bodysize * 1.6, style: "italic", fill: rgb("#1c1c1c"))[#it.body]
+          #v(bodysize * 0.6)
+          #line(length: 18pt, stroke: 0.6pt + rgb("#999999"))
+        ]
+        v(bodysize * 1.8)
+T,
+            'workbook' => <<<'T'
+        text(size: bodysize * 0.75, tracking: 0.16em, weight: "semibold", fill: accent)[EXERCISE #chnum()]
+        v(bodysize * 0.3)
+        text(size: bodysize * 1.8, weight: "bold", fill: rgb("#1c1c1c"))[#it.body]
+        v(bodysize * 0.6)
+        line(length: 100%, stroke: 0.5pt + rgb("#d6d9de"))
+        v(bodysize * 1.3)
+T,
+            'quoteopen' => <<<'T'
+        text(size: bodysize * 0.75, tracking: 0.2em, fill: accent)[CHAPTER #chnum()]
+        v(bodysize * 0.3)
+        text(size: bodysize * 2, fill: rgb("#1c1c1c"))[#it.body]
+        v(bodysize * 0.6)
+        line(length: 30pt, stroke: 1.5pt + accent)
+        v(bodysize * 1.5)
+T,
             'booklet' => <<<'T'
         align(center)[
           #text(size: bodysize * 1.5, fill: rgb("#1c1c1c"))[#it.body]
