@@ -1498,6 +1498,45 @@ class Emails
         }
     }
 
+    /** A book was bought: the reader gets a receipt with the way back to the download, and the author hears about the sale. */
+    public static function bookSalePaid(\App\Models\BookSale $sale): void
+    {
+        $sale->loadMissing('book', 'author');
+        $title = $sale->book?->title ?: 'your book';
+        $price = '₦'.number_format($sale->amount / 100);
+        $back = '/buy/'.($sale->book?->share_token ?? '').'?paid='.$sale->reference;
+
+        if ($sale->buyer_email) {
+            try {
+                \Illuminate\Support\Facades\Notification::route('mail', $sale->buyer_email)->notify(new RezlifyEmail(
+                    'book_sale_buyer',
+                    "Your book: {$title}",
+                    'Thank you for your purchase',
+                    [
+                        "You bought \"{$title}\" for {$price}. Reference: {$sale->reference}.",
+                        'Use the button below to download your PDF. Keep this email: you can come back to the same page and download it again whenever you like.',
+                    ],
+                    'Download my book',
+                    $back,
+                ));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        self::send($sale->author, new RezlifyEmail(
+            'book_sale_author',
+            "You sold a copy of {$title}",
+            'You made a sale',
+            [
+                "Someone bought \"{$title}\" for {$price}.",
+                'You will receive ₦'.number_format($sale->author_amount / 100).' after Rezlify\'s fee. It is paid into your bank account shortly.',
+            ],
+            'See my sales',
+            '/account/website/books/'.$sale->sermon_book_id,
+        ));
+    }
+
     private static function send(?User $to, RezlifyEmail $email, bool $evenIfInactive = false): void
     {
         if (! $to || ! $to->email || (! $evenIfInactive && ! $to->isActive())) {

@@ -17,7 +17,7 @@ class SitePaymentController extends Controller
      * POST /api/webhooks/paystack: Paystack tells us a customer paid.
      * Checked by signature, then confirmed by asking Paystack directly; the notice's own numbers are never trusted.
      */
-    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments, GalleryPackPayments $packs, \App\Services\Payments\BookPayments $books, \App\Services\Payments\SitePublishPayments $publishing, \App\Services\Payments\SiteOrderPayouts $payouts): JsonResponse
+    public function paystack(Request $request, Paystack $paystack, SiteOrderPayments $payments, GalleryPackPayments $packs, \App\Services\Payments\BookPayments $books, \App\Services\Payments\BookSalePayments $bookSales, \App\Services\Payments\SitePublishPayments $publishing, \App\Services\Payments\SiteOrderPayouts $payouts): JsonResponse
     {
         if (! $paystack->validSignature($request->getContent(), $request->header('x-paystack-signature'))) {
             return response()->json(['ok' => false], 401);
@@ -35,6 +35,12 @@ class SitePaymentController extends Controller
             $bookPurchase = $reference !== '' ? \App\Models\SermonBookPurchase::query()->where('reference', $reference)->first() : null;
             if ($bookPurchase) {
                 $books->sync($bookPurchase);
+            }
+
+            // A reader buying a book.
+            $bookSale = $reference !== '' ? \App\Models\BookSale::query()->where('reference', $reference)->first() : null;
+            if ($bookSale) {
+                $bookSales->sync($bookSale);
             }
 
             $purchase = $reference !== '' ? SiteGalleryPurchase::query()->where('reference', $reference)->first() : null;
