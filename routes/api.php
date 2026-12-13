@@ -228,6 +228,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/books/{id}/images/{slot}', [\App\Http\Controllers\Api\SermonBookController::class, 'getImage'])->where(['id' => '[0-9]+', 'slot' => '[a-z]+']);
     Route::get('/me/books/{id}/pdf', [\App\Http\Controllers\Api\SermonBookController::class, 'pdf'])->where('id', '[0-9]+')->middleware('throttle:10,60,get-me-book-pdf');
     Route::post('/me/books/{id}/publish', [\App\Http\Controllers\Api\SermonBookPaymentController::class, 'buy'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-publish');
+    Route::put('/me/books/{id}/share', [\App\Http\Controllers\Api\SermonBookShareController::class, 'update'])->where('id', '[0-9]+')->middleware('throttle:60,60,put-me-book-share');
     Route::post('/me/books/payments/{reference}/check', [\App\Http\Controllers\Api\SermonBookPaymentController::class, 'check'])->where('reference', 'BK-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-book-payment-check');
     Route::get('/me/site/publishing', [\App\Http\Controllers\Api\SitePublishingController::class, 'index']);
     Route::post('/me/site/publish-payments', [\App\Http\Controllers\Api\SitePublishingController::class, 'pay'])->middleware('throttle:20,60,post-me-site-publish-payments');
@@ -522,3 +523,9 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
         Route::delete('/roles/{id}', [StaffController::class, 'deleteRole'])->whereNumber('id');
     });
 });
+
+// A shared sermon book: anyone with the link can read it (behind its PIN, if the author set one).
+Route::get('/public/books/{token}', [\App\Http\Controllers\Api\SermonBookShareController::class, 'meta'])->where('token', '[a-z0-9]{10}')->middleware('throttle:300,60,get-public-book');
+Route::get('/public/books/{token}/content', [\App\Http\Controllers\Api\SermonBookShareController::class, 'content'])->where('token', '[a-z0-9]{10}')->middleware('throttle:300,60,get-public-book-content');
+Route::get('/public/books/{token}/cover', [\App\Http\Controllers\Api\SermonBookShareController::class, 'cover'])->where('token', '[a-z0-9]{10}')->middleware('throttle:600,60,get-public-book-cover');
+Route::get('/public/books/{token}/pdf', [\App\Http\Controllers\Api\SermonBookShareController::class, 'pdf'])->where('token', '[a-z0-9]{10}')->middleware('throttle:20,60,get-public-book-pdf');

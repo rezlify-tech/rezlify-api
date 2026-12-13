@@ -32,11 +32,26 @@ class SermonBook extends Model
 
     protected $fillable = ['title', 'subtitle', 'author', 'design', 'settings', 'chapters', 'cover', 'back', 'audio_id'];
 
-    protected $casts = ['settings' => 'array', 'chapters' => 'array', 'cover' => 'array', 'back' => 'array', 'paid_at' => 'datetime'];
+    protected $casts = ['settings' => 'array', 'chapters' => 'array', 'cover' => 'array', 'back' => 'array', 'paid_at' => 'datetime', 'share_on' => 'boolean', 'share_pdf' => 'boolean'];
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** What the owner sees about this book's share link. Only a published book has one. */
+    public function shareInfo(): ?array
+    {
+        if ($this->paid_at === null) {
+            return null;
+        }
+
+        return [
+            'enabled' => (bool) $this->share_on,
+            'token' => $this->share_token,
+            'has_pin' => $this->share_pin !== null,
+            'allow_pdf' => (bool) $this->share_pdf,
+        ];
     }
 
     public function imageDir(): string
@@ -96,6 +111,7 @@ class SermonBook extends Model
             'has_print' => $this->imagePath('coverprint') !== null && $this->imagePath('backprint') !== null,
             'paid' => $this->paid_at !== null,
             'price' => self::PRICE_NAIRA,
+            'share' => $this->shareInfo(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }
