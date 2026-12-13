@@ -17,7 +17,7 @@ class SermonBookTidyController extends Controller
     public function start(Request $request, int $id): JsonResponse
     {
         $book = $this->mine($request, $id);
-        $data = $request->validate(['strength' => ['required', 'in:light,full']]);
+        $data = $request->validate(['strength' => ['required', 'in:light,full'], 'scripture' => ['sometimes', 'boolean']]);
 
         if ($book->ai_status === 'working' || $book->transcript_status === 'working') {
             return response()->json(['message' => 'This book is already being worked on. Please wait for it to finish.'], 422);
@@ -33,7 +33,8 @@ class SermonBookTidyController extends Controller
         $book->ai_status = 'working';
         $book->ai_progress = 0;
         $book->ai_error = null;
-        $book->ai_strength = $data['strength'];
+        // A trailing b means the Scripture passages are also put in (the column is short, so it is a letter).
+        $book->ai_strength = $data['strength'].(! empty($data['scripture']) ? 'b' : '');
         $book->ai_draft = null;
         $book->save();
 

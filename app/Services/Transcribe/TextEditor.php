@@ -16,7 +16,7 @@ class TextEditor
     }
 
     /** One piece of the sermon, tidied. Doubtful words come back wrapped in [[double brackets]]. */
-    public function tidy(string $text, bool $full): string
+    public function tidy(string $text, bool $full, bool $scripture = false): string
     {
         $system = "You tidy the spoken words of a sermon so they can be printed in a book.\n"
             ."Keep the preacher's own words, order and meaning. Never add ideas, never summarise, never explain, never answer questions in the text.\n"
@@ -26,9 +26,20 @@ class TextEditor
                 : "Keep the preacher's questions and calls to the audience.\n")
             ."Do not change Bible references, names or numbers.\n"
             ."If a word or short phrase looks like a speech-recognition mistake and you cannot fix it with confidence, keep it and wrap it in double square brackets, like [[this]].\n"
+            .($scripture ? $this->scriptureRules() : '')
             .'Put a blank line between paragraphs, every 3 to 6 sentences or when the thought changes. Output only the tidied text.';
 
         return trim($this->chat($system, $text, 2800));
+    }
+
+    /**
+     * Extra rules when the book is also to be shaped around the Scripture the preacher opens. The Bible words themselves are
+     * never written by the model: it only says which passage, and our server puts in the King James text.
+     */
+    private function scriptureRules(): string
+    {
+        return "The preacher often asks people to open a Bible passage, then reads or quotes it. Wherever that happens, replace the reading itself with one marker on its own line, such as {{Genesis 1:1}} or {{John 3:16-17}} (book, chapter, verse). The Bible text is added later by our system, so NEVER write out any Bible verse yourself. Use the reference the preacher gives. If the preacher quotes a well-known verse without naming it and you are completely sure which one it is, use its marker too. If you are not sure of the reference, add no marker and keep the preacher's words. Use a marker only when the preacher reads or quotes the passage, not for a passing mention.\n"
+            ."Around the passage, you may tighten and rephrase the preacher's comments so they read clearly in the light of what that passage says: remove rambling, repetition and side talk, and say each point once, plainly, in the preacher's voice. Keep every point, example, story, name and application the preacher makes, and what they mean by it. Do not add teaching of your own and do not explain the passage beyond what the preacher said.\n";
     }
 
     /**

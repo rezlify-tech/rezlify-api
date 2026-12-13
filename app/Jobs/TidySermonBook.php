@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\SermonBook;
 use App\Services\Transcribe\TextEditor;
 use App\Services\Transcribe\TranscribeFailed;
+use App\Support\Bible;
 use App\Support\Paragraphs;
 use App\Support\SpokenCleanup;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -30,7 +31,8 @@ class TidySermonBook
         }
 
         @set_time_limit(0);
-        $full = $book->ai_strength === 'full';
+        $full = in_array($book->ai_strength, ['full', 'fullb'], true);
+        $scripture = in_array($book->ai_strength, ['fullb', 'lightb'], true);
 
         try {
             $original = implode("\n\n", array_map(fn ($c) => (string) ($c['body'] ?? ''), (array) $book->chapters));
@@ -42,6 +44,7 @@ class TidySermonBook
             $paragraphs = [];
             $samples = [];
             $fallbacks = 0;
+            $scriptures = 0;
             $count = count($windows);
 
             foreach ($windows as $i => $window) {
@@ -49,16 +52,24 @@ class TidySermonBook
                     return; // discarded, or the book was deleted, while this ran
                 }
 
-                $tidied = $editor->tidy($window, $full);
+                $tidied = $editor->tidy($window, $full, $scripture);
                 $before = SpokenCleanup::wordCount($window);
-                $after = SpokenCleanup::wordCount(str_replace(['[[', ']]'], '', $tidied));
+                $after = SpokenCleanup::wordCount(str_replace(['[[', ']]'], '', Bible::strip($tidied)));
 
                 // A reply that lost most of the words, or added many, is not a tidy: keep the plain text and say so.
-                if ($tidied === '' || $after < $before * 0.45 || $after > $before * 1.15) {
+                // With scripture on, the preacher's reading is replaced by a marker and the comments are tightened, so more may go.
+                $least = $scripture ? 0.3 : 0.45;
+                if ($tidied === '' || $after < $before * $least || $after > $before * 1.15) {
                     $fallbacks++;
                     $tidied = Paragraphs::from($window);
                 } else {
-                    $samples[] = ['lost' => $before - $after, 'before' => Str::limit($window, 520), 'after' => Str::limit(str_replace(['[[', ']]'], ['⟦', '⟧'], $tidied), 520)];
+                    $samples[] = ['lost' => $before - $after, 'before' => Str::limit($window, 520), 'after' => Str::limit(preg_replace('/\{\{([^{}]+)\}\}/u', '[$1 goes here]', str_replace(['[[', ']]'], ['⟦', '⟧'], $tidied)), 520)];
+                }
+
+                if ($scripture) {
+                    $expanded = Bible::expand($tidied);
+                    $tidied = $expanded['text'];
+                    $scriptures += $expanded['added'];
                 }
 
                 foreach (preg_split('/\n\s*\n/u', $tidied) ?: [] as $p) {
@@ -96,6 +107,7 @@ class TidySermonBook
                 'words_after' => SpokenCleanup::wordCount(str_replace(['⟦', '⟧'], '', $joined)),
                 'doubts' => preg_match_all('/⟦[^⟧]*⟧/u', $joined),
                 'fallbacks' => $fallbacks,
+                'scriptures' => $scriptures,
                 'strength' => $full ? 'full' : 'light',
             ];
             $fresh->ai_status = 'ready';
