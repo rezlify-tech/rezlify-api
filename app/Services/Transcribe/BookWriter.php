@@ -147,7 +147,7 @@ class BookWriter
         $base = "Wherever the preacher reads or quotes a Bible passage, put one marker on its own line, such as {{Genesis 13:6}} or {{John 3:16-17}} (book, chapter, verse). The Bible text is added later by our system, so NEVER write out any Bible verse yourself. Use the reference the preacher gives; if the preacher quotes a well-known verse without naming it and you are completely sure which one it is, use its marker. If you are not sure, add no marker. ";
 
         return $addMore
-            ? $base."You may also add at most three supporting passages in this chapter that clearly teach the same point the preacher is making. Each must be short, at most four verses, and sit in the text right after the paragraph it supports, introduced by one sentence that says why it is there. Never gather supporting passages together in a section of their own. Add one only when you are certain the reference is real and says what you claim.\n"
+            ? $base."You may also add at most three supporting passages in this chapter that clearly teach the same point the preacher is making. Each must be short, at most four verses, and sit in the text right after the paragraph it supports, introduced by one sentence that says why it is there. That one sentence may only say what the verse itself says. Do not build any teaching, claim or explanation on an added passage that the preacher did not give, and never treat a garbled or doubtful phrase of the preacher's as a pointer to a verse. Never gather supporting passages together in a section of their own. Add one only when you are certain the reference is real and says what you claim.\n"
             : $base."Do not add any passage the preacher did not read or quote.\n";
     }
 
