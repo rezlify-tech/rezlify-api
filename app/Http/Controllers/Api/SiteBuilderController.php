@@ -227,6 +227,7 @@ class SiteBuilderController extends Controller
             'nav' => ['sometimes', 'nullable', 'array'],
             'nav.layout' => ['nullable', 'string', 'in:'.implode(',', \App\Support\SiteNav::LAYOUTS)],
             'nav.mobile' => ['nullable', 'string', 'in:'.implode(',', \App\Support\SiteNav::MOBILE)],
+            'nav.bg' => ['nullable', 'string', 'in:'.implode(',', \App\Support\SiteNav::BARS)],
             'nav.items' => ['nullable', 'array', 'max:'.\App\Support\SiteNav::MAX_ITEMS],
             'nav.items.*.id' => ['nullable', 'string', 'max:20'],
             'nav.items.*.kind' => ['required', 'string', 'in:page,link,button'],

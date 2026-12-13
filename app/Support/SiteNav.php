@@ -24,6 +24,9 @@ class SiteNav
 
     public const MOBILE = ['strip', 'full', 'drawer', 'dropdown', 'bottom'];
 
+    /** How the bar at the top is painted: its own fill (the default, not stored) or see-through. */
+    public const BARS = ['solid', 'clear'];
+
     /** The same rule as validLink, in the form the request validator takes. */
     public const LINK_RULE = '~^(rezlify:(shop|chat|whatsapp|call|email)|/[a-z0-9/_-]*|#[A-Za-z0-9_-]+|https?://\S+)$~i';
 
@@ -54,6 +57,9 @@ class SiteNav
         }
         if (in_array($input['mobile'] ?? null, self::MOBILE, true) && $input['mobile'] !== 'strip') {
             $out['mobile'] = $input['mobile'];
+        }
+        if (in_array($input['bg'] ?? null, self::BARS, true) && $input['bg'] !== 'solid') {
+            $out['bg'] = $input['bg'];
         }
 
         $used = [];
