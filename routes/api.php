@@ -219,6 +219,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/site/audios/{id}/download', [\App\Http\Controllers\Api\SiteAudioController::class, 'download'])->where('id', '[0-9]+')->middleware('throttle:60,60,get-me-site-audio-download');
     Route::patch('/me/site/audios/{id}', [\App\Http\Controllers\Api\SiteAudioController::class, 'update'])->where('id', '[0-9]+')->middleware('throttle:120,60,patch-me-site-audios');
     Route::delete('/me/site/audios/{id}', [\App\Http\Controllers\Api\SiteAudioController::class, 'destroy'])->where('id', '[0-9]+');
+    Route::get('/me/books', [\App\Http\Controllers\Api\SermonBookController::class, 'index']);
+    Route::post('/me/books', [\App\Http\Controllers\Api\SermonBookController::class, 'store'])->middleware('throttle:30,60,post-me-books');
+    Route::get('/me/books/{id}', [\App\Http\Controllers\Api\SermonBookController::class, 'show'])->where('id', '[0-9]+');
+    Route::patch('/me/books/{id}', [\App\Http\Controllers\Api\SermonBookController::class, 'update'])->where('id', '[0-9]+')->middleware('throttle:600,60,patch-me-books');
+    Route::delete('/me/books/{id}', [\App\Http\Controllers\Api\SermonBookController::class, 'destroy'])->where('id', '[0-9]+');
+    Route::put('/me/books/{id}/images/{slot}', [\App\Http\Controllers\Api\SermonBookController::class, 'putImage'])->where(['id' => '[0-9]+', 'slot' => '[a-z]+'])->middleware('throttle:120,60,put-me-book-image');
+    Route::get('/me/books/{id}/images/{slot}', [\App\Http\Controllers\Api\SermonBookController::class, 'getImage'])->where(['id' => '[0-9]+', 'slot' => '[a-z]+']);
     Route::get('/me/site/publishing', [\App\Http\Controllers\Api\SitePublishingController::class, 'index']);
     Route::post('/me/site/publish-payments', [\App\Http\Controllers\Api\SitePublishingController::class, 'pay'])->middleware('throttle:20,60,post-me-site-publish-payments');
     Route::post('/me/site/publish-payments/{reference}/check', [\App\Http\Controllers\Api\SitePublishingController::class, 'check'])->where('reference', 'PB-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-publish-payment-check');

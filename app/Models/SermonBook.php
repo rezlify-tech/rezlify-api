@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
+
+/** A sermon book: its chapters, page design, cover and back cover. */
+class SermonBook extends Model
+{
+    protected $table = 'sermon_books';
+
+    /** The page designs a book can use. */
+    public const DESIGNS = ['classic', 'modern', 'study', 'devotional', 'bold', 'booklet'];
+
+    /** Fonts for the pages, and the three text sizes. */
+    public const FONTS = ['auto', 'serif', 'sans'];
+
+    public const MAX_PER_PERSON = 30;
+
+    /** The pictures a cover can hold, each kept as one file. */
+    public const SLOTS = ['photo', 'photoalt', 'bg'];
+
+    public const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+    protected $fillable = ['title', 'subtitle', 'author', 'design', 'settings', 'chapters', 'cover', 'back', 'audio_id'];
+
+    protected $casts = ['settings' => 'array', 'chapters' => 'array', 'cover' => 'array', 'back' => 'array', 'paid_at' => 'datetime'];
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function imageDir(): string
+    {
+        return "sermon-books/{$this->user_id}/{$this->id}";
+    }
+
+    /** The file for a cover picture, whatever its type, or null. */
+    public function imagePath(string $slot): ?string
+    {
+        $disk = Storage::disk('local');
+        foreach (['jpg', 'png', 'webp'] as $ext) {
+            if ($disk->exists("{$this->imageDir()}/{$slot}.{$ext}")) {
+                return "{$this->imageDir()}/{$slot}.{$ext}";
+            }
+        }
+
+        return null;
+    }
+
+    public function forgetImage(string $slot): void
+    {
+        foreach (['jpg', 'png', 'webp'] as $ext) {
+            Storage::disk('local')->delete("{$this->imageDir()}/{$slot}.{$ext}");
+        }
+    }
+
+    public function forgetFiles(): void
+    {
+        Storage::disk('local')->deleteDirectory($this->imageDir());
+    }
+
+    public function words(): int
+    {
+        $n = 0;
+        foreach ($this->chapters ?? [] as $c) {
+            $n += str_word_count(strip_tags((string) ($c['body'] ?? '')));
+        }
+
+        return $n;
+    }
+
+    public function present(): array
+    {
+        return [
+            'id' => $this->id,
+            'title' => $this->title,
+            'subtitle' => $this->subtitle,
+            'author' => $this->author,
+            'design' => $this->design,
+            'settings' => $this->settings ?? ['accent' => '#2f6f8f', 'font' => 'auto', 'size' => 1],
+            'chapters' => $this->chapters ?? [],
+            'cover' => $this->cover,
+            'back' => $this->back ?? ['blurb' => '', 'bio' => '', 'church' => '', 'link' => ''],
+            'audio_id' => $this->audio_id,
+            'words' => $this->words(),
+            'paid' => $this->paid_at !== null,
+            'updated_at' => $this->updated_at?->toIso8601String(),
+        ];
+    }
+}
