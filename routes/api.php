@@ -211,6 +211,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/site/gallery-packs', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'index']);
     Route::post('/me/site/galleries/{id}/packs', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'buy'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-site-gallery-packs');
     Route::post('/me/site/gallery-packs/{reference}/check', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'check'])->where('reference', 'GP-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-gallery-pack-check');
+    Route::get('/me/site/audios', [\App\Http\Controllers\Api\SiteAudioController::class, 'index']);
+    Route::post('/me/site/audios/uploads', [\App\Http\Controllers\Api\SiteAudioController::class, 'start'])->middleware('throttle:30,60,post-me-site-audio-start');
+    Route::put('/me/site/audios/uploads/{upload}/{index}', [\App\Http\Controllers\Api\SiteAudioController::class, 'chunk'])->where(['upload' => '[a-z0-9]{26}', 'index' => '[0-9]+'])->middleware('throttle:1500,60,put-me-site-audio-chunk');
+    Route::post('/me/site/audios/uploads/{upload}/complete', [\App\Http\Controllers\Api\SiteAudioController::class, 'complete'])->where('upload', '[a-z0-9]{26}')->middleware('throttle:30,60,post-me-site-audio-complete');
+    Route::get('/me/site/audios/{id}', [\App\Http\Controllers\Api\SiteAudioController::class, 'show'])->where('id', '[0-9]+');
+    Route::get('/me/site/audios/{id}/download', [\App\Http\Controllers\Api\SiteAudioController::class, 'download'])->where('id', '[0-9]+')->middleware('throttle:60,60,get-me-site-audio-download');
+    Route::patch('/me/site/audios/{id}', [\App\Http\Controllers\Api\SiteAudioController::class, 'update'])->where('id', '[0-9]+')->middleware('throttle:120,60,patch-me-site-audios');
+    Route::delete('/me/site/audios/{id}', [\App\Http\Controllers\Api\SiteAudioController::class, 'destroy'])->where('id', '[0-9]+');
     Route::get('/me/site/publishing', [\App\Http\Controllers\Api\SitePublishingController::class, 'index']);
     Route::post('/me/site/publish-payments', [\App\Http\Controllers\Api\SitePublishingController::class, 'pay'])->middleware('throttle:20,60,post-me-site-publish-payments');
     Route::post('/me/site/publish-payments/{reference}/check', [\App\Http\Controllers\Api\SitePublishingController::class, 'check'])->where('reference', 'PB-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-publish-payment-check');
