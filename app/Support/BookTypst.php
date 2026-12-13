@@ -100,6 +100,8 @@ class BookTypst
         $o[] = '#let chn = counter("chn")';
         $o[] = '#let chnum(pad: false) = context { let n = chn.get().first(); if pad and n < 10 { "0" + str(n) } else { str(n) } }';
     
+        $o[] = '#set page(width: 432pt, height: 648pt, margin: 0pt)';
+
         // The cover.
         if ($cover) {
             $o[] = '#page(margin: 0pt, fill: none, header: none, footer: none)[#image('.self::str($cover).', width: 100%, height: 100%)]';
