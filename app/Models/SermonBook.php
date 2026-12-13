@@ -19,6 +19,9 @@ class SermonBook extends Model
 
     public const MAX_PER_PERSON = 30;
 
+    /** What publishing a book costs, once, in naira. */
+    public const PRICE_NAIRA = 1000;
+
     /** The pictures a cover can hold, each kept as one file. */
     public const SLOTS = ['photo', 'photoalt', 'bg'];
 
@@ -92,6 +95,7 @@ class SermonBook extends Model
             'words' => $this->words(),
             'has_print' => $this->imagePath('coverprint') !== null && $this->imagePath('backprint') !== null,
             'paid' => $this->paid_at !== null,
+            'price' => self::PRICE_NAIRA,
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }
