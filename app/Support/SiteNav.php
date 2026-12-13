@@ -25,7 +25,18 @@ class SiteNav
     public const MOBILE = ['strip', 'full', 'drawer', 'dropdown', 'bottom'];
 
     /** How the bar at the top is painted: its own fill (the default, not stored) or see-through. */
-    public const BARS = ['solid', 'clear'];
+    public const BARS = ['solid', 'clear', 'tint'];
+
+    public const HEIGHTS = ['slim', 'roomy'];
+
+    public const SIZES = ['sm', 'lg'];
+
+    public const CAPS = ['on', 'off'];
+
+    public const EDGES = ['line', 'shadow'];
+
+    /** A colour the owner picked: six hex digits, nothing else, so it can go straight into a style. */
+    public const COLOUR = '/^#[0-9a-f]{6}$/i';
 
     /** The same rule as validLink, in the form the request validator takes. */
     public const LINK_RULE = '~^(rezlify:(shop|chat|whatsapp|call|email)|/[a-z0-9/_-]*|#[A-Za-z0-9_-]+|https?://\S+)$~i';
@@ -60,6 +71,32 @@ class SiteNav
         }
         if (in_array($input['bg'] ?? null, self::BARS, true) && $input['bg'] !== 'solid') {
             $out['bg'] = $input['bg'];
+        }
+        // The look of the bar: each is kept only when it was chosen, so a site that never touched them keeps its design's own.
+        if (($out['bg'] ?? null) === 'tint') {
+            if (preg_match(self::COLOUR, (string) ($input['tint'] ?? ''))) {
+                $out['tint'] = strtolower($input['tint']);
+            }
+            $strength = (int) ($input['strength'] ?? 0);
+            if ($strength >= 10 && $strength < 100) {
+                $out['strength'] = $strength;
+            }
+            if (($input['blur'] ?? false) === true) {
+                $out['blur'] = true;
+            }
+        }
+        foreach (['ink', 'btn'] as $key) {
+            if (preg_match(self::COLOUR, (string) ($input[$key] ?? ''))) {
+                $out[$key] = strtolower($input[$key]);
+            }
+        }
+        foreach (['height' => self::HEIGHTS, 'size' => self::SIZES, 'caps' => self::CAPS, 'edge' => self::EDGES] as $key => $allowed) {
+            if (in_array($input[$key] ?? null, $allowed, true)) {
+                $out[$key] = $input[$key];
+            }
+        }
+        if (($input['sticky'] ?? false) === true) {
+            $out['sticky'] = true;
         }
 
         $used = [];
