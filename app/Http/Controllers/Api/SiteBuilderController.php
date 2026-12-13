@@ -417,6 +417,9 @@ class SiteBuilderController extends Controller
             'content' => ['sometimes', 'array'],
             'settings' => ['sometimes', 'array', 'max:20'],
         ]);
+        if (isset($data['content'])) {
+            $data['content'] = \App\Support\SectionRich::clean($data['content']);
+        }
         $this->checkSize($data['content'] ?? []);
         $this->checkSettings($data['settings'] ?? []);
 
@@ -443,6 +446,9 @@ class SiteBuilderController extends Controller
             'content' => ['sometimes', 'array'],
             'settings' => ['sometimes', 'array', 'max:20'],
         ]);
+        if (isset($data['content'])) {
+            $data['content'] = \App\Support\SectionRich::clean($data['content']);
+        }
         $this->checkSize($data['content'] ?? []);
         $this->checkSettings($data['settings'] ?? []);
 
