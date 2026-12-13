@@ -112,6 +112,11 @@ class SermonBook extends Model
             'paid' => $this->paid_at !== null,
             'price' => self::PRICE_NAIRA,
             'share' => $this->shareInfo(),
+            'transcript' => $this->transcript_status === null ? null : [
+                'status' => $this->transcript_status,
+                'progress' => (int) $this->transcript_progress,
+                'error' => $this->transcript_error,
+            ],
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }
