@@ -121,6 +121,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/site-templates', [\App\Http\Controllers\Api\SiteTemplateController::class, 'index']);
     Route::get('/site-templates/{key}/preview', [\App\Http\Controllers\Api\SiteTemplateController::class, 'preview'])->where('key', '[a-z0-9-]{2,40}');
     Route::get('/sites/{name}', [\App\Http\Controllers\Api\PublicSiteController::class, 'show'])->where('name', '[a-z0-9-]{3,30}');
+    Route::get('/audio-download', [\App\Http\Controllers\Api\SiteAudioPublicController::class, 'download'])->middleware('throttle:60,1,get-audio-download');
     Route::get('/previews/{token}', [\App\Http\Controllers\Api\SitePreviewController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:120,1,get-previews-token');
     // Its shop window and basket (no account needed).
     Route::get('/sites/{name}/albums', [\App\Http\Controllers\Api\SiteAlbumController::class, 'index'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:120,1,get-site-albums');
