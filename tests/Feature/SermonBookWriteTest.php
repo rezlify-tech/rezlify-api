@@ -11,7 +11,7 @@ use Laravel\Sanctum\Sanctum;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    config(['transcribe.driver' => 'groq', 'transcribe.groq.key' => 'gsk_test', 'transcribe.groq.base_url' => 'https://api.groq.com/openai/v1', 'transcribe.write_window_words' => 60]);
+    config(['bookwriter.provider' => 'groq', 'transcribe.driver' => 'groq', 'transcribe.groq.key' => 'gsk_test', 'transcribe.groq.base_url' => 'https://api.groq.com/openai/v1', 'transcribe.write_window_words' => 60]);
     $this->owner = User::factory()->create();
     Sanctum::actingAs($this->owner);
     BookWriter::$sleeper = fn (int $s) => null;
@@ -116,17 +116,17 @@ it('only lets the writer add verses of its own when the author turns that on, an
     $this->postJson("/api/me/books/{$id}/write/start", ['length' => 'shorter', 'chapters' => $plan['chapters']])->assertStatus(202);
     Http::assertSent(fn (HttpRequest $r) => str_contains($r['messages'][0]['content'], 'Do not add any passage the preacher did not read')
         && ! str_contains($r['messages'][0]['content'], 'supporting passages'));
-    $short = collect(Http::recorded())->map(fn ($p) => $p[0]['messages'][0]['content'])->first(fn ($s) => str_contains($s, 'one chapter of a printed'));
+    $short = collect(Http::recorded())->map(fn ($p) => $p[0]['messages'][0]['content'])->first(fn ($s) => str_contains($s, 'You are writing one chapter'));
 
     $this->postJson("/api/me/books/{$id}/tidy/discard")->assertOk();
     wrFake();
     $plan = wrPlan($this, $id);
     $this->postJson("/api/me/books/{$id}/write/start", ['length' => 'fuller', 'scripture' => true, 'chapters' => $plan['chapters']])->assertStatus(202);
     Http::assertSent(fn (HttpRequest $r) => str_contains($r['messages'][0]['content'], 'supporting passages'));
-    $full = collect(Http::recorded())->map(fn ($p) => $p[0]['messages'][0]['content'])->first(fn ($s) => str_contains($s, 'one chapter of a printed'));
+    $full = collect(Http::recorded())->map(fn ($p) => $p[0]['messages'][0]['content'])->first(fn ($s) => str_contains($s, 'You are writing one chapter'));
 
-    preg_match('/Write about (\d+) words/', (string) $short, $a);
-    preg_match('/Write about (\d+) words/', (string) $full, $b);
+    preg_match('/about (\d+) words\. That is long/', (string) $short, $a);
+    preg_match('/about (\d+) words\. That is long/', (string) $full, $b);
     expect((int) $b[1])->toBeGreaterThan((int) $a[1]);
 });
 
@@ -151,4 +151,82 @@ it('does not plan a book with too little text, and keeps other people out', func
     Sanctum::actingAs(User::factory()->create());
     $this->postJson("/api/me/books/{$own}/write/plan")->assertNotFound();
     $this->getJson("/api/me/books/{$own}/write")->assertNotFound();
+});
+
+/** The writing service gives a thin chapter the first time, and a full one when asked to expand it. */
+function wrFakeThin(): void
+{
+    Http::swap(new \Illuminate\Http\Client\Factory());
+    Http::fake(['api.groq.com/*' => function (HttpRequest $request) {
+        $system = $request['messages'][0]['content'];
+        if (str_contains($system, 'faithful notes')) {
+            $text = 'The grace of God enables a man.';
+        } elseif (str_contains($system, 'Answer with JSON only')) {
+            $text = '{"title":"Grace","subtitle":"","blurb":"","chapters":[{"title":"The same grace","points":[],"sources":[1,2,3,4]}]}';
+        } elseif (str_contains($system, 'too short')) {
+            $text = "The full chapter begins here.\n\n{{Genesis 13:6}}\n\n".str_repeat('Grace is God at work in you, producing results that no effort of yours could. ', 12);
+        } else {
+            $text = str_repeat('Grace is God at work in you. ', 13);
+        }
+
+        return Http::response(['choices' => [['message' => ['content' => $text]]]]);
+    }]);
+}
+
+it('asks for a thin chapter to be written again in full, and keeps the longer one', function () {
+    wrFakeThin();
+    $id = wrBook($this);
+    $plan = wrPlan($this, $id);
+
+    $this->postJson("/api/me/books/{$id}/write/start", ['length' => 'fuller', 'chapters' => $plan['chapters']])->assertStatus(202);
+
+    $draft = $this->getJson("/api/me/books/{$id}/tidy")->assertOk()->json('data');
+    expect($draft['chapters'])->toHaveCount(1)
+        ->and($draft['chapters'][0]['body'])->toContain('The full chapter begins here.')
+        ->and($draft['chapters'][0]['body'])->toContain('for their substance was great')
+        ->and($draft['fallbacks'])->toBe(0);
+});
+
+/** The writing service talks about "the preacher" and types a verse itself the first time, and is right the second time. */
+function wrFakeVoice(): void
+{
+    Http::swap(new \Illuminate\Http\Client\Factory());
+    Http::fake(['api.groq.com/*' => function (HttpRequest $request) {
+        $system = $request['messages'][0]['content'];
+        if (str_contains($system, 'faithful notes')) {
+            $text = 'The grace of God enables a man.';
+        } elseif (str_contains($system, 'Answer with JSON only')) {
+            $text = '{"title":"Grace","subtitle":"","blurb":"","chapters":[{"title":"The same grace","points":[],"sources":[1,2,3,4]}]}';
+        } elseif (str_contains($system, 'nobody is called that')) {
+            $text = 'I tell you that grace is God at work in you. '.str_repeat('It is God working in you to produce results. ', 12);
+        } else {
+            $text = "The preacher tells us that grace is God at work in you. ".str_repeat('It is God working in you to produce results. ', 12)
+                ."\n\n### Supporting Passages\n\n- **Genesis 13:6** – “And the land was not able to bear them.”\n";
+        }
+
+        return Http::response(['choices' => [['message' => ['content' => $text]]]]);
+    }]);
+}
+
+it('asks for the book to be in the teacher\'s own voice, and puts verses the writer typed out in from the King James text', function () {
+    wrFakeVoice();
+    $id = wrBook($this);
+    $plan = wrPlan($this, $id);
+
+    $this->postJson("/api/me/books/{$id}/write/start", ['length' => 'fuller', 'chapters' => $plan['chapters']])->assertStatus(202);
+
+    $body = $this->getJson("/api/me/books/{$id}/tidy")->assertOk()->json('data.chapters.0.body');
+    expect($body)->toContain('I tell you that grace is God at work in you.')
+        ->and($body)->not->toContain('The preacher')
+        ->and($body)->not->toContain('Supporting Passages');
+
+    // the same chapter with a typed-out verse: it is replaced by the real passage
+    wrFakeVoice();
+    $this->postJson("/api/me/books/{$id}/tidy/discard")->assertOk();
+    $plan = wrPlan($this, $id);
+    Http::swap(new \Illuminate\Http\Client\Factory());
+    Http::fake(['api.groq.com/*' => fn () => Http::response(['choices' => [['message' => ['content' => "I tell you about grace. ".str_repeat('God works in you to produce results. ', 12)."\n\n- **Genesis 13:6** – “And the land was not able to bear them.”\n"]]]])]);
+    $this->postJson("/api/me/books/{$id}/write/start", ['length' => 'fuller', 'chapters' => $plan['chapters']])->assertStatus(202);
+    $again = $this->getJson("/api/me/books/{$id}/tidy")->assertOk()->json('data.chapters.0.body');
+    expect($again)->toContain('for their substance was great');
 });

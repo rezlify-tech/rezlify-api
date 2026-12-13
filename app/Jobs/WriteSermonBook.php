@@ -6,6 +6,7 @@ use App\Models\SermonBook;
 use App\Services\Transcribe\BookWriter;
 use App\Services\Transcribe\TranscribeFailed;
 use App\Support\Bible;
+use App\Support\BookText;
 use App\Support\Paragraphs;
 use App\Support\SpokenCleanup;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -59,7 +60,23 @@ class WriteSermonBook
                 if ($text === '' || $words < $target * 0.25) {
                     $fallbacks++;
                     $text = Paragraphs::from($source);
+                } elseif ($words < $target * 0.6) {
+                    // The model wrote a summary. Ask once for the full chapter, and keep it only if it is longer.
+                    $longer = $writer->expand((string) $c['title'], $text, $source, $target);
+                    if (SpokenCleanup::wordCount(Bible::strip($longer)) > $words) {
+                        $text = $longer;
+                    }
                 }
+
+                // A book is in the author's own voice: if the model still wrote "the preacher says", ask once for it again.
+                if ($text !== '' && BookText::speaksOfPreacher($text)) {
+                    $again = $writer->ownVoice($text, $target);
+                    if ($again !== '' && ! BookText::speaksOfPreacher($again) && SpokenCleanup::wordCount($again) >= SpokenCleanup::wordCount($text) * 0.8) {
+                        $text = $again;
+                    }
+                }
+                // Verses the model typed out itself become markers, so the words come from our King James text.
+                $text = BookText::clean($text);
 
                 $expanded = Bible::expand($text);
                 $scriptures += $expanded['added'];

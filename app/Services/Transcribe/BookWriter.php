@@ -5,7 +5,7 @@ namespace App\Services\Transcribe;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Turns a spoken teaching into a written book with Groq's free writing models, in three small steps so each one fits
+ * Turns a spoken teaching into a written book with Gemini (the key already in .env for photo search) or, when there is no Gemini key, Groq's free writing models, in three small steps so each one fits
  * the free tier: notes on each part, a chapter plan the author can change, then one chapter at a time.
  * The Bible words are never written by the model: it only says which passage, and our server puts in the King James text.
  */
@@ -19,7 +19,15 @@ class BookWriter
 
     public static function enabled(): bool
     {
-        return TextEditor::enabled();
+        return self::provider() === 'gemini' ? true : TextEditor::enabled();
+    }
+
+    /** Gemini when its key is set (unless BOOK_WRITER=groq); otherwise Groq. */
+    public static function provider(): string
+    {
+        $want = (string) config('bookwriter.provider', 'auto');
+
+        return $want !== 'groq' && filled(config('rezlify.ai.gemini_key')) ? 'gemini' : 'groq';
     }
 
     /** Faithful notes on one part of the teaching. */
@@ -98,19 +106,40 @@ class BookWriter
     /** One chapter, written from the parts of the sermon it draws on. */
     public function chapter(string $title, array $points, string $source, int $targetWords, bool $scripture): string
     {
-        $system = "You turn the transcript of a spoken teaching into one chapter of a printed Christian book.\n"
-            ."Write in the preacher's own voice, speaking to the reader as \"you\", in clear, warm, authoritative teaching prose. Do not write \"the preacher said\".\n"
-            ."Keep every point, teaching and meaning the preacher gives. Never add teaching, examples, stories or facts the preacher did not give. Do not invent anything to fill gaps.\n"
-            ."Remove the preacher's calls to the audience (\"Are you following me?\", \"Did you get it?\", \"Look at me\"), repeated statements, side conversations, and interruptions. Fix speech-recognition mistakes and broken sentences.\n"
-            ."Rewrite the preacher's personal stories and illustrations as short narratives in their own paragraphs, keeping the facts and the lesson, without chatty detail. Leave out a story only when it has nothing to do with this chapter.\n"
-            ."Open the chapter with a short introduction, divide it with short subheadings written as ### Heading, and end with a brief conclusion. Put a blank line between paragraphs. Do not write the chapter title.\n"
-            ."If a word or short phrase looks like a speech-recognition mistake and you cannot fix it with confidence, keep it and wrap it in double square brackets, like [[this]].\n"
+        $system = "You are the author of a printed Christian teaching book. You are writing one chapter of it from the transcript of a sermon.\n"
+            ."Voice: the preacher's own, speaking to the reader as \"you\", in warm, clear, authoritative teaching prose. Never write \"the preacher said\".\n"
+            ."Length: this chapter must be about ".$targetWords." words. That is long, so write it in full. Open with an introduction of two or three paragraphs. Under each subheading (written as ### Heading) write several full paragraphs of three to five sentences, never a single sentence or a list of short points. Do not write bullet lists. Finish with a short closing paragraph. Never write a summary of the chapter, and never begin a paragraph with \"In summary\".\n"
+            ."Faithfulness: keep every point, teaching, example and story the preacher gives, and develop each one fully in your own sentences, using the preacher's own meaning. Never add teaching, examples, stories or facts the preacher did not give. Do not state facts about Bible people that the preacher did not say (for example who was whose brother or son); if you are not sure, stay with the preacher's words.\n"
+            ."Clean-up: remove the preacher's calls to the audience (\"Are you following me?\", \"Did you get it?\", \"Look at me\"), repeated statements, side conversations and interruptions. Fix broken sentences.\n"
+            ."Speech recognition makes mistakes. A name or word that appears once and does not fit (for example a person's name where the preacher is clearly saying \"a man\") is a mistake: never turn it into a character. Write what the preacher most likely meant, or if you cannot tell, keep the word and wrap it in double square brackets, like [[this]].\n"
+            ."Stories: rewrite the preacher's personal stories and illustrations as short narratives in their own paragraphs, keeping the facts and the lesson, without chatty detail. Leave one out only if it has nothing to do with this chapter.\n"
+            ."Do not write the chapter title.\n"
             .$this->scriptureRules($scripture)
-            .'Write about '.$targetWords.' words. Output only the chapter text.';
+            ."Output only the chapter text.";
 
         $pointList = $points === [] ? '' : "Points this chapter makes:\n- ".implode("\n- ", $points)."\n\n";
 
-        return trim($this->chat($system, 'Chapter title: '.$title."\n\n".$pointList."Transcript to draw on:\n".$source, min(3800, (int) ($targetWords * 2.2) + 400)));
+        return trim($this->chat($system, 'Chapter title: '.$title."\n\n".$pointList."Transcript to draw on:\n".$source, min(5000, (int) ($targetWords * 2.2) + 900)));
+    }
+
+    /** A chapter that came back too short, written again in full from the same transcript. */
+    public function expand(string $title, string $draft, string $source, int $targetWords): string
+    {
+        $system = "You are the author of a printed Christian teaching book. The draft of one chapter below is too short and reads like a summary.\n"
+            ."Rewrite it in full at about ".$targetWords." words. Keep everything in the draft, including its subheadings (### Heading), its {{Bible markers}} and any [[doubtful words]]. Add the preacher's points, illustrations, stories and explanations from the transcript that the draft left out, and develop each point in several full paragraphs of three to five sentences, in the preacher's voice, speaking to the reader as \"you\".\n"
+            ."Add nothing that is not in the transcript: no new teaching, examples or facts. Do not write lists or a summary. Do not write the chapter title. Output only the chapter text.";
+
+        return trim($this->chat($system, 'Chapter title: '.$title."\n\nDraft to expand:\n".$draft."\n\nTranscript:\n".$source, min(5000, (int) ($targetWords * 2.2) + 900)));
+    }
+
+    /** A chapter that talks about "the preacher", written again as the teacher speaking to the reader. */
+    public function ownVoice(string $text, int $targetWords): string
+    {
+        $system = "Below is one chapter of a printed Christian teaching book. It wrongly speaks about \"the preacher\", \"the speaker\" or \"the pastor\" as if someone else were teaching.\n"
+            ."Rewrite it so that nobody is called that. The author is the one teaching: write the same content directly to the reader as the teacher, with \"you\" for the reader and \"I\" or \"my\" where the text tells of the preacher's own experience.\n"
+            ."Keep all the content, its length, its subheadings (### Heading), its {{Bible markers}} and any [[doubtful words]]. Change nothing else and do not shorten it. Do not add anything. Output only the chapter text.";
+
+        return trim($this->chat($system, $text, min(5000, (int) ($targetWords * 2.2) + 900)));
     }
 
     private function scriptureRules(bool $addMore): string
@@ -118,7 +147,7 @@ class BookWriter
         $base = "Wherever the preacher reads or quotes a Bible passage, put one marker on its own line, such as {{Genesis 13:6}} or {{John 3:16-17}} (book, chapter, verse). The Bible text is added later by our system, so NEVER write out any Bible verse yourself. Use the reference the preacher gives; if the preacher quotes a well-known verse without naming it and you are completely sure which one it is, use its marker. If you are not sure, add no marker. ";
 
         return $addMore
-            ? $base."You may also add at most three supporting passages in this chapter that clearly teach the same point the preacher is making. Put each on its own line as a marker, after one sentence that says why it is there. Add one only when you are certain the reference is real and says what you claim.\n"
+            ? $base."You may also add at most three supporting passages in this chapter that clearly teach the same point the preacher is making. Each must be short, at most four verses, and sit in the text right after the paragraph it supports, introduced by one sentence that says why it is there. Never gather supporting passages together in a section of their own. Add one only when you are certain the reference is real and says what you claim.\n"
             : $base."Do not add any passage the preacher did not read or quote.\n";
     }
 
@@ -135,6 +164,10 @@ class BookWriter
 
     private function chat(string $system, string $user, int $maxTokens): string
     {
+        if (self::provider() === 'gemini') {
+            return $this->chatGemini($system, $user, $maxTokens);
+        }
+
         $cfg = (array) config('transcribe.groq');
         $model = (string) $cfg['chat_model'];
         $body = [
@@ -170,6 +203,65 @@ class BookWriter
             }
 
             return (string) $res->json('choices.0.message.content');
+        }
+    }
+
+    private function chatGemini(string $system, string $user, int $maxTokens): string
+    {
+        $model = (string) config('bookwriter.gemini_model', 'gemini-3-flash-preview');
+        $body = [
+            'systemInstruction' => ['parts' => [['text' => $system]]],
+            'contents' => [['role' => 'user', 'parts' => [['text' => $user]]]],
+            // Thinking tokens count against the limit, so leave room for them.
+            'generationConfig' => ['temperature' => 0.3, 'maxOutputTokens' => $maxTokens + 4000, 'thinkingConfig' => ['thinkingLevel' => 'low']],
+        ];
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent';
+        $retries = 0;
+
+        while (true) {
+            try {
+                $res = Http::withHeaders(['x-goog-api-key' => (string) config('rezlify.ai.gemini_key')])->timeout(180)->acceptJson()->post($url, $body);
+            } catch (\Throwable $e) {
+                report($e);
+                throw new TranscribeFailed('We could not reach the writing service. Please try again in a moment.');
+            }
+
+            // Busy or over the limit: wait the time Google suggests, then try again.
+            if (in_array($res->status(), [429, 500, 503], true)) {
+                if (++$retries > 6) {
+                    throw new TranscribeFailed('The writing service is busy right now. Please try again in a little while.');
+                }
+                $delay = 20;
+                foreach ((array) $res->json('error.details', []) as $detail) {
+                    if (isset($detail['retryDelay']) && (float) $detail['retryDelay'] > 0) {
+                        $delay = (int) ceil((float) $detail['retryDelay']);
+                    }
+                }
+                $this->wait(min($delay, 90));
+
+                continue;
+            }
+
+            // Some models do not take the thinking setting: try once more without it.
+            if ($res->status() === 400 && isset($body['generationConfig']['thinkingConfig'])) {
+                unset($body['generationConfig']['thinkingConfig']);
+
+                continue;
+            }
+
+            if ($res->failed()) {
+                report(new \RuntimeException('Book writing (Gemini) failed with status '.$res->status().': '.mb_substr($res->body(), 0, 300)));
+                throw new TranscribeFailed(in_array($res->status(), [401, 403], true) ? 'The writing service is not set up correctly. Please tell support.' : 'The book could not be written. Please try again.');
+            }
+
+            $text = '';
+            foreach ((array) $res->json('candidates.0.content.parts', []) as $part) {
+                if (isset($part['text']) && empty($part['thought'])) {
+                    $text .= $part['text'];
+                }
+            }
+
+            return $text;
         }
     }
 
