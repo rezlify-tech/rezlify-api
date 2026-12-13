@@ -228,6 +228,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/books/{id}/images/{slot}', [\App\Http\Controllers\Api\SermonBookController::class, 'getImage'])->where(['id' => '[0-9]+', 'slot' => '[a-z]+']);
     Route::get('/me/books/{id}/pdf', [\App\Http\Controllers\Api\SermonBookController::class, 'pdf'])->where('id', '[0-9]+')->middleware('throttle:10,60,get-me-book-pdf');
     Route::post('/me/books/{id}/publish', [\App\Http\Controllers\Api\SermonBookPaymentController::class, 'buy'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-publish');
+    Route::post('/me/books/{id}/tidy', [\App\Http\Controllers\Api\SermonBookTidyController::class, 'start'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-tidy');
+    Route::get('/me/books/{id}/tidy', [\App\Http\Controllers\Api\SermonBookTidyController::class, 'show'])->where('id', '[0-9]+')->middleware('throttle:120,60,get-me-book-tidy');
+    Route::post('/me/books/{id}/tidy/accept', [\App\Http\Controllers\Api\SermonBookTidyController::class, 'accept'])->where('id', '[0-9]+')->middleware('throttle:60,60,post-me-book-tidy-accept');
+    Route::post('/me/books/{id}/tidy/discard', [\App\Http\Controllers\Api\SermonBookTidyController::class, 'discard'])->where('id', '[0-9]+')->middleware('throttle:60,60,post-me-book-tidy-discard');
     Route::post('/me/books/from-audio', [\App\Http\Controllers\Api\SermonBookTranscribeController::class, 'fromAudio'])->middleware('throttle:10,60,post-me-book-from-audio');
     Route::post('/me/books/{id}/transcript/retry', [\App\Http\Controllers\Api\SermonBookTranscribeController::class, 'retry'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-transcript-retry');
     Route::put('/me/books/{id}/share', [\App\Http\Controllers\Api\SermonBookShareController::class, 'update'])->where('id', '[0-9]+')->middleware('throttle:60,60,put-me-book-share');

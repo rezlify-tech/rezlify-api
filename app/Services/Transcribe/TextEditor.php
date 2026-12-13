@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Services\Transcribe;
+
+use Illuminate\Support\Facades\Http;
+
+/** Tidies a spoken sermon with Groq's free writing models. Behind one class, so another service can replace it later. */
+class TextEditor
+{
+    /** Tests set this so a "wait and try again" does not really wait. */
+    public static ?\Closure $sleeper = null;
+
+    public static function enabled(): bool
+    {
+        return SpeechToText::enabled();
+    }
+
+    /** One piece of the sermon, tidied. Doubtful words come back wrapped in [[double brackets]]. */
+    public function tidy(string $text, bool $full): string
+    {
+        $system = "You tidy the spoken words of a sermon so they can be printed in a book.\n"
+            ."Keep the preacher's own words, order and meaning. Never add ideas, never summarise, never explain, never answer questions in the text.\n"
+            ."Remove spoken fillers (okay, huh, eh, you know), repeated words, stutters and false starts. Join broken sentences. Fix punctuation, capital letters and spelling.\n"
+            .($full
+                ? "Also remove the preacher's calls to the audience, such as \"Are you following me?\", \"Did you get it?\", \"Look at me\", and \"Praise God\" when used as filler. Keep real questions that make a point.\n"
+                : "Keep the preacher's questions and calls to the audience.\n")
+            ."Do not change Bible references, names or numbers.\n"
+            ."If a word or short phrase looks like a speech-recognition mistake and you cannot fix it with confidence, keep it and wrap it in double square brackets, like [[this]].\n"
+            .'Put a blank line between paragraphs, every 3 to 6 sentences or when the thought changes. Output only the tidied text.';
+
+        return trim($this->chat($system, $text, 2800));
+    }
+
+    /**
+     * Where the chapters start. $paragraphs are the tidied paragraphs in order.
+     *
+     * @param  list<string>  $paragraphs
+     * @return array{title: string, blurb: string, chapters: list<array{start: int, title: string}>}
+     */
+    public function outline(array $paragraphs): array
+    {
+        $lines = [];
+        foreach ($paragraphs as $i => $p) {
+            $words = preg_split('/\s+/u', trim($p)) ?: [];
+            $lines[] = ($i + 1).'. '.implode(' ', array_slice($words, 0, 22));
+        }
+
+        $system = "You help turn a sermon into a book. You get the sermon as numbered paragraphs (only the opening words of each).\n"
+            ."Choose where the chapters start, so each chapter is one part of the sermon (a Scripture passage, a point, a story). Use between 3 and 12 chapters, fewer for a short sermon. Give each chapter a short title in the preacher's own words where you can.\n"
+            ."Also write a short title for the whole book, and a back-cover blurb of 2 or 3 sentences that is true to the sermon.\n"
+            .'Answer with JSON only, in exactly this shape: {"title":"...","blurb":"...","chapters":[{"start":1,"title":"..."}]} where start is the paragraph number the chapter begins at, and the first chapter starts at 1.';
+
+        $answer = $this->chat($system, implode("\n", $lines), 1800);
+        if (! preg_match('/\{.*\}/s', $answer, $m)) {
+            return ['title' => '', 'blurb' => '', 'chapters' => []];
+        }
+        $data = json_decode($m[0], true);
+        if (! is_array($data)) {
+            return ['title' => '', 'blurb' => '', 'chapters' => []];
+        }
+
+        $chapters = [];
+        foreach ((array) ($data['chapters'] ?? []) as $c) {
+            if (is_array($c) && isset($c['start']) && is_numeric($c['start'])) {
+                $chapters[] = ['start' => (int) $c['start'], 'title' => trim((string) ($c['title'] ?? ''))];
+            }
+        }
+
+        return ['title' => trim((string) ($data['title'] ?? '')), 'blurb' => trim((string) ($data['blurb'] ?? '')), 'chapters' => $chapters];
+    }
+
+    private function chat(string $system, string $user, int $maxTokens): string
+    {
+        $cfg = (array) config('transcribe.groq');
+        $model = (string) $cfg['chat_model'];
+        $body = [
+            'model' => $model,
+            'temperature' => 0.2,
+            'max_completion_tokens' => $maxTokens,
+            'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $user]],
+        ];
+        if (str_starts_with($model, 'openai/gpt-oss')) {
+            $body['reasoning_effort'] = 'low';
+        }
+
+        for ($try = 0;; $try++) {
+            try {
+                $res = Http::withToken((string) $cfg['key'])->timeout(180)->acceptJson()->post(rtrim((string) $cfg['base_url'], '/').'/chat/completions', $body);
+            } catch (\Throwable $e) {
+                report($e);
+                throw new TranscribeFailed('We could not reach the writing service. Please try again in a moment.');
+            }
+
+            // The free tier limits how much text it handles per minute: wait as told, a few times, then give up kindly.
+            if ($res->status() === 429) {
+                if ($try >= 6) {
+                    throw new TranscribeFailed('The free writing service is busy right now. Please try again in about an hour.');
+                }
+                $wait = (int) ceil((float) $res->header('retry-after'));
+                $this->wait($wait > 0 ? min($wait, 90) : 20);
+
+                continue;
+            }
+            if ($res->failed()) {
+                report(new \RuntimeException('Tidy failed with status '.$res->status().': '.mb_substr($res->body(), 0, 300)));
+                throw new TranscribeFailed($res->status() === 401 ? 'The writing service is not set up correctly. Please tell support.' : 'The text could not be tidied. Please try again.');
+            }
+
+            return (string) $res->json('choices.0.message.content');
+        }
+    }
+
+    private function wait(int $seconds): void
+    {
+        if (self::$sleeper) {
+            (self::$sleeper)($seconds);
+
+            return;
+        }
+        sleep($seconds);
+    }
+}

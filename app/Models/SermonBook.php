@@ -32,7 +32,7 @@ class SermonBook extends Model
 
     protected $fillable = ['title', 'subtitle', 'author', 'design', 'settings', 'chapters', 'cover', 'back', 'audio_id'];
 
-    protected $casts = ['settings' => 'array', 'chapters' => 'array', 'cover' => 'array', 'back' => 'array', 'paid_at' => 'datetime', 'share_on' => 'boolean', 'share_pdf' => 'boolean'];
+    protected $casts = ['settings' => 'array', 'chapters' => 'array', 'cover' => 'array', 'back' => 'array', 'paid_at' => 'datetime', 'share_on' => 'boolean', 'share_pdf' => 'boolean', 'ai_draft' => 'array'];
 
     public function user(): BelongsTo
     {
@@ -112,6 +112,11 @@ class SermonBook extends Model
             'paid' => $this->paid_at !== null,
             'price' => self::PRICE_NAIRA,
             'share' => $this->shareInfo(),
+            'tidy' => $this->ai_status === null ? null : [
+                'status' => $this->ai_status,
+                'progress' => (int) $this->ai_progress,
+                'error' => $this->ai_error,
+            ],
             'transcript' => $this->transcript_status === null ? null : [
                 'status' => $this->transcript_status,
                 'progress' => (int) $this->transcript_progress,
