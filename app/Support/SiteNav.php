@@ -73,6 +73,11 @@ class SiteNav
                 continue;
             }
 
+            // The picture for the bottom bar on a phone: the key of one of the icons.
+            if ($kind !== 'button' && preg_match('/^[a-z0-9-]{1,30}$/', (string) ($row['icon'] ?? ''))) {
+                $item['icon'] = $row['icon'];
+            }
+
             if ($kind === 'button') {
                 $buttons++;
                 $item['style'] = ($row['style'] ?? null) === 'outline' ? 'outline' : 'filled';

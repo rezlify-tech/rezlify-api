@@ -230,6 +230,7 @@ class SiteBuilderController extends Controller
             'nav.items' => ['nullable', 'array', 'max:'.\App\Support\SiteNav::MAX_ITEMS],
             'nav.items.*.id' => ['nullable', 'string', 'max:20'],
             'nav.items.*.kind' => ['required', 'string', 'in:page,link,button'],
+            'nav.items.*.icon' => ['nullable', 'string', 'max:30', 'regex:/^[a-z0-9-]+$/'],
             'nav.items.*.page' => ['nullable', 'string', 'max:60'],
             'nav.items.*.label' => ['nullable', 'string', 'max:40'],
             'nav.items.*.link' => ['nullable', 'string', 'max:300', 'regex:'.\App\Support\SiteNav::LINK_RULE],
