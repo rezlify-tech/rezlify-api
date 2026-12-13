@@ -74,3 +74,25 @@ it('keeps the section size limit when formatting is added', function () {
     $this->patchJson('/api/me/site/sections/'.$section->id, ['content' => ['title' => 'x', 'rich' => ['title' => $few]]])->assertOk();
     expect(count($section->fresh()->content['rich']['title']))->toBe(60);
 });
+
+it('keeps the looks of words inside list items and cleans them the same way', function () {
+    $clean = SectionRich::clean(['title' => 'Events', 'items' => [
+        ['name' => 'Revival', 'rich' => ['name' => [['t' => 'Rev', 'c' => '#DC2626', 'x' => 'evil'], ['t' => 'ival']], 'other' => [['t' => 'plain']]]],
+        ['name' => 'Plain night'],
+        'not an item',
+    ]]);
+
+    expect($clean['items'][0]['rich'])->toBe(['name' => [['t' => 'Rev', 'c' => '#dc2626'], ['t' => 'ival']]]);
+    expect($clean['items'][1])->toBe(['name' => 'Plain night']);
+    expect($clean['items'][2])->toBe('not an item');
+});
+
+it('saves formatted words inside a list item', function () {
+    [, $section] = richSection();
+
+    $this->patchJson('/api/me/site/sections/'.$section->id, ['content' => [
+        'items' => [['name' => 'Revival night', 'rich' => ['name' => [['t' => 'Revival', 'w' => 800], ['t' => ' night']]]]],
+    ]])->assertOk();
+
+    expect($section->fresh()->content['items'][0]['rich']['name'][0])->toBe(['t' => 'Revival', 'w' => 800]);
+});

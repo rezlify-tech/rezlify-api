@@ -22,10 +22,28 @@ class SectionRich
 
     private const MAX_RUNS = 60;
 
+    private const MAX_ITEMS = 200;
+
     private const MAX_TEXT = 2000;
 
     /** The section's content with its `rich` part cleaned. Anything that is not a known look is dropped. */
     public static function clean(array $content): array
+    {
+        // Each item of a list (an event, a pastor…) can carry the same kind of note for its own words.
+        if (isset($content['items']) && is_array($content['items'])) {
+            foreach (array_slice(array_keys($content['items']), 0, self::MAX_ITEMS) as $at) {
+                $item = $content['items'][$at];
+                if (is_array($item) && array_key_exists('rich', $item)) {
+                    $content['items'][$at] = self::cleanFields($item);
+                }
+            }
+        }
+
+        return self::cleanFields($content);
+    }
+
+    /** One object's own `rich` note, cleaned. */
+    private static function cleanFields(array $content): array
     {
         if (! array_key_exists('rich', $content)) {
             return $content;
