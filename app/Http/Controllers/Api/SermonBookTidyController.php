@@ -62,7 +62,7 @@ class SermonBookTidyController extends Controller
         }
 
         $book->chapters = $draft['chapters'];
-        $back = (array) ($book->back ?? []);
+        $back = array_merge(['blurb' => '', 'bio' => '', 'church' => '', 'link' => ''], (array) ($book->back ?? []));
         if (trim((string) ($back['blurb'] ?? '')) === '' && ! empty($draft['blurb'])) {
             $back['blurb'] = $draft['blurb'];
             $book->back = $back;
