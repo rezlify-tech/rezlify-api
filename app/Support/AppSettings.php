@@ -176,6 +176,31 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 168,
                 'default' => 24,
             ],
+            'book_sale_fee_percent' => [
+                'group' => 'Book sales',
+                'label' => 'Rezlify fee on book sales (%)',
+                'hint' => 'Kept from the price when a reader buys a book from an author\'s website. The rest goes to the author.',
+                'type' => 'decimal', 'min' => 0, 'max' => 30,
+                'default' => 5,
+            ],
+            'book_sale_fee_payer' => [
+                'group' => 'Book sales',
+                'label' => 'Who pays Paystack\'s charge on a book sale',
+                'hint' => 'Paystack charges Rezlify for every card payment. Choose whether that comes out of the author\'s share or Rezlify absorbs it.',
+                'type' => 'choice',
+                'options' => [
+                    'author' => 'The author (taken from their share)',
+                    'rezlify' => 'Rezlify (the author gets the price minus the fee above)',
+                ],
+                'default' => 'author',
+            ],
+            'book_sale_release_hours' => [
+                'group' => 'Book sales',
+                'label' => 'Hours before the author is paid',
+                'hint' => 'After a reader pays, Rezlify waits this long, then pays the author. 0 pays straight away.',
+                'type' => 'integer', 'min' => 0, 'max' => 168,
+                'default' => 24,
+            ],
             'site_enquiry_reminder_hours' => [
                 'group' => 'Website orders',
                 'label' => 'Hours before we remind a business of an enquiry',

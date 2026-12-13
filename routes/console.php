@@ -21,6 +21,7 @@ Schedule::command('payouts:retry')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('siteorders:expire')->everyFiveMinutes()->withoutOverlapping();
 // ...and pay the businesses for paid orders that are done (also retries failed transfers).
 Schedule::command('siteorders:payout')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('booksales:payout')->everyFifteenMinutes()->withoutOverlapping();
 // ...and send customers their money back when an order they paid for could not be filled.
 Schedule::command('siteorders:refund')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('siteenquiries:remind')->everyFifteenMinutes()->withoutOverlapping();
