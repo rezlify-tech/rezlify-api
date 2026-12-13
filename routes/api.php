@@ -226,6 +226,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::delete('/me/books/{id}', [\App\Http\Controllers\Api\SermonBookController::class, 'destroy'])->where('id', '[0-9]+');
     Route::put('/me/books/{id}/images/{slot}', [\App\Http\Controllers\Api\SermonBookController::class, 'putImage'])->where(['id' => '[0-9]+', 'slot' => '[a-z]+'])->middleware('throttle:120,60,put-me-book-image');
     Route::get('/me/books/{id}/images/{slot}', [\App\Http\Controllers\Api\SermonBookController::class, 'getImage'])->where(['id' => '[0-9]+', 'slot' => '[a-z]+']);
+    Route::get('/me/books/{id}/pdf', [\App\Http\Controllers\Api\SermonBookController::class, 'pdf'])->where('id', '[0-9]+')->middleware('throttle:10,60,get-me-book-pdf');
     Route::get('/me/site/publishing', [\App\Http\Controllers\Api\SitePublishingController::class, 'index']);
     Route::post('/me/site/publish-payments', [\App\Http\Controllers\Api\SitePublishingController::class, 'pay'])->middleware('throttle:20,60,post-me-site-publish-payments');
     Route::post('/me/site/publish-payments/{reference}/check', [\App\Http\Controllers\Api\SitePublishingController::class, 'check'])->where('reference', 'PB-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-publish-payment-check');

@@ -22,6 +22,9 @@ class SermonBook extends Model
     /** The pictures a cover can hold, each kept as one file. */
     public const SLOTS = ['photo', 'photoalt', 'bg'];
 
+    /** The finished front and back cover pictures made by the browser for the PDF. They are not part of the cover design. */
+    public const PRINT_SLOTS = ['coverprint', 'backprint'];
+
     public const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
     protected $fillable = ['title', 'subtitle', 'author', 'design', 'settings', 'chapters', 'cover', 'back', 'audio_id'];
@@ -87,6 +90,7 @@ class SermonBook extends Model
             'back' => $this->back ?? ['blurb' => '', 'bio' => '', 'church' => '', 'link' => ''],
             'audio_id' => $this->audio_id,
             'words' => $this->words(),
+            'has_print' => $this->imagePath('coverprint') !== null && $this->imagePath('backprint') !== null,
             'paid' => $this->paid_at !== null,
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
