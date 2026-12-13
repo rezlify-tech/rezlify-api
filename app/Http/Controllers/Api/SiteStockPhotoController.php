@@ -13,10 +13,12 @@ use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
- * Stock photos for the builder's photo slots, from Pexels. The key stays on the server.
+ * Stock photos for the builder's photo slots, from Pixabay. The key stays on the server.
  *
- *   GET  /api/me/site/stock-photos?q=&page=&orientation=   one page of results (the newest picks when there is no search)
+ *   GET  /api/me/site/stock-photos?q=&page=&orientation=   one page of results (popular picks when there is no search)
  *   POST /api/me/site/stock-photos/use   { id }            saves one photo on our own storage and answers like a normal upload
+ *
+ * Pixabay asks for results to be cached for 24 hours and for photos to be copied to our own storage, not hot-linked. Both are done here.
  */
 class SiteStockPhotoController extends Controller
 {
@@ -27,7 +29,7 @@ class SiteStockPhotoController extends Controller
         OwnerSite::resolve($request);
         $data = $request->validate([
             'q' => ['nullable', 'string', 'max:60'],
-            'page' => ['nullable', 'integer', 'min:1', 'max:40'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:20'],
             'orientation' => ['nullable', 'in:landscape,portrait,square'],
         ]);
 
@@ -37,36 +39,32 @@ class SiteStockPhotoController extends Controller
 
         $q = trim((string) ($data['q'] ?? ''));
         $page = (int) ($data['page'] ?? 1);
-        $params = ['per_page' => self::PER_PAGE, 'page' => $page];
+        $params = ['image_type' => 'photo', 'safesearch' => 'true', 'per_page' => self::PER_PAGE, 'page' => $page];
         if ($q !== '') {
-            $params['query'] = $q;
-            if (! empty($data['orientation'])) {
-                $params['orientation'] = $data['orientation'];
-            }
+            $params['q'] = $q;
         }
-        $path = $q !== '' ? '/search' : '/curated';
+        if (! empty($data['orientation']) && $data['orientation'] !== 'square') {
+            $params['orientation'] = $data['orientation'] === 'portrait' ? 'vertical' : 'horizontal';
+        }
 
-        $body = Cache::remember('pexels:'.md5($path.json_encode($params)), now()->addMinutes(15), function () use ($path, $params) {
-            $response = $this->pexels()->get($path, $params);
-
-            return $response->successful() ? $response->json() : null;
-        });
-
+        $body = $this->fetch($params);
         if (! is_array($body)) {
             return response()->json(['message' => 'We could not reach the photo library. Please try again.'], 502);
         }
 
-        $photos = collect($body['photos'] ?? [])->map(fn (array $p) => [
+        $photos = collect($body['hits'] ?? [])->map(fn (array $p) => [
             'id' => $p['id'],
-            'thumb' => $p['src']['medium'] ?? $p['src']['small'] ?? null,
-            'alt' => (string) ($p['alt'] ?? ''),
-            'photographer' => (string) ($p['photographer'] ?? ''),
-            'page_url' => $p['url'] ?? null,
-            'width' => $p['width'] ?? null,
-            'height' => $p['height'] ?? null,
+            'thumb' => $p['webformatURL'] ?? $p['previewURL'] ?? null,
+            'alt' => (string) ($p['tags'] ?? ''),
+            'photographer' => (string) ($p['user'] ?? ''),
+            'page_url' => $p['pageURL'] ?? null,
+            'width' => $p['imageWidth'] ?? null,
+            'height' => $p['imageHeight'] ?? null,
         ])->filter(fn (array $p) => $p['thumb'])->values()->all();
 
-        return response()->json(['data' => $photos, 'page' => $page, 'has_more' => ! empty($body['next_page']), 'enabled' => true]);
+        $total = (int) ($body['totalHits'] ?? 0);
+
+        return response()->json(['data' => $photos, 'page' => $page, 'has_more' => $total > $page * self::PER_PAGE, 'enabled' => true]);
     }
 
     public function use(Request $request): JsonResponse
@@ -79,14 +77,11 @@ class SiteStockPhotoController extends Controller
         }
 
         try {
-            // The address comes from Pexels itself, never from the browser.
-            $meta = $this->pexels()->get('/photos/'.$data['id']);
-            if (! $meta->successful()) {
-                return response()->json(['message' => 'That photo is not available any more. Pick another.'], 422);
-            }
-            $photo = $meta->json();
-            $source = (string) ($photo['src']['large2x'] ?? $photo['src']['large'] ?? '');
-            if (parse_url($source, PHP_URL_HOST) !== 'images.pexels.com') {
+            // The address comes from Pixabay itself, never from the browser.
+            $body = $this->fetch(['id' => $data['id']]);
+            $photo = is_array($body) ? ($body['hits'][0] ?? null) : null;
+            $source = is_array($photo) ? (string) ($photo['largeImageURL'] ?? $photo['webformatURL'] ?? '') : '';
+            if ($source === '' || parse_url($source, PHP_URL_HOST) !== 'pixabay.com' && ! str_ends_with((string) parse_url($source, PHP_URL_HOST), '.pixabay.com')) {
                 return response()->json(['message' => 'That photo is not available any more. Pick another.'], 422);
             }
 
@@ -100,13 +95,13 @@ class SiteStockPhotoController extends Controller
             return response()->json(['message' => 'We could not fetch that photo. Please try again.'], 502);
         }
 
-        $tmp = tempnam(sys_get_temp_dir(), 'px');
+        $tmp = tempnam(sys_get_temp_dir(), 'pb');
         file_put_contents($tmp, $image->body());
         try {
             if (@getimagesize($tmp) === false) {
                 return response()->json(['message' => 'That photo could not be used. Pick another.'], 422);
             }
-            $saved = ImageStore::store(new UploadedFile($tmp, 'pexels-'.$data['id'].'.jpg', null, null, true), "sites/{$site->id}/sections");
+            $saved = ImageStore::store(new UploadedFile($tmp, 'pixabay-'.$data['id'].'.jpg', null, null, true), "sites/{$site->id}/sections");
         } finally {
             @unlink($tmp);
         }
@@ -115,19 +110,32 @@ class SiteStockPhotoController extends Controller
             'url' => ImageStore::url($saved['path']),
             'width' => $saved['width'],
             'height' => $saved['height'],
-            'credit' => ['photographer' => (string) ($photo['photographer'] ?? ''), 'url' => $photo['url'] ?? null],
+            'credit' => ['photographer' => (string) ($photo['user'] ?? ''), 'url' => $photo['pageURL'] ?? null],
         ]], 201);
+    }
+
+    /** One call to Pixabay, kept for 24 hours as their rules ask. Failures are not kept. */
+    private function fetch(array $params): ?array
+    {
+        $cacheKey = 'pixabay:'.md5(json_encode($params));
+        $hit = Cache::get($cacheKey);
+        if (is_array($hit)) {
+            return $hit;
+        }
+
+        $response = Http::timeout(10)->acceptJson()->get((string) config('pixabay.base_url'), ['key' => $this->key()] + $params);
+        $body = $response->successful() ? $response->json() : null;
+        if (is_array($body)) {
+            Cache::put($cacheKey, $body, now()->addDay());
+        }
+
+        return is_array($body) ? $body : null;
     }
 
     private function key(): ?string
     {
-        $key = config('pexels.key');
+        $key = config('pixabay.key');
 
         return is_string($key) && $key !== '' ? $key : null;
-    }
-
-    private function pexels()
-    {
-        return Http::baseUrl(rtrim((string) config('pexels.base_url'), '/'))->withHeaders(['Authorization' => (string) $this->key()])->timeout(10)->acceptJson();
     }
 }
