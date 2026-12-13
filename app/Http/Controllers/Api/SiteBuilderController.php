@@ -224,11 +224,29 @@ class SiteBuilderController extends Controller
             'footer.badge.hide' => ['nullable', 'boolean'],
             'footer.badge.text' => ['nullable', 'string', 'max:40'],
             'footer.badge.url' => ['nullable', 'string', 'max:300', 'regex:/^https?:\/\/\S+$/i'],
+            'nav' => ['sometimes', 'nullable', 'array'],
+            'nav.layout' => ['nullable', 'string', 'in:'.implode(',', \App\Support\SiteNav::LAYOUTS)],
+            'nav.mobile' => ['nullable', 'string', 'in:'.implode(',', \App\Support\SiteNav::MOBILE)],
+            'nav.items' => ['nullable', 'array', 'max:'.\App\Support\SiteNav::MAX_ITEMS],
+            'nav.items.*.id' => ['nullable', 'string', 'max:20'],
+            'nav.items.*.kind' => ['required', 'string', 'in:page,link,button'],
+            'nav.items.*.page' => ['nullable', 'string', 'max:60'],
+            'nav.items.*.label' => ['nullable', 'string', 'max:40'],
+            'nav.items.*.link' => ['nullable', 'string', 'max:300', 'regex:'.\App\Support\SiteNav::LINK_RULE],
+            'nav.items.*.style' => ['nullable', 'string', 'in:filled,outline'],
+            'nav.items.*.children' => ['nullable', 'array', 'max:'.\App\Support\SiteNav::MAX_CHILDREN],
+            'nav.items.*.children.*.id' => ['nullable', 'string', 'max:20'],
+            'nav.items.*.children.*.kind' => ['required', 'string', 'in:page,link'],
+            'nav.items.*.children.*.page' => ['nullable', 'string', 'max:60'],
+            'nav.items.*.children.*.label' => ['nullable', 'string', 'max:40'],
+            'nav.items.*.children.*.link' => ['nullable', 'string', 'max:300', 'regex:'.\App\Support\SiteNav::LINK_RULE],
             'name' => $this->nameRules($site),
         ], [
             'colors.*.regex' => 'Colours look like #1B1B1B.',
             'footer.bg.regex' => 'The footer colour looks like #1B1B1B.',
             'footer.links.*.url.regex' => 'Footer links start with https://',
+            'nav.items.*.link.regex' => 'That link does not go anywhere we can use. Pick a page or start a web address with https://',
+            'nav.items.*.children.*.link.regex' => 'That link does not go anywhere we can use. Pick a page or start a web address with https://',
             'footer.badge.url.regex' => 'The badge link starts with https://',
         ]);
 
@@ -240,6 +258,9 @@ class SiteBuilderController extends Controller
         }
         if (array_key_exists('footer', $data)) {
             $data['footer'] = \App\Support\SiteFooter::clean($data['footer']);
+        }
+        if (array_key_exists('nav', $data)) {
+            $data['nav'] = \App\Support\SiteNav::clean($data['nav'], $site->pages()->pluck('key')->all());
         }
         if (isset($data['contact'])) {
             $data['contact'] = array_filter($data['contact'], fn ($value) => $value !== null && $value !== '');

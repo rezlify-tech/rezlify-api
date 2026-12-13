@@ -26,6 +26,7 @@ class Site extends Model
         'favicon_path',
         'contact',
         'footer',
+        'nav',
         'name',
     ];
 
@@ -36,6 +37,7 @@ class Site extends Model
             'contact' => 'array',
             'logo_spec' => 'array',
             'footer' => 'array',
+            'nav' => 'array',
             'delivery' => 'array',
             'online_payments' => 'boolean',
             'kitchen' => 'array',
@@ -160,6 +162,7 @@ class Site extends Model
             'favicon_path' => $this->favicon_path,
             'contact' => $this->contact ?? [],
             'footer' => $this->footer,
+            'nav' => $this->nav,
             'name' => $this->name,
             'published_at' => $this->published_at?->toIso8601String(),
             'has_unpublished_changes' => $this->hasUnpublishedChanges(),
@@ -275,6 +278,7 @@ class Site extends Model
             'favicon_path' => $this->favicon_path,
             'contact' => $this->contact ?? [],
             ...($this->footer ? ['footer' => $this->footer] : []),
+            ...($this->nav ? ['nav' => $this->nav] : []),
             'social' => $this->socialLinks()->get()->map(fn (SiteSocialLink $link) => ['platform' => $link->platform, 'url' => $link->url])->all(),
             'pages' => $this->visibleTree(),
         ];
