@@ -75,6 +75,11 @@ class SermonBookController extends Controller
             'back.bio' => ['nullable', 'string', 'max:700'],
             'back.church' => ['nullable', 'string', 'max:120'],
             'back.link' => ['nullable', 'string', 'max:200'],
+            'back.layout' => ['nullable', 'string', 'in:auto,classic,centred,quote,photo,band,split'],
+            'back.quote' => ['nullable', 'string', 'max:300'],
+            'back.quoteBy' => ['nullable', 'string', 'max:80'],
+            'back.isbn' => ['nullable', 'string', 'max:20'],
+            'back.price' => ['nullable', 'string', 'max:20'],
         ], ['title.required' => 'Give the book a title.']);
 
         if (isset($data['chapters'])) {

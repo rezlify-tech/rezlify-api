@@ -105,7 +105,7 @@ class SermonBook extends Model
             'settings' => $this->settings ?? ['accent' => '#2f6f8f', 'font' => 'auto', 'size' => 1],
             'chapters' => $this->chapters ?? [],
             'cover' => $this->cover,
-            'back' => array_merge(['blurb' => '', 'bio' => '', 'church' => '', 'link' => ''], (array) ($this->back ?? [])),
+            'back' => array_merge(['blurb' => '', 'bio' => '', 'church' => '', 'link' => '', 'layout' => 'auto', 'quote' => '', 'quoteBy' => '', 'isbn' => '', 'price' => ''], (array) ($this->back ?? [])),
             'audio_id' => $this->audio_id,
             'words' => $this->words(),
             'has_print' => $this->imagePath('coverprint') !== null && $this->imagePath('backprint') !== null,
