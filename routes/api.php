@@ -239,6 +239,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/books/{id}/write', [\App\Http\Controllers\Api\SermonBookWriteController::class, 'outline'])->where('id', '[0-9]+')->middleware('throttle:120,60,get-me-book-write');
     Route::post('/me/books/{id}/write/start', [\App\Http\Controllers\Api\SermonBookWriteController::class, 'start'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-write-start');
     Route::post('/me/books/{id}/write/retry', [\App\Http\Controllers\Api\SermonBookWriteController::class, 'retry'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-write-retry');
+    Route::post('/me/books/verses', [\App\Http\Controllers\Api\BookVersesController::class, 'fill'])->middleware('throttle:60,60,post-me-book-verses');
     Route::post('/me/books/from-audio', [\App\Http\Controllers\Api\SermonBookTranscribeController::class, 'fromAudio'])->middleware('throttle:10,60,post-me-book-from-audio');
     Route::post('/me/books/{id}/transcript/retry', [\App\Http\Controllers\Api\SermonBookTranscribeController::class, 'retry'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-transcript-retry');
     Route::put('/me/books/{id}/sale', [\App\Http\Controllers\Api\SermonBookSaleController::class, 'price'])->where('id', '[0-9]+')->middleware('throttle:60,60,put-me-book-sale');
