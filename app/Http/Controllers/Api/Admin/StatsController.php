@@ -61,6 +61,27 @@ class StatsController extends Controller
                 fn () => LedgerEntry::query()->where('account', 'platform_fees')->where('direction', 'credit')->where('created_at', '>=', $since)->get(['created_at', 'amount'])->map(fn ($e) => [$e->created_at, intdiv((int) $e->amount, 100)])],
         ];
 
+        // Money received through Rezlify's own payment pages. Amounts are kept in kobo, shown in naira.
+        $money = $any('money.confirm', 'settings.manage');
+        $takings = fn (string $model, string $col = 'amount', bool $skipRefunded = false) => fn () => $model::query()
+            ->whereNotNull('paid_at')->where('paid_at', '>=', $since)
+            ->when($skipRefunded, fn ($q) => $q->whereNull('refunded_at'))
+            ->get(['paid_at', $col])
+            ->map(fn ($r) => [$r->paid_at, intdiv((int) $r->{$col}, 100)]);
+        $bookPublish = $takings(\App\Models\SermonBookPurchase::class);
+        $bookFees = $takings(\App\Models\BookSale::class, 'rezlify_fee', true);
+        $sitePublish = $takings(\App\Models\SitePublishPayment::class);
+        $packs = $takings(\App\Models\SiteGalleryPurchase::class);
+        $defs = array_merge($defs, [
+            ['earned', 'Rezlify earnings from publishing, packs and book sales', 'naira', $money,
+                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())],
+            ['bookPublishing', 'Book publishing payments', 'naira', $money, $bookPublish],
+            ['bookSales', 'Book sales (paid by readers)', 'naira', $money, $takings(\App\Models\BookSale::class, 'amount', true)],
+            ['bookSaleFees', 'Rezlify fees from book sales', 'naira', $money, $bookFees],
+            ['websitePublishing', 'Website publishing payments', 'naira', $money, $sitePublish],
+            ['galleryPacks', 'Client project pack payments', 'naira', $money, $packs],
+        ]);
+
         $days = collect(range(self::DAYS - 1, 0))->map(fn ($n) => $now->startOfDay()->subDays($n)->format('Y-m-d'));
         $metrics = [];
         foreach ($defs as [$key, $label, $unit, $allowed, $rows]) {
@@ -91,6 +112,17 @@ class StatsController extends Controller
         }
         if ($any('money.confirm', 'orders.disputes', 'bookings.disputes')) {
             $current[] = ['key' => 'held', 'label' => 'Money held for buyers and customers', 'unit' => 'naira', 'value' => intdiv(LedgerEntry::balance('escrow'), 100)];
+        }
+
+        if ($money) {
+            $all = fn (string $model, string $col = 'amount') => (int) $model::query()->whereNotNull('paid_at')->sum($col);
+            $current[] = ['key' => 'earnedAll', 'label' => 'Earned to date (publishing, packs, book fees)', 'unit' => 'naira', 'value' => intdiv(
+                $all(\App\Models\SermonBookPurchase::class)
+                + $all(\App\Models\SitePublishPayment::class)
+                + $all(\App\Models\SiteGalleryPurchase::class)
+                + (int) \App\Models\BookSale::query()->whereNotNull('paid_at')->whereNull('refunded_at')->sum('rezlify_fee'),
+                100,
+            )];
         }
 
         return response()->json([
