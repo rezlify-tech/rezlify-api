@@ -22,6 +22,12 @@ class SermonBook extends Model
     /** What publishing a book costs, once, in naira. */
     public const PRICE_NAIRA = 1000;
 
+    /** What it costs to publish a book, as set in the admin panel (in naira). PRICE_NAIRA is only the starting price. */
+    public static function priceNaira(): int
+    {
+        return (int) \App\Support\AppSettings::get('book_publish_price_naira');
+    }
+
     /** The pictures a cover can hold, each kept as one file. */
     public const SLOTS = ['photo', 'photoalt', 'bg'];
 
@@ -110,7 +116,7 @@ class SermonBook extends Model
             'words' => $this->words(),
             'has_print' => $this->imagePath('coverprint') !== null && $this->imagePath('backprint') !== null,
             'paid' => $this->paid_at !== null,
-            'price' => self::PRICE_NAIRA,
+            'price' => self::priceNaira(),
             'share' => $this->shareInfo(),
             'tidy' => $this->ai_status === null ? null : [
                 'status' => $this->ai_status,

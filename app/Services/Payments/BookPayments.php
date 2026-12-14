@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Pays to publish a sermon book (once, ₦1,000) through Paystack's hosted checkout. As with website orders and
+ * Pays to publish a sermon book (once, at the price set in the admin panel) through Paystack's hosted checkout. As with website orders and
  * gallery packs, a notice is never trusted on its own: we ask Paystack before publishing, and only once.
  */
 class BookPayments
@@ -28,7 +28,7 @@ class BookPayments
         $purchase = SermonBookPurchase::create([
             'user_id' => $user->id,
             'sermon_book_id' => $book->id,
-            'amount' => SermonBook::PRICE_NAIRA * 100,
+            'amount' => SermonBook::priceNaira() * 100,
             'reference' => 'BK-'.Str::upper(Str::random(12)),
             'status' => SermonBookPurchase::PENDING,
         ]);

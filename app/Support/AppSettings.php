@@ -73,6 +73,13 @@ class AppSettings
                 ],
                 'default' => 'off',
             ],
+            'book_publish_price_naira' => [
+                'group' => 'Book publishing',
+                'label' => 'Price to publish a book (₦)',
+                'hint' => 'What an author pays once to publish a book and download its PDF. A new price applies to payments started from now on; a payment already started keeps the price it began with.',
+                'type' => 'integer', 'min' => 100, 'max' => 100_000,
+                'default' => 1000,
+            ],
             'business_subscriptions' => [
                 'group' => 'Business accounts',
                 'label' => 'Business accounts are paid',
