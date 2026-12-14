@@ -112,6 +112,24 @@ class SermonBookWriteController extends Controller
         return response()->json(['data' => $book->present()], 202);
     }
 
+    /** POST /api/me/books/{id}/write/retry: carries on writing after a failure, keeping the chapters already written. */
+    public function retry(Request $request, int $id): JsonResponse
+    {
+        $book = $this->mine($request, $id);
+        $draft = $book->ai_draft;
+        if ($book->ai_status !== 'failed' || ! is_array($draft) || ($draft['stage'] ?? '') !== 'writing') {
+            return response()->json(['message' => 'There is no book to carry on with.'], 422);
+        }
+
+        $book->ai_status = 'working';
+        $book->ai_error = null;
+        $book->save();
+
+        WriteSermonBook::dispatchAfterResponse($book->id);
+
+        return response()->json(['data' => $book->present()], 202);
+    }
+
     private function mine(Request $request, int $id): SermonBook
     {
         return SermonBook::where('user_id', $request->user()->id)->whereKey($id)->firstOrFail();

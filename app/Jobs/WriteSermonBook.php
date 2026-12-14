@@ -38,12 +38,16 @@ class WriteSermonBook
         $plan = (array) ($draft['outline'] ?? []);
 
         try {
-            $chapters = [];
-            $fallbacks = 0;
-            $scriptures = 0;
+            // Chapters written before a failure are kept, so trying again carries on from where it stopped.
+            $chapters = array_values((array) ($draft['done'] ?? []));
+            $fallbacks = (int) ($draft['done_fallbacks'] ?? 0);
+            $scriptures = (int) ($draft['done_scriptures'] ?? 0);
             $count = count($plan);
 
             foreach ($plan as $i => $c) {
+                if ($i < count($chapters)) {
+                    continue;
+                }
                 if (! SermonBook::whereKey($this->bookId)->where('ai_status', 'working')->exists()) {
                     return;
                 }
@@ -89,6 +93,7 @@ class WriteSermonBook
                 ];
 
                 SermonBook::whereKey($this->bookId)->update(['ai_progress' => (int) min(97, round((($i + 1) / $count) * 97))]);
+                $this->keep($chapters, $fallbacks, $scriptures);
             }
 
             if ($chapters === []) {
@@ -123,6 +128,21 @@ class WriteSermonBook
             report($e);
             $this->fail('The book could not be written. Please try again.');
         }
+    }
+
+    /** Saves the chapters finished so far with the plan, so a failure does not lose them. */
+    private function keep(array $chapters, int $fallbacks, int $scriptures): void
+    {
+        $book = SermonBook::find($this->bookId);
+        if (! $book || $book->ai_status !== 'working' || ! is_array($book->ai_draft)) {
+            return;
+        }
+        $d = $book->ai_draft;
+        $d['done'] = $chapters;
+        $d['done_fallbacks'] = $fallbacks;
+        $d['done_scriptures'] = $scriptures;
+        $book->ai_draft = $d;
+        $book->save();
     }
 
     private function fail(string $message): void

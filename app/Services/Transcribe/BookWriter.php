@@ -170,6 +170,9 @@ class BookWriter
 
         $cfg = (array) config('transcribe.groq');
         $model = (string) $cfg['chat_model'];
+        // The free plan counts what we send plus the longest reply we allow, against a limit for each minute.
+        $room = (int) config('bookwriter.groq_request_tokens', 7400) - (int) ceil((strlen($system) + strlen($user)) / 3.2);
+        $maxTokens = max(700, min($maxTokens, $room));
         $body = [
             'model' => $model,
             'temperature' => 0.3,
@@ -189,7 +192,8 @@ class BookWriter
             }
 
             if ($res->status() === 429) {
-                if ($try >= 6) {
+                if ($try >= 10) {
+                    report(new \RuntimeException('Groq stayed busy for the book writer: '.mb_substr($res->body(), 0, 300)));
                     throw new TranscribeFailed('The free writing service is busy right now. Please try again in about an hour.');
                 }
                 $wait = (int) ceil((float) $res->header('retry-after'));
@@ -229,6 +233,7 @@ class BookWriter
             // Busy or over the limit: wait the time Google suggests, then try again.
             if (in_array($res->status(), [429, 500, 503], true)) {
                 if (++$retries > 6) {
+                    report(new \RuntimeException('Gemini stayed busy for the book writer: status '.$res->status().' '.mb_substr($res->body(), 0, 300)));
                     throw new TranscribeFailed('The writing service is busy right now. Please try again in a little while.');
                 }
                 $delay = 20;
