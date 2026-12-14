@@ -116,6 +116,8 @@ class SermonBook extends Model
                 'status' => $this->ai_status,
                 'progress' => (int) $this->ai_progress,
                 'error' => $this->ai_error,
+                'mode' => str_starts_with((string) $this->ai_strength, 'bkplan') ? 'planning' : (str_starts_with((string) $this->ai_strength, 'bk') ? 'writing' : 'tidy'),
+                'chapters' => str_starts_with((string) $this->ai_strength, 'bk') && ! str_starts_with((string) $this->ai_strength, 'bkplan') && is_array($this->ai_draft) ? count((array) ($this->ai_draft['outline'] ?? [])) : 0,
             ],
             'transcript' => $this->transcript_status === null ? null : [
                 'status' => $this->transcript_status,
