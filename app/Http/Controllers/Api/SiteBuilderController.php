@@ -324,9 +324,9 @@ class SiteBuilderController extends Controller
 
         if (! \App\Support\PublishingAccess::covered($site, $request->user()) || \App\Support\PublishingAccess::isExpired($site)) {
             return response()->json([
-                'message' => 'Pay ₦'.number_format(\App\Support\PublishingAccess::PRICE).' to put your website live for '.\App\Support\PublishingAccess::MONTHS.' months.',
+                'message' => 'Pay ₦'.number_format(\App\Support\PublishingAccess::priceNaira()).' to put your website live for '.\App\Support\PublishingAccess::MONTHS.' months.',
                 'payment_required' => true,
-                'price' => \App\Support\PublishingAccess::PRICE,
+                'price' => \App\Support\PublishingAccess::priceNaira(),
                 'months' => \App\Support\PublishingAccess::MONTHS,
             ], 402);
         }

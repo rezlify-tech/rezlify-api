@@ -142,7 +142,7 @@ class SitePublishingController extends Controller
 
         return [
             'charging' => PublishingAccess::charging(),
-            'price' => PublishingAccess::PRICE,
+            'price' => PublishingAccess::priceNaira(),
             'revenue_total' => (int) (clone $paid)->sum('amount'),
             'revenue_30_days' => (int) (clone $paid)->where('paid_at', '>=', now()->subDays(30))->sum('amount'),
             'fees_total' => (int) (clone $paid)->sum('fees'),

@@ -80,7 +80,7 @@ class SitePublishingController extends Controller
         $sites = OwnerSite::sites($request)->get();
 
         return [
-            'price' => PublishingAccess::PRICE,
+            'price' => PublishingAccess::priceNaira(),
             'months' => PublishingAccess::MONTHS,
             'grace_days' => PublishingAccess::GRACE_DAYS,
             'free' => $free || ! PublishingAccess::charging(),

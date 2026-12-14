@@ -11,7 +11,7 @@ use App\Models\User;
  */
 class PublishingAccess
 {
-    /** What it costs to put one website live, in naira. */
+    /** The starting price in naira. The real price is set by an admin in Settings: use priceNaira(). */
     public const PRICE = 9800;
 
     /** How long one payment keeps a website live. */
@@ -27,9 +27,17 @@ class PublishingAccess
     /** Shown as "ending soon" this many days before the end. */
     public const SOON_DAYS = 14;
 
+    /** What it costs to put one website live, in naira, as set in the admin panel. */
+    public static function priceNaira(): int
+    {
+        $price = (int) AppSettings::get('website_publish_price_naira');
+
+        return $price > 0 ? $price : self::PRICE;
+    }
+
     public static function priceKobo(): int
     {
-        return self::PRICE * 100;
+        return self::priceNaira() * 100;
     }
 
     /**

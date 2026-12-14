@@ -65,13 +65,20 @@ class AppSettings
             'paid_publishing' => [
                 'group' => 'Websites',
                 'label' => 'Websites are paid to publish',
-                'hint' => 'Off: websites publish for free and never expire. On: a website goes live for 6 months for 9,800 naira, then renews. Accounts marked as free (the team) never pay. Turn this on only when the payment page is live on the website.',
+                'hint' => 'Off: websites publish for free and never expire. On: a website goes live for 6 months for the price set below, then renews. Accounts marked as free (the team) never pay. Turn this on only when the payment page is live on the website.',
                 'type' => 'choice',
                 'options' => [
                     'off' => 'Off (free for now)',
-                    'on' => 'On (9,800 naira for 6 months)',
+                    'on' => 'On (paid, 6 months each)',
                 ],
                 'default' => 'off',
+            ],
+            'website_publish_price_naira' => [
+                'group' => 'Websites',
+                'label' => 'Price to publish a website (₦)',
+                'hint' => 'What an owner pays to put one website live for 6 months. Only used when paid publishing is On. A new price applies to payments started from now on; a payment already started keeps the price it began with.',
+                'type' => 'integer', 'min' => 100, 'max' => 1_000_000,
+                'default' => 9800,
             ],
             'book_publish_price_naira' => [
                 'group' => 'Book publishing',
