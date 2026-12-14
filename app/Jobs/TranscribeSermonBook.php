@@ -10,6 +10,7 @@ use App\Support\AudioSplit;
 use App\Support\ImageStore;
 use App\Support\Paragraphs;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -54,15 +55,19 @@ class TranscribeSermonBook
 
             $pieces = AudioSplit::chunks($whole, $dir, (int) config('transcribe.chunk_seconds', 600));
             $total = count($pieces);
-            $texts = [];
+            $texts = $this->saved($total);
 
             foreach ($pieces as $i => $piece) {
                 if (! SermonBook::whereKey($this->bookId)->exists()) {
                     return; // the book was deleted while this ran
                 }
-                $texts[] = $speech->transcribe($piece);
+                if (! isset($texts[$i])) {
+                    $texts[$i] = $speech->transcribe($piece);
+                    $this->keep($total, $texts); // so a stop part-way carries on from here
+                }
                 SermonBook::whereKey($this->bookId)->update(['transcript_progress' => (int) min(95, round((($i + 1) / $total) * 95))]);
             }
+            ksort($texts);
 
             $body = Paragraphs::from(implode(' ', array_filter($texts)));
             if ($body === '') {
@@ -78,6 +83,7 @@ class TranscribeSermonBook
             $fresh->transcript_progress = 100;
             $fresh->transcript_error = null;
             $fresh->save();
+            $this->forget();
         } catch (TranscribeFailed $e) {
             $this->fail($e->getMessage());
         } catch (Throwable $e) {
@@ -86,6 +92,36 @@ class TranscribeSermonBook
         } finally {
             File::deleteDirectory($dir);
         }
+    }
+
+    /** The text of the pieces already done, when they belong to the same split of the recording. @return array<int, string> */
+    private function saved(int $total): array
+    {
+        $raw = DB::table((new SermonBook)->getTable())->where('id', $this->bookId)->value('transcript_parts');
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (! is_array($data) || ($data['total'] ?? null) !== $total || ! is_array($data['texts'] ?? null)) {
+            return [];
+        }
+        $out = [];
+        foreach ($data['texts'] as $k => $text) {
+            if (is_string($text)) {
+                $out[(int) $k] = $text;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param array<int, string> $texts */
+    private function keep(int $total, array $texts): void
+    {
+        DB::table((new SermonBook)->getTable())->where('id', $this->bookId)
+            ->update(['transcript_parts' => json_encode(['total' => $total, 'texts' => $texts], JSON_UNESCAPED_UNICODE)]);
+    }
+
+    private function forget(): void
+    {
+        DB::table((new SermonBook)->getTable())->where('id', $this->bookId)->update(['transcript_parts' => null]);
     }
 
     private function fail(string $message): void
