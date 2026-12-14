@@ -126,6 +126,7 @@ class TidySermonBook
             $fresh->ai_progress = 100;
             $fresh->ai_error = null;
             $fresh->save();
+            \App\Support\Emails::bookWritten($fresh, 'tidy', true);
         } catch (TranscribeFailed $e) {
             $this->fail($e->getMessage());
         } catch (Throwable $e) {
@@ -194,6 +195,10 @@ class TidySermonBook
 
     private function fail(string $message): void
     {
+        $wasWorking = SermonBook::whereKey($this->bookId)->where('ai_status', 'working')->exists();
         SermonBook::whereKey($this->bookId)->update(['ai_status' => 'failed', 'ai_error' => mb_substr($message, 0, 200)]);
+        if ($wasWorking) {
+            \App\Support\Emails::bookWritten(SermonBook::find($this->bookId), 'tidy', false, $message);
+        }
     }
 }

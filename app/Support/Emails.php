@@ -1537,6 +1537,51 @@ class Emails
         ));
     }
 
+    /**
+     * "Write it as a book" and "Tidy with AI" take minutes, so the author is emailed when the result is ready to review,
+     * or when it stopped. $what is 'write' or 'tidy'. Nothing replaces the author's own text until they choose.
+     */
+    public static function bookWritten(?\App\Models\SermonBook $book, string $what, bool $ok, string $why = ''): void
+    {
+        if (! $book) {
+            return;
+        }
+        $book->loadMissing('user');
+        $title = $book->title ?: 'your book';
+        $path = '/account/website/books/'.$book->id;
+        $write = $what === 'write';
+
+        if ($ok) {
+            self::send($book->user, new RezlifyEmail(
+                'book_ai_ready',
+                $write ? "Your book is ready: {$title}" : "Your tidied text is ready: {$title}",
+                $write ? 'Your book is written' : 'Your text is tidied',
+                [
+                    $write
+                        ? "\"{$title}\" has been written from your teaching. Open it to read it and make changes."
+                        : "The tidied text for \"{$title}\" is ready. Open it to see what changed.",
+                    'Nothing replaces your own text until you choose to keep the new version.',
+                ],
+                $write ? 'Review my book' : 'Review my text',
+                $path,
+            ));
+
+            return;
+        }
+
+        self::send($book->user, new RezlifyEmail(
+            'book_ai_failed',
+            $write ? "We could not finish your book: {$title}" : "We could not tidy your text: {$title}",
+            $write ? 'Your book stopped' : 'Your text could not be tidied',
+            array_values(array_filter([
+                $why !== '' ? $why : null,
+                'Your own text is safe and unchanged.'.($write ? ' The chapters written so far are saved, so you can carry on writing from where it stopped.' : ''),
+            ])),
+            'Open my book',
+            $path,
+        ));
+    }
+
     private static function send(?User $to, RezlifyEmail $email, bool $evenIfInactive = false): void
     {
         if (! $to || ! $to->email || (! $evenIfInactive && ! $to->isActive())) {
