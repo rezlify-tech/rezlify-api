@@ -14,6 +14,11 @@ class BookWriter
     /** Tests set this so a "wait and try again" does not really wait. */
     public static ?\Closure $sleeper = null;
 
+    /** Set when Gemini gave up because it was busy or out of free requests, so Groq may take over for that request. */
+    private bool $geminiBusy = false;
+
+    private bool $forceGroq = false;
+
     /** How much of the source each chapter keeps, by the author's choice. */
     public const LENGTHS = ['shorter' => 0.5, 'fuller' => 0.8];
 
@@ -171,14 +176,28 @@ class BookWriter
         if (self::provider() === 'mistral') {
             return $this->chatMistral($system, $user, $maxTokens);
         }
-        if (self::provider() === 'gemini') {
-            return $this->chatGemini($system, $user, $maxTokens);
+        if (self::provider() === 'gemini' && ! $this->forceGroq) {
+            $this->geminiBusy = false;
+            try {
+                return $this->chatGemini($system, $user, $maxTokens);
+            } catch (TranscribeFailed $e) {
+                // Gemini was too busy or out of free requests: let Groq write this one request.
+                if (! $this->geminiBusy || blank(config('transcribe.groq.key'))) {
+                    throw $e;
+                }
+                $this->forceGroq = true;
+                try {
+                    return $this->chat($system, $user, $maxTokens);
+                } finally {
+                    $this->forceGroq = false;
+                }
+            }
         }
 
         $cfg = (array) config('transcribe.groq');
         $model = (string) $cfg['chat_model'];
         // The free plan counts what we send plus the longest reply we allow, against a limit for each minute.
-        $room = (int) config('bookwriter.groq_request_tokens', 7400) - (int) ceil((strlen($system) + strlen($user)) / 3.2);
+        $room = (int) config('bookwriter.groq_request_tokens', 7400) - (int) ceil((strlen($system) + strlen($user)) / 2.6);
         $maxTokens = max(700, min($maxTokens, $room));
         $body = [
             'model' => $model,
@@ -237,10 +256,18 @@ class BookWriter
                 throw new TranscribeFailed('We could not reach the writing service. Please try again in a moment.');
             }
 
+            // The free plan's daily allowance is used up: waiting will not help, so say so at once.
+            if ($res->status() === 429 && stripos($res->body(), 'perday') !== false) {
+                report(new \RuntimeException('Gemini daily limit reached for the book writer: '.mb_substr($res->body(), 0, 300)));
+                $this->geminiBusy = true;
+                throw new TranscribeFailed('The writing service has reached its daily limit. Please try again tomorrow.');
+            }
+
             // Busy or over the limit: wait the time Google suggests, then try again.
             if (in_array($res->status(), [429, 500, 503], true)) {
-                if (++$retries > 6) {
+                if (++$retries > 8) {
                     report(new \RuntimeException('Gemini stayed busy for the book writer: status '.$res->status().' '.mb_substr($res->body(), 0, 300)));
+                    $this->geminiBusy = true;
                     throw new TranscribeFailed('The writing service is busy right now. Please try again in a little while.');
                 }
                 $delay = 20;
