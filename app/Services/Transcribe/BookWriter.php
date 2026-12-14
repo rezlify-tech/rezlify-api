@@ -19,7 +19,7 @@ class BookWriter
 
     public static function enabled(): bool
     {
-        return self::provider() === 'gemini' ? true : TextEditor::enabled();
+        return in_array(self::provider(), ['gemini', 'mistral'], true) ? true : TextEditor::enabled();
     }
 
     /** Gemini when its key is set (unless BOOK_WRITER=groq); otherwise Groq. */
@@ -27,7 +27,11 @@ class BookWriter
     {
         $want = (string) config('bookwriter.provider', 'auto');
 
-        return $want !== 'groq' && filled(config('rezlify.ai.gemini_key')) ? 'gemini' : 'groq';
+        if ($want === 'mistral' && filled(config('bookwriter.mistral_key'))) {
+            return 'mistral';
+        }
+
+        return $want !== 'groq' && $want !== 'mistral' && filled(config('rezlify.ai.gemini_key')) ? 'gemini' : 'groq';
     }
 
     /** Faithful notes on one part of the teaching. */
@@ -164,6 +168,9 @@ class BookWriter
 
     private function chat(string $system, string $user, int $maxTokens): string
     {
+        if (self::provider() === 'mistral') {
+            return $this->chatMistral($system, $user, $maxTokens);
+        }
         if (self::provider() === 'gemini') {
             return $this->chatGemini($system, $user, $maxTokens);
         }
@@ -267,6 +274,48 @@ class BookWriter
             }
 
             return $text;
+        }
+    }
+
+    /** Mistral's chat API (the same shape as Groq's). Its free plan allows far more than a book needs. */
+    private function chatMistral(string $system, string $user, int $maxTokens): string
+    {
+        $body = [
+            'model' => (string) config('bookwriter.mistral_model', 'mistral-small-latest'),
+            'temperature' => 0.3,
+            'max_tokens' => $maxTokens,
+            'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $user]],
+        ];
+
+        for ($try = 0;; $try++) {
+            try {
+                $res = Http::withToken((string) config('bookwriter.mistral_key'))->timeout(180)->acceptJson()->post('https://api.mistral.ai/v1/chat/completions', $body);
+            } catch (\Throwable $e) {
+                report($e);
+                throw new TranscribeFailed('We could not reach the writing service. Please try again in a moment.');
+            }
+
+            if (in_array($res->status(), [429, 500, 502, 503, 504], true)) {
+                if ($try >= 8) {
+                    report(new \RuntimeException('Mistral stayed busy for the book writer: status '.$res->status().' '.mb_substr($res->body(), 0, 300)));
+                    throw new TranscribeFailed('The writing service is busy right now. Please try again in a little while.');
+                }
+                $wait = (int) ceil((float) $res->header('retry-after'));
+                $this->wait($wait > 0 ? min($wait, 60) : 10);
+
+                continue;
+            }
+            if ($res->failed()) {
+                report(new \RuntimeException('Book writing (Mistral) failed with status '.$res->status().': '.mb_substr($res->body(), 0, 300)));
+                throw new TranscribeFailed(in_array($res->status(), [401, 403], true) ? 'The writing service is not set up correctly. Please tell support.' : 'The book could not be written. Please try again.');
+            }
+
+            $content = $res->json('choices.0.message.content');
+            if (is_array($content)) {
+                $content = implode('', array_map(fn ($c) => is_array($c) ? (string) ($c['text'] ?? '') : (string) $c, $content));
+            }
+
+            return (string) $content;
         }
     }
 
