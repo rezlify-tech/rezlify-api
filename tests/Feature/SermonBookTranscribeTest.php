@@ -89,7 +89,7 @@ it('uses only the person\'s own ready recordings that are not too long', functio
     $busy = tcAudio($this->owner, ['status' => 'processing', 'play_path' => null]);
     $this->postJson('/api/me/books/from-audio', ['audio_id' => $busy->id])->assertStatus(422);
 
-    $long = tcAudio($this->owner, ['seconds' => 7300]);
+    $long = tcAudio($this->owner, ['seconds' => 14500]);
     $this->postJson('/api/me/books/from-audio', ['audio_id' => $long->id])->assertStatus(422);
 
     expect(SermonBook::count())->toBe(0);

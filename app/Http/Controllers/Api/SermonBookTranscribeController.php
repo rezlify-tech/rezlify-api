@@ -32,8 +32,9 @@ class SermonBookTranscribeController extends Controller
         if (! $audio->isReady()) {
             throw ValidationException::withMessages(['audio_id' => 'That recording is not ready yet. Try again in a moment.']);
         }
-        if ($audio->seconds !== null && $audio->seconds > (int) config('transcribe.max_seconds', 7200)) {
-            throw ValidationException::withMessages(['audio_id' => 'Recordings up to 2 hours long can be turned into a book. Cut this one into parts.']);
+        if ($audio->seconds !== null && $audio->seconds > (int) config('transcribe.max_seconds', 14400)) {
+            $hours = round(((int) config('transcribe.max_seconds', 14400)) / 3600, 1);
+            throw ValidationException::withMessages(['audio_id' => 'Recordings up to '.$hours.' hours long can be turned into a book. Cut this one into parts.']);
         }
         if (SermonBook::where('user_id', $request->user()->id)->count() >= SermonBook::MAX_PER_PERSON) {
             throw ValidationException::withMessages(['title' => 'You have reached the most books you can keep. Delete one you no longer need.']);

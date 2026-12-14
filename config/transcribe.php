@@ -21,6 +21,7 @@ return [
     // The tidy sends the sermon to the writing model in pieces about this many words long.
     'tidy_window_words' => 700,
 
-    // The longest recording that can be turned into a book, in seconds. The free tier allows two hours of audio per hour.
-    'max_seconds' => 7200,
+    // The longest recording that can be turned into a book, in seconds (4 hours unless TRANSCRIBE_MAX_SECONDS says otherwise).
+    // The free tier allows two hours of audio per hour, so a very long recording takes a while: it waits and carries on.
+    'max_seconds' => (int) env('TRANSCRIBE_MAX_SECONDS', 14400),
 ];
