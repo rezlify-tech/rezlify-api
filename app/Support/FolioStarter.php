@@ -87,8 +87,8 @@ trait FolioStarter
         ], $anim];
 
         $signup = ['signup', 'split', [
-            'title' => 'New writing, by email',
-            'intro' => 'One email when there is a new book or something worth sharing. Nothing else.',
+            'title' => 'Get a free sample by email',
+            'intro' => 'Join the list and we send you a free sample of the latest book, if it has one, then a note when there is a new book. Nothing else.',
             'buttonLabel' => 'Subscribe',
             'thanks' => 'Thank you. You are on the list.',
             'note' => 'We only use your email to share news about the books.',

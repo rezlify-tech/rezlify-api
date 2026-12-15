@@ -44,18 +44,67 @@ class Emails
             ])),
         ));
 
+        $sample = $enquiry->email && $enquiry->service === 'Email signup' && ! \App\Models\SiteEnquiry::query()
+            ->where('site_id', $enquiry->site_id)->where('email', $enquiry->email)->where('service', 'Email signup')->where('id', '<', $enquiry->id)->exists()
+            ? self::freeSampleFor($site) : null;
+
         if ($enquiry->email) {
             try {
                 \Illuminate\Support\Facades\Notification::route('mail', $enquiry->email)->notify(new RezlifyEmail(
                     'site_enquiry_customer',
                     "We got your message, {$enquiry->name}",
                     'Thank you for writing to us',
-                    [$enquiry->phone !== '' ? "{$site?->title} received your message and will contact you on {$enquiry->phone}." : "{$site?->title} added you to its list. Thank you for joining us."],
+                    array_values(array_filter([
+                        $enquiry->phone !== '' ? "{$site?->title} received your message and will contact you on {$enquiry->phone}." : "{$site?->title} added you to its list. Thank you for joining us.",
+                        $sample ? "Here is your free sample of {$sample['title']}. Tap the button to read it." : null,
+                    ])),
+                    $sample ? 'Read the free sample' : null,
+                    $sample['url'] ?? null,
                 ));
             } catch (\Throwable $e) {
                 report($e);
             }
         }
+    }
+
+    /** The free sample a new subscriber is sent: the first book on the published website that has a link to read it. Null when there is none. */
+    private static function freeSampleFor(?\App\Models\Site $site): ?array
+    {
+        foreach ((array) ($site?->published['pages'] ?? []) as $page) {
+            foreach ((array) ($page['sections'] ?? []) as $section) {
+                if (($section['type'] ?? null) !== 'books' || ($section['is_visible'] ?? true) === false) {
+                    continue;
+                }
+                foreach ((array) ($section['content']['items'] ?? []) as $book) {
+                    $title = trim((string) ($book['title'] ?? ''));
+                    $url = self::sampleUrl(trim((string) ($book['readUrl'] ?? '')));
+                    if ($title !== '' && $url !== null) {
+                        return ['title' => $title, 'url' => $url];
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** A link to read a book is only sent when it is on Rezlify (a path, or an address on Rezlify's own website). */
+    private static function sampleUrl(string $url): ?string
+    {
+        if ($url === '') {
+            return null;
+        }
+        $web = (string) config('rezlify.web_url');
+        if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+            return $web.$url;
+        }
+        if (! filter_var($url, FILTER_VALIDATE_URL) || ! in_array(parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
+            return null;
+        }
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        $own = strtolower((string) parse_url($web, PHP_URL_HOST));
+
+        return $own !== '' && ($host === $own || str_ends_with($host, '.'.$own)) ? $url : null;
     }
 
     /** An enquiry has sat unanswered: one friendly reminder to the owner, with how many are waiting. */
