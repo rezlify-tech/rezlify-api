@@ -3,6 +3,7 @@
 use App\Jobs\PlanIdeaBook;
 use App\Jobs\WriteSermonBook;
 use App\Models\SermonBook;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\Transcribe\BookWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -157,7 +158,7 @@ it('does not plan again over a finished book or a stranger\'s book', function ()
 it('limits how many AI books a person can start in a day', function () {
     Mail::fake();
     ibFake();
-    config(['bookwriter.ai_daily' => 2]);
+    Setting::set('book_ai_daily_person', 2);
     Sanctum::actingAs(User::factory()->create());
 
     ibStart()->assertCreated();
@@ -173,4 +174,18 @@ it('needs a signed-in person, a known kind and an idea', function () {
     Sanctum::actingAs(User::factory()->create());
     ibStart(['kind' => 'nonsense'])->assertStatus(422)->assertJsonValidationErrors(['kind']);
     ibStart(['idea' => 'short'])->assertStatus(422)->assertJsonValidationErrors(['idea']);
+});
+
+it('can be switched off, or limited for the whole site, from the settings', function () {
+    Mail::fake();
+    ibFake();
+    Sanctum::actingAs(User::factory()->create());
+
+    Setting::set('book_ai_daily_person', 0);
+    ibStart()->assertStatus(503);
+
+    Setting::set('book_ai_daily_person', 5);
+    Setting::set('book_ai_daily_all', 1);
+    ibStart()->assertCreated();
+    ibStart()->assertStatus(422)->assertJsonValidationErrors(['idea']);
 });

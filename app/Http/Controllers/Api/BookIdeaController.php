@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\PlanIdeaBook;
 use App\Models\SermonBook;
 use App\Services\Transcribe\BookWriter;
+use App\Support\AppSettings;
 use App\Support\IdeaBook;
 use App\Support\IdeaKinds;
 use Illuminate\Http\JsonResponse;
@@ -37,6 +38,13 @@ class BookIdeaController extends Controller
             return response()->json(['message' => 'Writing with AI is not switched on yet. Please try again later.'], 503);
         }
 
+        // The limits are settings an admin can change; 0 switches the AI writer off.
+        $perPerson = (int) AppSettings::get('book_ai_daily_person');
+        $everyone = (int) AppSettings::get('book_ai_daily_all');
+        if ($perPerson < 1 || $everyone < 1) {
+            return response()->json(['message' => 'Writing with AI is switched off for now. Please try again later.'], 503);
+        }
+
         $userId = $request->user()->id;
         if (SermonBook::where('user_id', $userId)->count() >= SermonBook::MAX_PER_PERSON) {
             throw ValidationException::withMessages(['idea' => 'You have reached the most books you can keep. Delete one you no longer need.']);
@@ -45,10 +53,10 @@ class BookIdeaController extends Controller
         // The free writing services are limited, so each person gets a few new AI books a day, and so does the whole site.
         $since = now()->subDay();
         $mine = SermonBook::where('user_id', $userId)->whereNotNull('ai_brief')->where('created_at', '>=', $since)->count();
-        if ($mine >= (int) config('bookwriter.ai_daily', 3)) {
-            throw ValidationException::withMessages(['idea' => 'You can start '.(int) config('bookwriter.ai_daily', 3).' AI books a day. Please come back tomorrow.']);
+        if ($mine >= $perPerson) {
+            throw ValidationException::withMessages(['idea' => 'You can start '.$perPerson.' AI '.($perPerson === 1 ? 'book' : 'books').' a day. Please come back tomorrow.']);
         }
-        if (SermonBook::whereNotNull('ai_brief')->where('created_at', '>=', $since)->count() >= (int) config('bookwriter.ai_daily_all', 25)) {
+        if (SermonBook::whereNotNull('ai_brief')->where('created_at', '>=', $since)->count() >= $everyone) {
             throw ValidationException::withMessages(['idea' => 'The AI writer is very busy today. Please try again tomorrow.']);
         }
 

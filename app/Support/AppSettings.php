@@ -87,6 +87,20 @@ class AppSettings
                 'type' => 'integer', 'min' => 100, 'max' => 100_000,
                 'default' => 1000,
             ],
+            'book_ai_daily_person' => [
+                'group' => 'Book publishing',
+                'label' => 'AI books each person can start a day',
+                'hint' => 'How many new books one author can start with "Write with AI" in 24 hours. Each book uses about ten requests of the writing service, so keep it low while the service is free. 0 switches the AI writer off.',
+                'type' => 'integer', 'min' => 0, 'max' => 50,
+                'default' => 3,
+            ],
+            'book_ai_daily_all' => [
+                'group' => 'Book publishing',
+                'label' => 'AI books the whole site can start a day',
+                'hint' => 'The most new AI books everyone together can start in 24 hours. When it is reached, authors are asked to come back tomorrow. 0 switches the AI writer off.',
+                'type' => 'integer', 'min' => 0, 'max' => 1000,
+                'default' => 25,
+            ],
             'business_subscriptions' => [
                 'group' => 'Business accounts',
                 'label' => 'Business accounts are paid',
