@@ -28,6 +28,7 @@ class BookSalePublicController extends Controller
             'author' => $book->author,
             'price' => $book->sale_price,
             'has_cover' => $book->imagePath('coverprint') !== null,
+            ...\App\Support\BookRating::of($book->id),
         ]]);
     }
 
