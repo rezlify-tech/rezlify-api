@@ -47,6 +47,15 @@ class SiteTemplates
             'sample_title' => 'Beacon Church',
             'sample_tagline' => 'A house of hope and welcome.',
         ],
+        'folio' => [
+            'name' => 'Folio',
+            'category' => 'Authors',
+            'blurb' => 'For authors and writers, in light or dark with a soft film grain: your book beside your name, a shelf of your books with prices and stars, what is inside, reader reviews, your story and an email list. Four ways to open the page: book first, a shelf, a one-book sales page, or editorial.',
+            'accent' => '#054F31',
+            'mode' => 'light',
+            'sample_title' => 'Ada Obi',
+            'sample_tagline' => 'Practical books on faith, money and building something that lasts.',
+        ],
         'studio' => [
             'name' => 'Studio',
             'category' => 'Services',
