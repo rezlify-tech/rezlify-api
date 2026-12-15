@@ -47,6 +47,15 @@ class SiteTemplates
             'sample_title' => 'Beacon Church',
             'sample_tagline' => 'A house of hope and welcome.',
         ],
+        'shelf' => [
+            'name' => 'Shelf',
+            'category' => 'Authors',
+            'blurb' => 'For authors who sell their books: your best book big at the top with Buy now and Read free sample, a trust strip, best sellers with prices and stars, a find-your-next-book block, a bundle offer, reader reviews, your story and a free-chapter email signup. Light or dark.',
+            'accent' => '#054F31',
+            'mode' => 'light',
+            'sample_title' => 'Tunde Bello',
+            'sample_tagline' => 'Short books on leadership, hiring and growing a small business.',
+        ],
         'studio' => [
             'name' => 'Studio',
             'category' => 'Services',
