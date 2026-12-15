@@ -52,6 +52,15 @@ class WriteSermonBook
                     return;
                 }
 
+                // A book that starts from the author's idea has no sermon to draw on: it is written from the idea and the plan.
+                if (is_array($idea = \App\Support\IdeaBook::brief($book))) {
+                    $chapters[] = \App\Support\IdeaBook::chapter($writer, $idea, $plan, $i, $chapters, (string) ($draft['length'] ?? 'fuller'));
+                    SermonBook::whereKey($this->bookId)->update(['ai_progress' => (int) min(97, round((($i + 1) / $count) * 97))]);
+                    $this->keep($chapters, $fallbacks, $scriptures);
+
+                    continue;
+                }
+
                 $sources = array_values(array_filter(array_map(fn ($n) => $parts[(int) $n - 1] ?? null, (array) $c['sources']), fn ($p) => is_string($p) && $p !== ''));
                 $source = implode("\n\n", $sources);
                 $sourceWords = SpokenCleanup::wordCount($source);

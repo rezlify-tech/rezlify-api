@@ -116,6 +116,8 @@ class SermonBook extends Model
             'words' => $this->words(),
             'has_print' => $this->imagePath('coverprint') !== null && $this->imagePath('backprint') !== null,
             'paid' => $this->paid_at !== null,
+            'made_with_ai' => (bool) ($this->getAttributes()['made_with_ai'] ?? false),
+            'from_idea' => ($this->getAttributes()['ai_brief'] ?? null) !== null,
             'reads' => (int) ($this->getAttributes()['read_count'] ?? 0),
             'price' => self::priceNaira(),
             'share' => $this->shareInfo(),

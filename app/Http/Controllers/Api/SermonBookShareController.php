@@ -66,6 +66,7 @@ class SermonBookShareController extends Controller
             'subtitle' => $book->subtitle,
             'author' => $book->author,
             'has_pin' => $book->share_pin !== null,
+            'made_with_ai' => (bool) ($book->getAttributes()['made_with_ai'] ?? false),
             'reads' => (int) $book->read_count,
             'rating' => \App\Models\SermonBookReview::summary($book->id)['average'],
             'rating_count' => \App\Models\SermonBookReview::summary($book->id)['count'],

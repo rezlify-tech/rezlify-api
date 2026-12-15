@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Http;
  */
 class BookWriter
 {
+    use WritesFromIdea;
+
     /** Tests set this so a "wait and try again" does not really wait. */
     public static ?\Closure $sleeper = null;
 
