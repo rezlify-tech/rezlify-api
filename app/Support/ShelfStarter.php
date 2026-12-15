@@ -29,10 +29,10 @@ trait ShelfStarter
         ], $anim];
 
         $trust = ['services', 'trust', ['items' => [
-            ['icon' => '', 'title' => 'Secure payment', 'text' => 'Cards and bank transfer'],
-            ['icon' => '', 'title' => 'Instant download', 'text' => 'The PDF, once you have paid'],
-            ['icon' => '', 'title' => 'Free sample', 'text' => 'Read before you buy'],
-            ['icon' => '', 'title' => 'Discount codes', 'text' => 'Save on bundles'],
+            ['label' => 'Secure payment', 'value' => 'Cards and bank transfer'],
+            ['label' => 'Instant download', 'value' => 'The PDF, once you have paid'],
+            ['label' => 'Free sample', 'value' => 'Read before you buy'],
+            ['label' => 'Discount codes', 'value' => 'Save on bundles'],
         ]], $anim];
 
         $items = [
