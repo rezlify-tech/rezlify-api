@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\SermonBook;
 use App\Support\BookPdf;
+use App\Support\BookReads;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -65,6 +66,7 @@ class SermonBookShareController extends Controller
             'subtitle' => $book->subtitle,
             'author' => $book->author,
             'has_pin' => $book->share_pin !== null,
+            'reads' => (int) $book->read_count,
             'has_cover' => $book->imagePath('coverprint') !== null,
             'allow_pdf' => (bool) $book->share_pdf,
             'updated_at' => $book->updated_at?->toIso8601String(),
@@ -78,6 +80,8 @@ class SermonBookShareController extends Controller
         if ($refused = $this->pinRefusal($request, $book)) {
             return $refused;
         }
+
+        BookReads::record($book, $request);
 
         return response()->json(['data' => [
             'title' => $book->title,

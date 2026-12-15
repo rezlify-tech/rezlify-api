@@ -116,6 +116,7 @@ class SermonBook extends Model
             'words' => $this->words(),
             'has_print' => $this->imagePath('coverprint') !== null && $this->imagePath('backprint') !== null,
             'paid' => $this->paid_at !== null,
+            'reads' => (int) ($this->getAttributes()['read_count'] ?? 0),
             'price' => self::priceNaira(),
             'share' => $this->shareInfo(),
             'tidy' => $this->ai_status === null ? null : [
