@@ -98,6 +98,40 @@ class BookDiscountController extends Controller
         return $code && $code->usable() ? $code : null;
     }
 
+    /** PATCH /api/me/books/{id}/codes/{codeId} {show_on_site}: show this code as the offer on the author's website. Only one code per book can be shown. */
+    public function site(Request $request, int $id, int $codeId): JsonResponse
+    {
+        $book = $this->mine($request, $id);
+        $data = $request->validate(['show_on_site' => ['required', 'boolean']]);
+        $code = BookDiscountCode::where('sermon_book_id', $book->id)->whereKey($codeId)->firstOrFail();
+
+        if ($data['show_on_site']) {
+            BookDiscountCode::where('sermon_book_id', $book->id)->where('id', '!=', $code->id)->update(['show_on_site' => false]);
+        }
+        $code->show_on_site = (bool) $data['show_on_site'];
+        $code->save();
+
+        return response()->json(['data' => BookDiscountCode::where('sermon_book_id', $book->id)->latest('id')->get()->map(fn (BookDiscountCode $c) => $this->present($c))->all()]);
+    }
+
+    /** The offer a book's tile on the author's website may show: the best working code the author chose to show, or null. Anyone can see it. */
+    public static function offerFor(SermonBook $book): ?array
+    {
+        $price = (int) $book->sale_price;
+        if ($price < 1) {
+            return null;
+        }
+        $best = null;
+        foreach (BookDiscountCode::where('sermon_book_id', $book->id)->where('show_on_site', true)->get() as $c) {
+            $worked = $c->usable() ? $c->discount($price) : null;
+            if ($worked && (! $best || $c->percent > $best['percent'])) {
+                $best = ['code' => $c->code, 'percent' => $c->percent, 'original' => $worked['original'], 'final' => $worked['final'], 'ends_on' => $c->ends_at?->toDateString()];
+            }
+        }
+
+        return $best;
+    }
+
     private function present(BookDiscountCode $c): array
     {
         return [
@@ -108,6 +142,7 @@ class BookDiscountController extends Controller
             'max_uses' => $c->max_uses,
             'used' => $c->paidUses(),
             'working' => $c->usable(),
+            'show_on_site' => (bool) $c->show_on_site,
         ];
     }
 

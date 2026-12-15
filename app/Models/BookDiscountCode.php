@@ -15,7 +15,7 @@ class BookDiscountCode extends Model
 
     protected function casts(): array
     {
-        return ['percent' => 'integer', 'ends_at' => 'datetime', 'max_uses' => 'integer', 'active' => 'boolean'];
+        return ['percent' => 'integer', 'ends_at' => 'datetime', 'max_uses' => 'integer', 'active' => 'boolean', 'show_on_site' => 'boolean'];
     }
 
     public function book(): BelongsTo

@@ -148,3 +148,47 @@ it('says on the offer whether the book has codes', function () {
     dcCode($this, $id);
     $this->getJson("/api/public/books/{$token}/sale")->assertJsonPath('data.has_codes', true);
 });
+
+it('shows no offer on the website until the author chooses one', function () {
+    [$id, $token] = dcBook($this);
+    dcCode($this, $id);
+
+    $this->getJson("/api/public/books/{$token}/sale")->assertOk()->assertJsonPath('data.offer', null)->assertJsonPath('data.has_codes', true);
+});
+
+it('lets an author show one code on the website, with the price it makes', function () {
+    [$id, $token] = dcBook($this);
+    $a = dcCode($this, $id);
+    $b = dcCode($this, $id, ['code' => 'BIG30', 'percent' => 30]);
+
+    $this->patchJson("/api/me/books/{$id}/codes/{$a['id']}", ['show_on_site' => true])->assertOk();
+    $this->getJson("/api/public/books/{$token}/sale")
+        ->assertJsonPath('data.offer.code', 'LAUNCH20')->assertJsonPath('data.offer.percent', 20)
+        ->assertJsonPath('data.offer.original', 300000)->assertJsonPath('data.offer.final', 240000);
+
+    $this->patchJson("/api/me/books/{$id}/codes/{$b['id']}", ['show_on_site' => true])->assertOk();
+    $this->getJson("/api/public/books/{$token}/sale")->assertJsonPath('data.offer.code', 'BIG30')->assertJsonPath('data.offer.final', 210000);
+    expect(BookDiscountCode::find($a['id'])->show_on_site)->toBeFalse();
+
+    $this->patchJson("/api/me/books/{$id}/codes/{$b['id']}", ['show_on_site' => false])->assertOk();
+    $this->getJson("/api/public/books/{$token}/sale")->assertJsonPath('data.offer', null);
+});
+
+it('does not show a code on the website once it has stopped working', function () {
+    [$id, $token] = dcBook($this);
+    $a = dcCode($this, $id);
+    $this->patchJson("/api/me/books/{$id}/codes/{$a['id']}", ['show_on_site' => true])->assertOk();
+
+    BookDiscountCode::whereKey($a['id'])->update(['ends_at' => now()->subDay()]);
+
+    $this->getJson("/api/public/books/{$token}/sale")->assertJsonPath('data.offer', null);
+});
+
+it('keeps another author from changing what a code shows on the website', function () {
+    [$id] = dcBook($this);
+    $a = dcCode($this, $id);
+
+    Sanctum::actingAs(User::factory()->create());
+    $this->patchJson("/api/me/books/{$id}/codes/{$a['id']}", ['show_on_site' => true])->assertNotFound();
+    expect(BookDiscountCode::find($a['id'])->show_on_site)->toBeFalse();
+});

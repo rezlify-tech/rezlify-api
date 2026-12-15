@@ -29,6 +29,7 @@ class BookSalePublicController extends Controller
             'price' => $book->sale_price,
             'has_cover' => $book->imagePath('coverprint') !== null,
             'has_codes' => \App\Models\BookDiscountCode::where('sermon_book_id', $book->id)->where('active', true)->exists(),
+            'offer' => BookDiscountController::offerFor($book),
             ...\App\Support\BookRating::of($book->id),
         ]]);
     }
