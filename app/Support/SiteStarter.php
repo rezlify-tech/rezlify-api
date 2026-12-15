@@ -14,8 +14,6 @@ use App\Models\Site;
  */
 class SiteStarter
 {
-    use FolioStarter;
-
     /** Template keys that have starter content. */
     public static function has(string $templateKey): bool
     {

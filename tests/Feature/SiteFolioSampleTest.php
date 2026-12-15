@@ -11,7 +11,7 @@ uses(RefreshDatabase::class);
 function fsSite(array $books): Site
 {
     $user = User::factory()->create();
-    $site = new Site(['template_key' => 'folio', 'mode' => 'light', 'title' => 'Ada Obi', 'name' => 'fs'.random_int(1000, 9999)]);
+    $site = new Site(['template_key' => 'hearth', 'mode' => 'light', 'title' => 'Ada Obi', 'name' => 'fs'.random_int(1000, 9999)]);
     $site->user_id = $user->id;
     $site->save();
     $page = $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
