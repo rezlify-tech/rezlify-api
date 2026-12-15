@@ -240,6 +240,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/books/{id}/write/start', [\App\Http\Controllers\Api\SermonBookWriteController::class, 'start'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-write-start');
     Route::post('/me/books/{id}/write/retry', [\App\Http\Controllers\Api\SermonBookWriteController::class, 'retry'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-write-retry');
     Route::post('/me/books/verses', [\App\Http\Controllers\Api\BookVersesController::class, 'fill'])->middleware('throttle:60,60,post-me-book-verses');
+    Route::get('/me/books/{id}/reviews', [\App\Http\Controllers\Api\SermonBookReviewController::class, 'mine'])->where('id', '[0-9]+')->middleware('throttle:120,60,get-me-book-reviews');
+    Route::put('/me/books/{id}/reviews/{review}', [\App\Http\Controllers\Api\SermonBookReviewController::class, 'hide'])->where(['id' => '[0-9]+', 'review' => '[0-9]+'])->middleware('throttle:60,60,put-me-book-review');
     Route::post('/me/books/from-audio', [\App\Http\Controllers\Api\SermonBookTranscribeController::class, 'fromAudio'])->middleware('throttle:10,60,post-me-book-from-audio');
     Route::post('/me/books/{id}/transcript/retry', [\App\Http\Controllers\Api\SermonBookTranscribeController::class, 'retry'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-transcript-retry');
     Route::put('/me/books/{id}/sale', [\App\Http\Controllers\Api\SermonBookSaleController::class, 'price'])->where('id', '[0-9]+')->middleware('throttle:60,60,put-me-book-sale');
@@ -546,6 +548,8 @@ Route::get('/public/books/{token}', [\App\Http\Controllers\Api\SermonBookShareCo
 Route::get('/public/books/{token}/content', [\App\Http\Controllers\Api\SermonBookShareController::class, 'content'])->where('token', '[a-z0-9]{10}')->middleware('throttle:300,60,get-public-book-content');
 Route::get('/public/books/{token}/cover', [\App\Http\Controllers\Api\SermonBookShareController::class, 'cover'])->where('token', '[a-z0-9]{10}')->middleware('throttle:600,60,get-public-book-cover');
 Route::get('/public/books/{token}/pdf', [\App\Http\Controllers\Api\SermonBookShareController::class, 'pdf'])->where('token', '[a-z0-9]{10}')->middleware('throttle:20,60,get-public-book-pdf');
+Route::get('/public/books/{token}/reviews', [\App\Http\Controllers\Api\SermonBookReviewController::class, 'index'])->where('token', '[a-z0-9]{10}')->middleware('throttle:120,60,get-public-book-reviews');
+Route::post('/public/books/{token}/reviews', [\App\Http\Controllers\Api\SermonBookReviewController::class, 'store'])->where('token', '[a-z0-9]{10}')->middleware('throttle:10,60,post-public-book-reviews');
 Route::get('/public/books/{token}/sale', [\App\Http\Controllers\Api\BookSalePublicController::class, 'offer'])->where('token', '[a-z0-9]{10}')->middleware('throttle:120,60,get-public-book-sale');
 Route::get('/public/books/{token}/sale-cover', [\App\Http\Controllers\Api\BookSalePublicController::class, 'cover'])->where('token', '[a-z0-9]{10}')->middleware('throttle:600,60,get-public-book-sale-cover');
 Route::post('/public/books/{token}/buy', [\App\Http\Controllers\Api\BookSalePublicController::class, 'buy'])->where('token', '[a-z0-9]{10}')->middleware('throttle:10,60,post-public-book-buy');

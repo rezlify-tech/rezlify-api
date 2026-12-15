@@ -67,6 +67,8 @@ class SermonBookShareController extends Controller
             'author' => $book->author,
             'has_pin' => $book->share_pin !== null,
             'reads' => (int) $book->read_count,
+            'rating' => \App\Models\SermonBookReview::summary($book->id)['average'],
+            'rating_count' => \App\Models\SermonBookReview::summary($book->id)['count'],
             'has_cover' => $book->imagePath('coverprint') !== null,
             'allow_pdf' => (bool) $book->share_pdf,
             'updated_at' => $book->updated_at?->toIso8601String(),
@@ -126,13 +128,13 @@ class SermonBookShareController extends Controller
     }
 
     /** The book behind a link, if the link is on and the book is published. Anything else is a plain 404. */
-    private function shared(string $token): SermonBook
+    protected function shared(string $token): SermonBook
     {
         return SermonBook::where('share_token', $token)->where('share_on', true)->whereNotNull('paid_at')->firstOrFail();
     }
 
     /** Null when the visitor may read; otherwise the answer to send. Wrong PINs are counted per book. */
-    private function pinRefusal(Request $request, SermonBook $book): ?JsonResponse
+    protected function pinRefusal(Request $request, SermonBook $book): ?JsonResponse
     {
         if ($book->share_pin === null) {
             return null;
