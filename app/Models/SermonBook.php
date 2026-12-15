@@ -38,7 +38,7 @@ class SermonBook extends Model
 
     protected $fillable = ['title', 'subtitle', 'author', 'design', 'settings', 'chapters', 'cover', 'back', 'audio_id'];
 
-    protected $casts = ['settings' => 'array', 'chapters' => 'array', 'cover' => 'array', 'back' => 'array', 'paid_at' => 'datetime', 'share_on' => 'boolean', 'share_pdf' => 'boolean', 'ai_draft' => 'array'];
+    protected $casts = ['free_chapters' => 'integer', 'settings' => 'array', 'chapters' => 'array', 'cover' => 'array', 'back' => 'array', 'paid_at' => 'datetime', 'share_on' => 'boolean', 'share_pdf' => 'boolean', 'ai_draft' => 'array'];
 
     public function user(): BelongsTo
     {
@@ -57,6 +57,7 @@ class SermonBook extends Model
             'token' => $this->share_token,
             'has_pin' => $this->share_pin !== null,
             'allow_pdf' => (bool) $this->share_pdf,
+            'free_chapters' => $this->free_chapters,
         ];
     }
 

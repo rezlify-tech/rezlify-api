@@ -31,6 +31,7 @@ class SermonBookShareController extends Controller
         $data = $request->validate([
             'enabled' => ['sometimes', 'boolean'],
             'allow_pdf' => ['sometimes', 'boolean'],
+            'free_chapters' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:200'],
             'new_link' => ['sometimes', 'boolean'],
             'pin' => ['sometimes', 'nullable', 'string', 'regex:/^(\d{4})?$/'],
         ], ['pin.regex' => 'The PIN must be 4 digits.']);
@@ -46,6 +47,13 @@ class SermonBookShareController extends Controller
         }
         if (array_key_exists('allow_pdf', $data)) {
             $book->share_pdf = (bool) $data['allow_pdf'];
+        }
+        if (array_key_exists('free_chapters', $data)) {
+            $book->free_chapters = $data['free_chapters'];
+        }
+        if ($book->free_chapters !== null) {
+            // A book read as a free sample is sold, not given away: the PDF stays off.
+            $book->share_pdf = false;
         }
         if (array_key_exists('pin', $data)) {
             $book->share_pin = ($data['pin'] ?? '') === '' ? null : Hash::make($data['pin']);
@@ -66,6 +74,8 @@ class SermonBookShareController extends Controller
             'subtitle' => $book->subtitle,
             'author' => $book->author,
             'has_pin' => $book->share_pin !== null,
+            'free_chapters' => $book->free_chapters,
+            'total_chapters' => count($book->chapters ?? []),
             'made_with_ai' => (bool) ($book->getAttributes()['made_with_ai'] ?? false),
             'reads' => (int) $book->read_count,
             'rating' => \App\Models\SermonBookReview::summary($book->id)['average'],
@@ -92,7 +102,9 @@ class SermonBookShareController extends Controller
             'author' => $book->author,
             'design' => $book->design,
             'settings' => $book->settings ?? ['accent' => '#2f6f8f', 'font' => 'auto', 'size' => 1],
-            'chapters' => $book->chapters ?? [],
+            'chapters' => $this->visibleChapters($book),
+            'locked' => $book->free_chapters !== null && $book->free_chapters < count($book->chapters ?? []),
+            'total_chapters' => count($book->chapters ?? []),
             'has_cover' => $book->imagePath('coverprint') !== null,
             'allow_pdf' => (bool) $book->share_pdf,
             'updated_at' => $book->updated_at?->toIso8601String(),
@@ -113,6 +125,9 @@ class SermonBookShareController extends Controller
     public function pdf(Request $request, string $token)
     {
         $book = $this->shared($token);
+        if ($book->free_chapters !== null) {
+            return response()->json(['message' => 'Only the free chapters can be read here. The full book is sold by the author.'], 403);
+        }
         if (! $book->share_pdf) {
             return response()->json(['message' => 'The author has not turned on the PDF for this book.'], 403);
         }
@@ -126,6 +141,14 @@ class SermonBookShareController extends Controller
         }
 
         return Storage::disk('local')->download($path, (Str::slug($book->title) ?: 'book').'.pdf', ['Content-Type' => 'application/pdf']);
+    }
+
+    /** The chapters a visitor may be sent. A locked chapter is never put in the answer. */
+    protected function visibleChapters(SermonBook $book): array
+    {
+        $all = array_values($book->chapters ?? []);
+
+        return $book->free_chapters === null ? $all : array_slice($all, 0, $book->free_chapters);
     }
 
     /** The book behind a link, if the link is on and the book is published. Anything else is a plain 404. */
