@@ -22,10 +22,14 @@ use Throwable;
  *
  *   POST /api/me/videos/script  {kind, prompt, length}   the scenes: words and what to film behind them
  *   GET  /api/me/videos/clips?q=&page=                  one page of free stock clips
+ *   GET  /api/me/videos/photos?q=&page=                 one page of free photos (Unsplash), upright ones first
+ *   POST /api/me/videos/photos/track {download_location} tells Unsplash that a photo was used, as their rules ask
  */
 class VideoMakerController extends Controller
 {
     private const CLIPS_PER_PAGE = 12;
+
+    private const PHOTOS_PER_PAGE = 12;
 
     public function script(Request $request, BookWriter $writer): JsonResponse
     {
@@ -140,6 +144,78 @@ class VideoMakerController extends Controller
         }
 
         return response()->json(['data' => $clips, 'page' => $page, 'has_more' => (int) ($body['totalHits'] ?? 0) > $page * self::CLIPS_PER_PAGE, 'enabled' => true]);
+    }
+
+    public function photos(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'q' => ['nullable', 'string', 'max:60'],
+            'page' => ['nullable', 'integer', 'min:1', 'max:20'],
+        ]);
+
+        $key = config('unsplash.key');
+        if (! is_string($key) || $key === '') {
+            return response()->json(['message' => 'Photos are not switched on yet.', 'enabled' => false], 503);
+        }
+
+        $page = (int) ($data['page'] ?? 1);
+        $q = trim((string) ($data['q'] ?? ''));
+        $params = ['query' => $q !== '' ? $q : 'people', 'page' => $page, 'per_page' => self::PHOTOS_PER_PAGE, 'orientation' => 'portrait', 'content_filter' => 'high'];
+
+        $cacheKey = 'unsplashsearch:'.md5(json_encode($params));
+        $body = Cache::get($cacheKey);
+        if (! is_array($body)) {
+            try {
+                $response = Http::timeout(10)->acceptJson()->withHeaders(['Authorization' => 'Client-ID '.$key, 'Accept-Version' => 'v1'])
+                    ->get(rtrim((string) config('unsplash.base_url'), '/').'/search/photos', $params);
+            } catch (Throwable $e) {
+                report($e);
+
+                return response()->json(['message' => 'We could not reach the photo library. Please try again.'], 502);
+            }
+            $body = $response->successful() ? $response->json() : null;
+            if (! is_array($body)) {
+                return response()->json(['message' => 'We could not reach the photo library. Please try again.'], 502);
+            }
+            Cache::put($cacheKey, $body, now()->addHour());
+        }
+
+        $utm = '?utm_source=rezlify&utm_medium=referral';
+        $photos = [];
+        foreach ((array) ($body['results'] ?? []) as $h) {
+            if (! is_array($h) || empty($h['urls']['regular']) || empty($h['urls']['small']) || empty($h['links']['download_location'])) {
+                continue;
+            }
+            $photos[] = [
+                'id' => (string) $h['id'],
+                'thumb' => $h['urls']['small'],
+                'url' => $h['urls']['regular'],
+                'alt' => (string) ($h['alt_description'] ?? $h['description'] ?? ''),
+                'photographer' => (string) ($h['user']['name'] ?? ''),
+                'photographer_url' => isset($h['user']['links']['html']) ? $h['user']['links']['html'].$utm : null,
+                'page_url' => isset($h['links']['html']) ? $h['links']['html'].$utm : null,
+                'download_location' => $h['links']['download_location'],
+            ];
+        }
+
+        return response()->json(['data' => $photos, 'page' => $page, 'has_more' => $page < (int) ($body['total_pages'] ?? 0), 'enabled' => true]);
+    }
+
+    /** Unsplash asks to be told when a photo is used. Only their own download addresses are called, and a failure changes nothing. */
+    public function trackPhoto(Request $request): JsonResponse
+    {
+        $data = $request->validate(['download_location' => ['required', 'string', 'max:500', 'regex:#^https://api\.unsplash\.com/photos/[A-Za-z0-9_-]+/download(\?.*)?$#']]);
+
+        $key = config('unsplash.key');
+        if (is_string($key) && $key !== '') {
+            try {
+                Http::timeout(5)->withHeaders(['Authorization' => 'Client-ID '.$key, 'Accept-Version' => 'v1'])->get($data['download_location']);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        return response()->json(['ok' => true]);
     }
 
     /** One call to Pixabay's video search, kept for 24 hours as their rules ask. Failures are not kept. */

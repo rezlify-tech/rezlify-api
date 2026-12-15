@@ -245,6 +245,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/books/ai', [\App\Http\Controllers\Api\BookIdeaController::class, 'store'])->middleware('throttle:20,60,post-me-book-ai');
     Route::post('/me/books/{id}/ai/replan', [\App\Http\Controllers\Api\BookIdeaController::class, 'replan'])->middleware('throttle:20,60,post-me-book-ai-replan');
     Route::post('/me/videos/script', [\App\Http\Controllers\Api\VideoMakerController::class, 'script'])->middleware('throttle:30,60,post-me-video-script');
+    Route::get('/me/videos/photos', [\App\Http\Controllers\Api\VideoMakerController::class, 'photos'])->middleware('throttle:120,1,get-me-video-photos');
+    Route::post('/me/videos/photos/track', [\App\Http\Controllers\Api\VideoMakerController::class, 'trackPhoto'])->middleware('throttle:60,1,post-me-video-photo-track');
     Route::get('/me/videos/clips', [\App\Http\Controllers\Api\VideoMakerController::class, 'clips'])->middleware('throttle:120,1,get-me-video-clips');
     Route::post('/me/books/from-audio', [\App\Http\Controllers\Api\SermonBookTranscribeController::class, 'fromAudio'])->middleware('throttle:10,60,post-me-book-from-audio');
     Route::post('/me/books/{id}/transcript/retry', [\App\Http\Controllers\Api\SermonBookTranscribeController::class, 'retry'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-transcript-retry');
