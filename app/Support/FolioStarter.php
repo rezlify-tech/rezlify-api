@@ -116,4 +116,45 @@ trait FolioStarter
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $signup]],
         ];
     }
+
+    /** Quire: the shelf. A welcome, then the books in a row. The row is the shelf, so the home page has no second list of books. */
+    private static function forQuire(): array
+    {
+        return self::foFamily(['hero', 'services', 'steps', 'reviews', 'about', 'faq', 'signup', 'cta', 'social'], 'shelf', 'Author and teacher');
+    }
+
+    /** Opus: one book, sold like a launch page. The latest book is the whole opening, then what is inside and what readers say. */
+    private static function forOpus(): array
+    {
+        return self::foFamily(['hero', 'services', 'steps', 'reviews', 'books', 'about', 'faq', 'signup', 'cta'], 'launch', 'New book', 'More books');
+    }
+
+    /** Vellum: editorial, in paper tones. A welcome with a photo or video and numbered books, then a quieter page. */
+    private static function forVellum(): array
+    {
+        return self::foFamily(['hero', 'about', 'steps', 'reviews', 'faq', 'signup', 'social'], 'editorial', 'Welcome');
+    }
+
+    /** Folio's pages with the home page rebuilt in a new order and opened with another hero layout. */
+    private static function foFamily(array $order, string $hero, string $eyebrow, ?string $booksTitle = null): array
+    {
+        $pages = self::forFolio();
+        foreach ($pages as &$page) {
+            if ($page['key'] !== 'home') {
+                continue;
+            }
+            $byType = [];
+            foreach ($page['sections'] as $section) {
+                $byType[$section[0]] ??= $section;
+            }
+            $byType['hero'][1] = $hero;
+            $byType['hero'][2]['eyebrow'] = $eyebrow;
+            if ($booksTitle !== null && isset($byType['books'])) {
+                $byType['books'][2]['title'] = $booksTitle;
+            }
+            $page['sections'] = array_values(array_filter(array_map(fn (string $type) => $byType[$type] ?? null, $order)));
+        }
+
+        return $pages;
+    }
 }
