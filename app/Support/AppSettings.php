@@ -101,6 +101,20 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 1000,
                 'default' => 25,
             ],
+            'video_ai_daily_person' => [
+                'group' => 'Video maker',
+                'label' => 'Videos each person can make a day',
+                'hint' => 'How many video scripts one person can ask the AI for in a day. Each one uses a single request of the writing service. 0 switches the video maker off.',
+                'type' => 'integer', 'min' => 0, 'max' => 100,
+                'default' => 10,
+            ],
+            'video_ai_daily_all' => [
+                'group' => 'Video maker',
+                'label' => 'Videos the whole site can make a day',
+                'hint' => 'The most video scripts everyone together can ask for in a day. 0 switches the video maker off.',
+                'type' => 'integer', 'min' => 0, 'max' => 5000,
+                'default' => 100,
+            ],
             'business_subscriptions' => [
                 'group' => 'Business accounts',
                 'label' => 'Business accounts are paid',
