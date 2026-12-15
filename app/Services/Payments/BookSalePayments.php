@@ -21,7 +21,7 @@ class BookSalePayments
      *
      * @throws PaymentUnavailable
      */
-    public function start(SermonBook $book, string $name, string $email): array
+    public function start(SermonBook $book, string $name, string $email, ?\App\Models\BookDiscountCode $code = null): array
     {
         $sale = new BookSale([
             'sermon_book_id' => $book->id,
@@ -29,10 +29,10 @@ class BookSalePayments
             'buyer_name' => $name !== '' ? $name : null,
             'buyer_email' => $email,
             'reference' => 'BS-'.Str::upper(Str::random(12)),
-            'amount' => (int) $book->sale_price * 100,
+            'amount' => $code ? ($code->discount((int) $book->sale_price)['final'] ?? (int) $book->sale_price * 100) : (int) $book->sale_price * 100,
             'status' => BookSale::PENDING,
         ]);
-        $sale->forceFill(['download_token' => Str::lower(Str::random(32))])->save();
+        $sale->forceFill(['download_token' => Str::lower(Str::random(32)), 'discount_code_id' => $code?->id, 'discount_amount' => $code ? (int) $book->sale_price * 100 - $sale->amount : 0])->save();
 
         $callback = rtrim((string) config('rezlify.web_url'), '/').'/buy/'.$book->share_token.'?paid='.$sale->reference;
 

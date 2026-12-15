@@ -28,6 +28,7 @@ class BookSalePublicController extends Controller
             'author' => $book->author,
             'price' => $book->sale_price,
             'has_cover' => $book->imagePath('coverprint') !== null,
+            'has_codes' => \App\Models\BookDiscountCode::where('sermon_book_id', $book->id)->where('active', true)->exists(),
             ...\App\Support\BookRating::of($book->id),
         ]]);
     }
@@ -48,6 +49,7 @@ class BookSalePublicController extends Controller
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:120'],
             'email' => ['required', 'email:rfc', 'max:190'],
+            'code' => ['nullable', 'string', 'max:40'],
         ]);
 
         if (! Paystack::enabled()) {
@@ -55,7 +57,11 @@ class BookSalePublicController extends Controller
         }
 
         try {
-            $started = $payments->start($book, trim((string) ($data['name'] ?? '')), Str::lower($data['email']));
+            $code = filled($data['code'] ?? null) ? BookDiscountController::lookup($book, (string) $data['code']) : null;
+            if (filled($data['code'] ?? null) && (! $code || ! $code->discount((int) $book->sale_price))) {
+                return response()->json(['message' => 'That code is not valid.'], 422);
+            }
+            $started = $payments->start($book, trim((string) ($data['name'] ?? '')), Str::lower($data['email']), $code);
         } catch (PaymentUnavailable $e) {
             report($e);
 
