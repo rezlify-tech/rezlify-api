@@ -216,4 +216,28 @@ class SiteAudioController extends Controller
             }
         }
     }
+
+    /** PUT /me/site/audios/{id}/share : turn the public page of a recording on or off. */
+    public function share(\Illuminate\Http\Request $request, $id)
+    {
+        $audio = $this->mine($request, $id);
+        $on = $request->validate(['on' => ['required', 'boolean']])['on'];
+
+        if ($on) {
+            if (! $audio->isReady()) {
+                return response()->json(['message' => 'This recording is still being made ready. Share it when it has finished.'], 422);
+            }
+            if (! $audio->share_token) {
+                do {
+                    $token = strtolower(\Illuminate\Support\Str::random(10));
+                } while (\App\Models\SiteAudio::query()->where('share_token', $token)->exists());
+                $audio->share_token = $token;
+            }
+        } else {
+            $audio->share_token = null;
+        }
+        $audio->save();
+
+        return response()->json(['data' => $audio->present()]);
+    }
 }

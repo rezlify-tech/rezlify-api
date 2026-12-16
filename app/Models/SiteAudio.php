@@ -62,6 +62,7 @@ class SiteAudio extends Model
             // Whether the upload and the playing copy are different files, so both are worth downloading.
             'has_original' => filled($this->original_path) && $this->original_path !== $this->play_path,
             'created_at' => $this->created_at?->toIso8601String(),
+            'share_token' => $this->share_token,
         ];
     }
 }

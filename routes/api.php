@@ -122,6 +122,8 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/site-templates/{key}/preview', [\App\Http\Controllers\Api\SiteTemplateController::class, 'preview'])->where('key', '[a-z0-9-]{2,40}');
     Route::get('/sites/{name}', [\App\Http\Controllers\Api\PublicSiteController::class, 'show'])->where('name', '[a-z0-9-]{3,30}');
     Route::get('/audio-download', [\App\Http\Controllers\Api\SiteAudioPublicController::class, 'download'])->middleware('throttle:60,1,get-audio-download');
+    Route::get('/public/audio/{token}', [\App\Http\Controllers\Api\SiteAudioShareController::class, 'show'])->where('token', '[a-z0-9]{10}')->middleware('throttle:120,1,get-public-audio');
+    Route::get('/public/audio/{token}/download', [\App\Http\Controllers\Api\SiteAudioShareController::class, 'download'])->where('token', '[a-z0-9]{10}')->middleware('throttle:60,1,get-public-audio-download');
     Route::get('/previews/{token}', [\App\Http\Controllers\Api\SitePreviewController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:120,1,get-previews-token');
     // Its shop window and basket (no account needed).
     Route::get('/sites/{name}/albums', [\App\Http\Controllers\Api\SiteAlbumController::class, 'index'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:120,1,get-site-albums');
@@ -221,6 +223,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/site/audios/{id}', [\App\Http\Controllers\Api\SiteAudioController::class, 'show'])->where('id', '[0-9]+');
     Route::get('/me/site/audios/{id}/download', [\App\Http\Controllers\Api\SiteAudioController::class, 'download'])->where('id', '[0-9]+')->middleware('throttle:60,60,get-me-site-audio-download');
     Route::patch('/me/site/audios/{id}', [\App\Http\Controllers\Api\SiteAudioController::class, 'update'])->where('id', '[0-9]+')->middleware('throttle:120,60,patch-me-site-audios');
+    Route::put('/me/site/audios/{id}/share', [\App\Http\Controllers\Api\SiteAudioController::class, 'share'])->where('id', '[0-9]+')->middleware('throttle:60,60,put-me-site-audios-share');
     Route::delete('/me/site/audios/{id}', [\App\Http\Controllers\Api\SiteAudioController::class, 'destroy'])->where('id', '[0-9]+');
     Route::get('/me/books', [\App\Http\Controllers\Api\SermonBookController::class, 'index']);
     Route::post('/me/books', [\App\Http\Controllers\Api\SermonBookController::class, 'store'])->middleware('throttle:30,60,post-me-books');
