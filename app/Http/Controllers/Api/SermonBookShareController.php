@@ -31,7 +31,7 @@ class SermonBookShareController extends Controller
         $data = $request->validate([
             'enabled' => ['sometimes', 'boolean'],
             'allow_pdf' => ['sometimes', 'boolean'],
-            'free_chapters' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:200'],
+            'free_chapters' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:200'],
             'new_link' => ['sometimes', 'boolean'],
             'pin' => ['sometimes', 'nullable', 'string', 'regex:/^(\d{4})?$/'],
         ], ['pin.regex' => 'The PIN must be 4 digits.']);

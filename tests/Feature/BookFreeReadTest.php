@@ -83,6 +83,17 @@ it('refuses a free chapter count that makes no sense', function () {
     $id = frBook($this);
     frOn($this, $id);
 
-    $this->putJson("/api/me/books/{$id}/share", ['free_chapters' => 0])->assertStatus(422);
+    $this->putJson("/api/me/books/{$id}/share", ['free_chapters' => -1])->assertStatus(422);
     $this->putJson("/api/me/books/{$id}/share", ['free_chapters' => 'many'])->assertStatus(422);
+});
+
+it('lets an author offer nothing free, and turns the PDF off', function () {
+    $id = frBook($this);
+    frOn($this, $id);
+
+    $this->putJson("/api/me/books/{$id}/share", ['free_chapters' => 0])->assertOk();
+
+    $book = \App\Models\SermonBook::findOrFail($id);
+    expect($book->free_chapters)->toBe(0)
+        ->and((bool) $book->share_pdf)->toBeFalse();
 });
