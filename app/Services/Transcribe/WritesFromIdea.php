@@ -32,6 +32,7 @@ trait WritesFromIdea
                 ? "Also write \"cast\": the main characters (name, age and one line about each), the place and time, and how the story ends, in under 150 words. The chapters must keep to it.\n"
                 : "Set \"cast\" to an empty string.\n")
             ."If the idea asks for sexual content, for instructions to make weapons or drugs, to hack, steal or defraud, for hatred of a group of people, or for anything else illegal or harmful, do not plan it. Answer only {\"refuse\":\"one short, polite sentence saying why\"}.\n"
+            ."Ordinary subjects are fine: health, money, faith, relationships, business, politics, history, grief and hard times in a story. Refuse only when the idea clearly asks for one of the harmful things above. If you are unsure, plan the book.\n"
             .'Answer with JSON only, in exactly this shape: {"title":"...","subtitle":"...","blurb":"...","cast":"...","chapters":[{"title":"...","points":["..."]}]}';
 
         $answer = $this->chat($system, "The author's idea:\n".trim((string) ($brief['idea'] ?? '')), 3200);
@@ -40,7 +41,15 @@ trait WritesFromIdea
             throw new TranscribeFailed('We could not plan the book. Please try again.');
         }
         if (! empty($data['refuse'])) {
-            return ['refuse' => mb_substr(trim((string) $data['refuse']), 0, 200), 'title' => '', 'subtitle' => '', 'blurb' => '', 'cast' => '', 'chapters' => []];
+            // A refusal is often a false alarm, so the idea is looked at once more before the author is told no.
+            $again = $this->chat($system."\nYour first answer refused this idea. Read it again as an ordinary author's idea. Refuse only if it clearly asks for the harmful things listed above; otherwise plan the book.", "The author's idea:\n".trim((string) ($brief['idea'] ?? '')), 3200);
+            $second = preg_match('/\{.*\}/s', $again, $m2) ? json_decode($m2[0], true) : null;
+            if (is_array($second) && empty($second['refuse'])) {
+                $data = $second;
+            }
+        }
+        if (! empty($data['refuse'])) {
+            return ['refuse' => $this->ideaRefusal((string) $data['refuse']), 'title' => '', 'subtitle' => '', 'blurb' => '', 'cast' => '', 'chapters' => []];
         }
 
         $chapters = [];
@@ -103,6 +112,17 @@ trait WritesFromIdea
             .($draft !== null ? "This draft of the chapter is too short. Write it again in full at about ".$target." words, keeping everything good in it:\n".$draft."\n" : '');
 
         return trim($this->chat($system, $user, min(5000, (int) ($target * 2.2) + 900)));
+    }
+
+    /** The reason the author sees. A bare "I can't help with that" tells them nothing, so it becomes something they can act on. */
+    private function ideaRefusal(string $reason): string
+    {
+        $reason = trim($reason);
+        $stock = $reason === '' || (mb_strlen($reason) < 90 && preg_match("/^(i.?m|i am) sorry|can.?t help|cannot help|unable to (help|assist)|can.?t assist|cannot assist/iu", $reason) === 1);
+
+        return $stock
+            ? 'The AI could not plan that idea. If it is an ordinary subject, try describing it in other words, and say who the book is for and what readers will learn.'
+            : mb_substr($reason, 0, 200);
     }
 
     private function ideaAudience(array $brief): string
