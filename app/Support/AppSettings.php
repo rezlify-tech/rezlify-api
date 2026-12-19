@@ -282,6 +282,17 @@ class AppSettings
                 'type' => 'integer', 'min' => 1, 'max' => 24,
                 'default' => 6,
             ],
+            'loading_screen' => [
+                'group' => 'Loading screen',
+                'label' => 'Loading screen on phones',
+                'hint' => 'The see-through screen with the moving logo that shows for a moment when someone taps a link on a phone. Off: pages simply change, with no screen in between.',
+                'type' => 'choice',
+                'options' => [
+                    'off' => 'Off (hidden)',
+                    'on' => 'On (shown on phones)',
+                ],
+                'default' => 'off',
+            ],
             'feed' => [
                 'group' => 'Feed',
                 'label' => 'Feed of posts',
@@ -395,6 +406,12 @@ class AppSettings
     public static function feedOn(): bool
     {
         return static::get('feed') === 'on';
+    }
+
+    /** Show the see-through loading screen on phones while a page opens. Off unless an admin turns it on. */
+    public static function loadingScreenOn(): bool
+    {
+        return static::get('loading_screen') === 'on';
     }
 
     public static function verificationOpen(): bool

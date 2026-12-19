@@ -80,6 +80,7 @@ class CatalogController extends Controller
             // "Fill in with AI" for a business website.
             'siteFill' => \App\Services\Ai\ListingSuggester::enabled(),
             'feed' => \App\Support\AppSettings::feedOn(),
+            'loadingScreen' => \App\Support\AppSettings::loadingScreenOn(),
         ]);
     }
 
