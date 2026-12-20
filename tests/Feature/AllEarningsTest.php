@@ -2,24 +2,22 @@
 
 use App\Models\BookSale;
 use App\Models\BookSalePayout;
+use App\Models\SermonBook;
 use App\Models\Site;
 use App\Models\SiteOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
 function egrSale(User $author, string $ref, string $status, int $amount, $release, $refunded = null): BookSale
 {
-    // The test books table is empty; let the sale point at a book that is not there.
-    if (DB::getDriverName() === 'sqlite') {
-        DB::statement('PRAGMA defer_foreign_keys = ON');
-    }
+    Sanctum::actingAs($author);
+    $id = test()->postJson('/api/me/books', ['title' => 'Grace'])->assertCreated()->json('data.id');
 
     return BookSale::query()->forceCreate([
-        'sermon_book_id' => 999, 'user_id' => $author->id, 'buyer_email' => 'reader@example.com', 'reference' => $ref,
+        'sermon_book_id' => SermonBook::findOrFail($id)->id, 'user_id' => $author->id, 'buyer_email' => 'reader@example.com', 'reference' => $ref,
         'amount' => $amount, 'status' => $status, 'author_amount' => $amount, 'release_at' => $release, 'refunded_at' => $refunded,
         'paid_at' => $status === BookSale::PAID ? now()->subDay() : null,
     ]);
