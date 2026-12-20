@@ -41,8 +41,11 @@ class AppServiceProvider extends ServiceProvider
             if ($driver === 'dojah') {
                 return new DojahProvider;
             }
+            if ($driver === 'paystack') {
+                return new \App\Services\Identity\PaystackProvider;
+            }
             if ($app->isProduction()) {
-                throw new \RuntimeException('Set IDENTITY_PROVIDER=dojah in production.');
+                throw new \RuntimeException('Set IDENTITY_PROVIDER=dojah or paystack in production.');
             }
 
             return new FakeProvider;

@@ -408,6 +408,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/verification/identity', [VerificationController::class, 'identity'])->middleware('throttle:verify');
     Route::post('/verification/account/lookup', [VerificationController::class, 'lookup'])->middleware('throttle:verify-lookup');
     Route::post('/verification/account', [VerificationController::class, 'account'])->middleware('throttle:verify');
+    Route::post('/verification/check', [\App\Http\Controllers\Api\PaystackIdentityController::class, 'store'])->middleware('throttle:verify');
+    Route::get('/verification/check', [\App\Http\Controllers\Api\PaystackIdentityController::class, 'show']);
 
     // Video meetings (up to 4 people, 35 minutes, one start a day)
     Route::get('/meetings/today', [\App\Http\Controllers\Api\MeetingController::class, 'today']);

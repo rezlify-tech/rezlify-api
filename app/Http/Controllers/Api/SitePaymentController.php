@@ -60,6 +60,11 @@ class SitePaymentController extends Controller
             $payouts->settleReference((string) $request->input('data.reference'));
         }
 
+        // Paystack finished checking a seller's BVN against their bank account.
+        if (in_array($request->input('event'), ['customeridentification.success', 'customeridentification.failed'], true)) {
+            app(\App\Services\Identity\PaystackIdChecks::class)->settle((string) $request->input('event'), (array) $request->input('data', []));
+        }
+
         // Always answer 200 for a genuine notice, so Paystack doesn't keep retrying ones that aren't ours.
         return response()->json(['ok' => true]);
     }
