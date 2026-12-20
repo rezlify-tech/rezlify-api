@@ -155,7 +155,7 @@ class OrderController extends Controller
      */
     public function simulatePayment(Request $request, string $id): OrderResource
     {
-        if (app()->isProduction() || config('rezlify.payments.provider') !== 'fake') {
+        if (! app()->environment(['local', 'testing']) || config('rezlify.payments.provider') !== 'fake') {
             abort(404);
         }
 

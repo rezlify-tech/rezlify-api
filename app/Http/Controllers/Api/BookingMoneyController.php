@@ -71,7 +71,7 @@ class BookingMoneyController extends Controller
     /** Local testing only (fake provider, never in production): pretend the customer paid. */
     public function simulatePayment(Request $request, string $id): JsonResponse
     {
-        abort_if(app()->isProduction() || config('rezlify.payments.provider') !== 'fake', 404);
+        abort_if(! app()->environment(['local', 'testing']) || config('rezlify.payments.provider') !== 'fake', 404);
 
         $booking = $this->find($request, $id);
         $payment = $booking->payments()->where('status', BookingPayment::PENDING)->latest('id')->firstOrFail();
