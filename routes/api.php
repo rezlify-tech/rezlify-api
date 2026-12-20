@@ -243,6 +243,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/books/{id}/write/start', [\App\Http\Controllers\Api\SermonBookWriteController::class, 'start'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-write-start');
     Route::post('/me/books/{id}/write/retry', [\App\Http\Controllers\Api\SermonBookWriteController::class, 'retry'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-book-write-retry');
     Route::post('/me/books/verses', [\App\Http\Controllers\Api\BookVersesController::class, 'fill'])->middleware('throttle:60,60,post-me-book-verses');
+    Route::post('/me/books/arrange', [\App\Http\Controllers\Api\BookArrangeController::class, 'arrange'])->middleware('throttle:20,60,post-me-book-arrange');
     Route::get('/me/books/{id}/reviews', [\App\Http\Controllers\Api\SermonBookReviewController::class, 'mine'])->where('id', '[0-9]+')->middleware('throttle:120,60,get-me-book-reviews');
     Route::put('/me/books/{id}/reviews/{review}', [\App\Http\Controllers\Api\SermonBookReviewController::class, 'hide'])->where(['id' => '[0-9]+', 'review' => '[0-9]+'])->middleware('throttle:60,60,put-me-book-review');
     Route::post('/me/books/ai', [\App\Http\Controllers\Api\BookIdeaController::class, 'store'])->middleware('throttle:20,60,post-me-book-ai');

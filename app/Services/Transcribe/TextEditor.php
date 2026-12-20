@@ -87,6 +87,40 @@ class TextEditor
         return ['title' => trim((string) ($data['title'] ?? '')), 'blurb' => trim((string) ($data['blurb'] ?? '')), 'chapters' => $chapters];
     }
 
+    /**
+     * Where the chapters of a finished book start. $lines maps a paragraph number to its opening words. Only start
+     * numbers and titles come back: the author's words are cut at those places by our system, never rewritten.
+     *
+     * @param  array<int, string>  $lines
+     * @return list<array{start: int, title: string}>
+     */
+    public function chapterStarts(array $lines): array
+    {
+        $text = [];
+        foreach ($lines as $n => $line) {
+            $text[] = $n.'. '.$line;
+        }
+
+        $system = "You help an author whose book is already written. You get its paragraphs as numbered lines (only the opening words of each; on a long book some paragraphs are left out).\n"
+            ."Choose where the chapters start. Where a line is clearly a chapter heading (for example \"Chapter 3\", \"1. Grace\" or a short title line), start a chapter at it. Otherwise choose natural breaks where the subject changes. Use between 2 and 40 chapters, fewer for a short text. Never split in the middle of a thought.\n"
+            ."Give each chapter a short title; use the author's own heading words when there is a heading.\n"
+            .'Answer with JSON only, in exactly this shape: {"chapters":[{"start":1,"title":"..."}]} where start is the paragraph number the chapter begins at, using only numbers you were given.';
+
+        $answer = $this->chat($system, implode("\n", $text), 1800);
+        if (! preg_match('/\{.*\}/s', $answer, $m)) {
+            return [];
+        }
+        $data = json_decode($m[0], true);
+        $chapters = [];
+        foreach ((array) (is_array($data) ? ($data['chapters'] ?? []) : []) as $c) {
+            if (is_array($c) && isset($c['start']) && is_numeric($c['start'])) {
+                $chapters[] = ['start' => (int) $c['start'], 'title' => trim((string) ($c['title'] ?? ''))];
+            }
+        }
+
+        return $chapters;
+    }
+
     private function chat(string $system, string $user, int $maxTokens): string
     {
         $cfg = (array) config('transcribe.groq');
