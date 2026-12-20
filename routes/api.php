@@ -299,6 +299,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::put('/me/site/kitchen', [\App\Http\Controllers\Api\SiteOrderController::class, 'updateKitchen'])->middleware('throttle:30,60,put-me-site-kitchen');
     Route::post('/me/site/kitchen/pause', [\App\Http\Controllers\Api\SiteOrderController::class, 'pauseKitchen'])->middleware('throttle:60,60,post-me-site-kitchen-pause');
     Route::get('/me/site/earnings', [\App\Http\Controllers\Api\SiteOrderController::class, 'earnings']);
+    Route::get('/me/earnings', [\App\Http\Controllers\Api\EarningsController::class, 'show']);
     Route::get('/me/site/orders/{id}', [\App\Http\Controllers\Api\SiteOrderController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
     Route::patch('/me/site/orders/{id}', [\App\Http\Controllers\Api\SiteOrderController::class, 'update'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,60,patch-me-site-orders-id');
     Route::get('/me/packages', [\App\Http\Controllers\Api\PackageController::class, 'mine']);
