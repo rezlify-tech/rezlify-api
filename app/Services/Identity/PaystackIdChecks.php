@@ -32,7 +32,7 @@ class PaystackIdChecks
             return;
         }
 
-        $this->pass($check);
+        $this->markPassed($check);
     }
 
     /** The webhook may never have come: ask Paystack whether the customer is now validated. */
@@ -51,11 +51,12 @@ class PaystackIdChecks
         }
 
         if ($names && $names['identified']) {
-            $this->pass($check);
+            $this->markPassed($check);
         }
     }
 
-    private function pass(PaystackIdCheck $check): void
+    /** Paystack has validated this person: save the identity (for our team's look at the selfie) and the verified bank account. */
+    public function markPassed(PaystackIdCheck $check): void
     {
         try {
             $names = $this->paystack->customerNames($check->customer_code);

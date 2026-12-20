@@ -86,7 +86,8 @@ class PaystackProvider implements IdentityProvider
     /**
      * Makes the Paystack customer and asks it to check the BVN against the bank account (the answer comes by webhook).
      *
-     * @return array{code: string, error: ?string} error is Paystack's own reason when it would not start the check
+     * @return array{code: string, error: ?string, already: bool} error is Paystack's own reason when it would not start the check;
+     *                                                              already means this person was validated before with the same details, so no new answer will come
      *
      * @throws ProviderUnavailable
      */
@@ -116,13 +117,18 @@ class PaystackProvider implements IdentityProvider
         ]));
 
         if (in_array($response->status(), [200, 202], true) && $response->json('status')) {
-            return ['code' => $code, 'error' => null];
+            return ['code' => $code, 'error' => null, 'already' => false];
         }
         if ($response->status() >= 500 || $response->status() === 429) {
             throw new ProviderUnavailable('Paystack validation failed with HTTP '.$response->status());
         }
 
-        return ['code' => $code, 'error' => (string) ($response->json('message') ?: 'The check could not be started.')];
+        $message = (string) ($response->json('message') ?: 'The check could not be started.');
+        if (stripos($message, 'already validated') !== false) {
+            return ['code' => $code, 'error' => null, 'already' => true];
+        }
+
+        return ['code' => $code, 'error' => $message, 'already' => false];
     }
 
     /** The first and last name Paystack holds for the customer (set to the name on the BVN once validated). */

@@ -59,7 +59,7 @@ it('starts a BVN and bank account check and keeps the customer code', function (
     $user = User::factory()->create();
     $started = (new PaystackProvider)->startValidation($user, 'Ada', 'Okafor', '22366804906', '058', '0123456789');
 
-    expect($started)->toBe(['code' => 'CUS_pkstart', 'error' => null]);
+    expect($started)->toBe(['code' => 'CUS_pkstart', 'error' => null, 'already' => false]);
     Http::assertSent(fn ($r) => str_ends_with($r->url(), '/identification') && $r['bvn'] === '22366804906' && $r['bank_code'] === '058' && $r['type'] === 'bank_account');
 });
 
@@ -100,4 +100,28 @@ it('says why a failed check failed, and ignores notices that are not ours', func
     app(PaystackIdChecks::class)->settle('customeridentification.failed', ['customer_code' => 'CUS_pktest1', 'reason' => 'Account name or BVN is incorrect']);
     $check = $check->fresh();
     expect($check->state)->toBe(PaystackIdCheck::FAILED)->and($check->failure_reason)->toContain('name on your BVN')->and($check->selfie_path)->toBeNull();
+});
+
+it('treats a person Paystack already validated with the same details as passed', function () {
+    pkConfig();
+    Http::fake([
+        'https://api.paystack.co/customer/CUS_pkagain/identification' => Http::response(['status' => false, 'message' => 'Customer already validated using the same credentials'], 400),
+        'https://api.paystack.co/customer' => Http::response(['status' => true, 'data' => ['customer_code' => 'CUS_pkagain']]),
+    ]);
+
+    $started = (new PaystackProvider)->startValidation(User::factory()->create(), 'Ada', 'Okafor', '22366804906', '058', '0123456789');
+
+    expect($started)->toBe(['code' => 'CUS_pkagain', 'error' => null, 'already' => true]);
+});
+
+it('finishes a check at once when Paystack already knows the person', function () {
+    pkConfig();
+    Storage::fake('local');
+    Http::fake(['https://api.paystack.co/customer/CUS_pktest1' => Http::response(['status' => true, 'data' => ['first_name' => 'Ada', 'last_name' => 'Okafor', 'identified' => true]])]);
+    $check = pkCheck();
+
+    app(PaystackIdChecks::class)->markPassed($check);
+
+    expect($check->fresh()->state)->toBe(PaystackIdCheck::PASSED);
+    expect(IdentityVerification::query()->where('user_id', $check->user_id)->count())->toBe(1);
 });

@@ -111,6 +111,12 @@ class PaystackIdentityController extends Controller
             'selfie_path' => $path,
         ]);
 
+        // Validated before with the same details (for example after our team turned the first try down): Paystack sends no new answer.
+        if ($started['already']) {
+            app(PaystackIdChecks::class)->markPassed($check);
+            $check = $check->fresh();
+        }
+
         return response()->json(['message' => 'Checking with your bank. This usually takes a few minutes.', 'data' => $this->present($check)], 202);
     }
 
