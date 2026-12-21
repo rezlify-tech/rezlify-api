@@ -81,7 +81,7 @@ class MailTemplates
                 'hint' => 'Looks like a letter from you. No header and no big button.',
                 'subject' => 'A quick note from Olumide',
                 'preheader' => 'If you want a hand getting started, just reply.',
-                'options' => ['header' => false],
+                'options' => ['header' => false, 'plain' => true],
                 'blocks' => [
                     ['type' => 'text', 'strong' => true, 'text' => 'Hello {first_name},'],
                     ['type' => 'text', 'text' => 'I built a small tool this month that helps you turn a sermon into a book. If you have a message sitting in a notebook or a recording, it might help.'],

@@ -73,6 +73,7 @@ class MailingController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'from_name' => ['nullable', 'string', 'max:60'],
             'subject' => ['required', 'string', 'max:150'],
             'preheader' => ['nullable', 'string', 'max:150'],
             'audience' => ['required', Rule::in(array_keys(MailAudience::segments()))],
@@ -85,7 +86,8 @@ class MailingController extends Controller
             'subject' => MailBlocks::text($data['subject'], 150),
             'preheader' => MailBlocks::text($data['preheader'] ?? '', 150) ?: null,
             'audience' => $data['audience'],
-            'options' => ['header' => (bool) ($data['options']['header'] ?? true)],
+            'from_name' => MailBlocks::text($data['from_name'] ?? '', 60) ?: null,
+            'options' => ['header' => (bool) ($data['options']['header'] ?? true), 'plain' => (bool) ($data['options']['plain'] ?? false)],
             'blocks' => MailBlocks::clean($data['blocks'] ?? []),
         ]);
 
@@ -106,7 +108,7 @@ class MailingController extends Controller
         $html = (new MailRenderer)->render([
             'subject' => $data['subject'] ?? '',
             'preheader' => $data['preheader'] ?? '',
-            'options' => ['header' => (bool) ($data['options']['header'] ?? true)],
+            'options' => ['header' => (bool) ($data['options']['header'] ?? true), 'plain' => (bool) ($data['options']['plain'] ?? false)],
             'blocks' => $data['blocks'] ?? [],
         ], [
             'first_name' => MailRenderer::firstName($request->user()->name),
@@ -178,7 +180,7 @@ class MailingController extends Controller
         $c = MailCampaign::query()->findOrFail($id);
         $copy = MailCampaign::query()->create([
             'name' => mb_substr($c->name.' (copy)', 0, 120),
-            'subject' => $c->subject, 'preheader' => $c->preheader, 'template' => $c->template,
+            'subject' => $c->subject, 'preheader' => $c->preheader, 'from_name' => $c->from_name, 'template' => $c->template,
             'audience' => 'me', 'options' => $c->options, 'blocks' => $c->blocks,
             'status' => 'draft', 'created_by' => (string) $request->user()->getKey(),
         ]);
@@ -225,7 +227,8 @@ class MailingController extends Controller
     {
         return $this->summary($c) + [
             'preheader' => $c->preheader,
-            'options' => ['header' => (bool) ($c->options['header'] ?? true)],
+            'fromName' => $c->from_name,
+            'options' => ['header' => (bool) ($c->options['header'] ?? true), 'plain' => (bool) ($c->options['plain'] ?? false)],
             'blocks' => $c->blocks ?? [],
             'editable' => $c->isEditable(),
         ];

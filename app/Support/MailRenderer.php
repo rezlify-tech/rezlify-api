@@ -57,6 +57,10 @@ class MailRenderer
         $showHeader = (bool) ($campaign['options']['header'] ?? true);
         $blocks = MailBlocks::clean($campaign['blocks'] ?? []);
 
+        if ($campaign['options']['plain'] ?? false) {
+            return $this->plain($subject, $pre, $blocks);
+        }
+
         $body = '';
         foreach ($blocks as $block) {
             $body .= $this->block($block);
@@ -76,6 +80,76 @@ class MailRenderer
             .'<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" '.$this->a(['card', 'bdc'], 'width:100%;max-width:600px;border:1px solid;border-radius:16px;overflow:hidden;font-family:'.$font.';font-size:13px;line-height:1.6').'>'
             .$header.$body.$this->footer()
             .'</table></td></tr></table></body></html>';
+    }
+
+    /**
+     * The plain version: reads like a letter. No logo bar, boxes, buttons or pictures (those are
+     * what mail apps use to file a message under Promotions); links are ordinary text links.
+     */
+    private function plain(string $subject, string $pre, array $blocks): string
+    {
+        $font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+        $p = 'margin:0 0 14px';
+        $link = fn (string $url, string $label) => '<a href="'.e($this->link($url)).'" '.$this->a(['acc'], 'text-decoration:underline').'>'.$this->t($label).'</a>';
+
+        $body = '';
+        foreach ($blocks as $b) {
+            switch ($b['type']) {
+                case 'heading':
+                    $body .= '<p style="'.$p.';font-weight:700">'.$this->t($b['text']).'</p>';
+                    break;
+                case 'text':
+                    foreach (preg_split("/\n\s*\n/", $this->t($b['text'])) as $para) {
+                        if (trim($para) !== '') {
+                            $body .= '<p style="'.$p.'">'.nl2br(trim($para), false).'</p>';
+                        }
+                    }
+                    break;
+                case 'button':
+                    if ($b['label'] !== '' && $b['url'] !== '') {
+                        $body .= '<p style="'.$p.'">'.$link($b['url'], $b['label']).'</p>';
+                    }
+                    break;
+                case 'steps':
+                    $lines = [];
+                    foreach ($b['items'] as $i => $it) {
+                        $lines[] = ($i + 1).'. '.$this->t($it['title']).($it['text'] !== '' ? ' – '.$this->t($it['text']) : '');
+                    }
+                    $body .= $lines ? '<p style="'.$p.'">'.implode('<br>', $lines).'</p>' : '';
+                    break;
+                case 'list':
+                    foreach ($b['items'] as $it) {
+                        $more = ($it['link_label'] !== '' && $it['url'] !== '') ? ' '.$link($it['url'], $it['link_label']) : '';
+                        $body .= '<p style="'.$p.'"><strong>'.$this->t($it['title']).'</strong><br>'.$this->t($it['text']).$more.'</p>';
+                    }
+                    break;
+                case 'panel':
+                    $body .= '<p style="'.$p.'">'.$this->t($b['label']).': <strong>'.$this->t($b['value']).'</strong></p>';
+                    break;
+                case 'featured':
+                    $more = ($b['link_label'] !== '' && $b['url'] !== '') ? '<br>'.$link($b['url'], $b['link_label']) : '';
+                    $body .= '<p style="'.$p.'"><strong>'.$this->t($b['title']).'</strong><br>'.nl2br($this->t($b['text']), false).$more.'</p>';
+                    break;
+                case 'signature':
+                    $body .= '<p style="'.$p.'">'.$this->t($b['name']).'<br><span '.$this->a(['mu']).'>'.$this->t($b['role']).'</span></p>';
+                    break;
+                default:
+                    break; // pictures, boxes and previews are left out of the plain version
+            }
+        }
+
+        $address = config('rezlify.mail.address', 'Radius Tech Solutions, Akure, Nigeria');
+        $footer = '<p '.$this->a(['mu'], 'margin:28px 0 0;font-size:12px;line-height:1.6').'>'.e($address).'<br>You get this because you have a Rezlify account. '
+            .'<a href="'.e($this->unsubscribe).'" '.$this->a(['mu'], 'text-decoration:underline').'>Unsubscribe</a></p>';
+
+        return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            .'<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">'
+            .'<title>'.e($subject).'</title><style>'.$this->css().'</style></head>'
+            .'<body '.$this->a(['card'], 'margin:0;padding:0;font-family:'.$font.'').'>'
+            .'<div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px">'.e($pre).str_repeat('&#8199;&zwnj;', 20).'</div>'
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '.$this->a(['card']).'><tr><td align="left" style="padding:20px 16px">'
+            .'<div '.$this->a(['tx'], 'max-width:560px;font-family:'.$font.';font-size:15px;line-height:1.65').'>'.$body.$footer.'</div>'
+            .'</td></tr></table></body></html>';
     }
 
     /** Subject for one person, with {first_name} filled in. */

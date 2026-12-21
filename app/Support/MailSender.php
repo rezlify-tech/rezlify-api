@@ -140,8 +140,13 @@ class MailSender
         $html = $renderer->render($c->toArray(), ['first_name' => $first, 'unsubscribe_url' => $url]);
         $subject = ($test ? '[Test] ' : '').$renderer->subject((string) $c->subject, $first);
 
-        Mail::html($html, function ($message) use ($email, $name, $subject, $url, $test) {
+        $fromName = trim((string) $c->from_name);
+
+        Mail::html($html, function ($message) use ($email, $name, $subject, $url, $test, $fromName) {
             $message->to($email, $name ?: null)->subject($subject);
+            if ($fromName !== '') {
+                $message->from((string) config('mail.from.address'), $fromName);
+            }
             if (! $test && $url !== '#') {
                 $headers = $message->getSymfonyMessage()->getHeaders();
                 $headers->addTextHeader('List-Unsubscribe', '<'.$url.'>');
