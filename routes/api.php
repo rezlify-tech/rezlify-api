@@ -436,6 +436,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::delete('/users/{id}/block', [ChatController::class, 'unblock']);
 });
 
+Route::post('/track', [\App\Http\Controllers\Api\PageViewController::class, 'store']);
+
 /* --------------------------- moderators and admins --------------------------- */
 
 // The admin app's sign-in: password, then a 6-digit code by email.
@@ -452,6 +454,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
 
     Route::get('/overview', OverviewController::class);
     Route::get('/stats', StatsController::class);
+    Route::get('/analytics', \App\Http\Controllers\Api\Admin\AnalyticsController::class)->middleware($can('users.view', 'settings.manage'));
 
     Route::middleware($can('ads.review'))->group(function () {
         Route::get('/listings', [ListingModerationController::class, 'index']);
