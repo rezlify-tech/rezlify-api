@@ -358,4 +358,21 @@ class BookWriter
         }
         sleep($seconds);
     }
+
+    /**
+     * One chapter, written from the author's notes or reworked. $in holds what the screen sends (titles, notes, the text,
+     * the end of the chapter before). Bible verses never come from the AI: it only names the passage and our system adds it.
+     *
+     * @param  array<string, mixed>  $in
+     */
+    public function chapterHelp(string $mode, array $in): string
+    {
+        $target = (int) ($in['target'] ?? 700);
+        $words = \App\Support\ChapterPrompt::words((string) ($in['body'] ?? ''));
+        $max = $mode === 'write' ? min(4000, (int) ceil($target * 1.6) + 300) : min(8000, (int) ceil($words * 1.6) + 400);
+
+        $answer = $this->chat(\App\Support\ChapterPrompt::system($mode, $target), \App\Support\ChapterPrompt::user($mode, $in), $max);
+
+        return trim((string) preg_replace('/^```[a-z]*\s*|\s*```$/i', '', trim($answer)));
+    }
 }
