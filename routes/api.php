@@ -541,6 +541,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
     // Paid website publishing: who has paid, whose time is ending, which websites are paused.
     Route::middleware($can('money.confirm'))->get('/website-publishing', [\App\Http\Controllers\Api\Admin\SitePublishingController::class, 'index']);
     Route::middleware($can('money.confirm'))->get('/book-payments', [\App\Http\Controllers\Api\Admin\BookPaymentsController::class, 'index']);
+    Route::middleware($can('users.view'))->get('/books', [\App\Http\Controllers\Api\Admin\AdminBooksController::class, 'index']);
+    Route::middleware($can('users.view'))->get('/books/{id}', [\App\Http\Controllers\Api\Admin\AdminBooksController::class, 'show'])->whereNumber('id');
 
     // Custom website requests ("Talk to our experts")
     Route::middleware($can('businesses.review'))->group(function () {
