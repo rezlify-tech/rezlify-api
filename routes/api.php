@@ -478,6 +478,8 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
         Route::post('/{id}/duplicate', [$m, 'duplicate'])->whereNumber('id');
     });
     Route::get('/analytics', \App\Http\Controllers\Api\Admin\AnalyticsController::class)->middleware($can('users.view', 'settings.manage'));
+    Route::get('/analytics/visitors', [\App\Http\Controllers\Api\Admin\VisitorController::class, 'index'])->middleware($can('users.view'));
+    Route::get('/analytics/visitors/{visitor}', [\App\Http\Controllers\Api\Admin\VisitorController::class, 'show'])->where('visitor', '[a-f0-9]{8,32}')->middleware($can('users.view'));
 
     Route::middleware($can('ads.review'))->group(function () {
         Route::get('/listings', [ListingModerationController::class, 'index']);
