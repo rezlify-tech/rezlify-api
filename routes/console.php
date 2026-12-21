@@ -42,3 +42,6 @@ Schedule::command('meetings:remind')->everyMinute()->withoutOverlapping();
 
 // Rankings: lock in last month's No. 1 artisans (and last year's in January). Daily, so a missed run catches up.
 Schedule::command('rankings:award')->dailyAt('00:20')->timezone('Africa/Lagos')->withoutOverlapping();
+
+// Promotional emails: start scheduled ones and send the next small batch (stays under the daily limit).
+Schedule::command('mailing:run')->everyMinute()->withoutOverlapping();

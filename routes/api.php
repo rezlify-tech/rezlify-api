@@ -438,6 +438,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
 Route::post('/track', [\App\Http\Controllers\Api\PageViewController::class, 'store']);
 
+// The unsubscribe link in promotional emails (signed, so it only works for its own recipient).
+Route::match(['get', 'post'], '/unsubscribe/{user}', \App\Http\Controllers\Api\UnsubscribeController::class)
+    ->name('mail.unsubscribe')->middleware(['signed', 'throttle:30,1,unsubscribe']);
+
 /* --------------------------- moderators and admins --------------------------- */
 
 // The admin app's sign-in: password, then a 6-digit code by email.
@@ -454,6 +458,25 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
 
     Route::get('/overview', OverviewController::class);
     Route::get('/stats', StatsController::class);
+
+    // Promotional emails.
+    Route::middleware($can('mailing.send'))->prefix('mailing')->group(function () {
+        $m = \App\Http\Controllers\Api\Admin\MailingController::class;
+        Route::get('/meta', [$m, 'meta']);
+        Route::get('/', [$m, 'index']);
+        Route::post('/', [$m, 'store']);
+        Route::post('/preview', [$m, 'preview'])->middleware('throttle:120,1,admin-mail-preview');
+        Route::post('/image', [$m, 'image'])->middleware('throttle:60,10,admin-mail-image');
+        Route::patch('/settings', [$m, 'settings']);
+        Route::get('/{id}', [$m, 'show'])->whereNumber('id');
+        Route::patch('/{id}', [$m, 'update'])->whereNumber('id');
+        Route::delete('/{id}', [$m, 'destroy'])->whereNumber('id');
+        Route::post('/{id}/test', [$m, 'test'])->whereNumber('id')->middleware('throttle:20,10,admin-mail-test');
+        Route::post('/{id}/send', [$m, 'send'])->whereNumber('id');
+        Route::post('/{id}/unschedule', [$m, 'unschedule'])->whereNumber('id');
+        Route::post('/{id}/cancel', [$m, 'cancel'])->whereNumber('id');
+        Route::post('/{id}/duplicate', [$m, 'duplicate'])->whereNumber('id');
+    });
     Route::get('/analytics', \App\Http\Controllers\Api\Admin\AnalyticsController::class)->middleware($can('users.view', 'settings.manage'));
 
     Route::middleware($can('ads.review'))->group(function () {

@@ -24,6 +24,7 @@ class StaffPermissions
         'money.confirm' => ['group' => 'Money', 'label' => 'Confirm payments received', 'hint' => 'Confirm or decline bank transfers, e.g. business account renewals.'],
         'awards.gifts' => ['group' => 'Money', 'label' => 'Winners and gifts', 'hint' => 'See monthly winners and record gifts sent.'],
 
+        'mailing.send' => ['group' => 'Admin', 'label' => 'Send emails to users', 'hint' => 'Write promotional emails and send them to all users or to a group.'],
         'settings.manage' => ['group' => 'Admin', 'label' => 'Change settings', 'hint' => 'Fees, time limits and on/off switches for the whole site.'],
         'staff.manage' => ['group' => 'Admin', 'label' => 'Manage staff', 'hint' => 'Add and remove staff, and create and edit roles.'],
     ];
