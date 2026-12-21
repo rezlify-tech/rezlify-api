@@ -22,7 +22,7 @@ class SitemapController extends Controller
 
     public function __invoke(): JsonResponse
     {
-        $data = Cache::remember('sitemap:v3', now()->addHour(), function () {
+        $data = Cache::remember('sitemap:v4', now()->addHour(), function () {
             $listings = Listing::query()
                 ->where('status', ListingStatus::Active)
                 ->whereNotNull('published_at')
@@ -48,7 +48,18 @@ class SitemapController extends Controller
                 ->get(['slug', 'updated_at'])
                 ->map(fn (Shop $s) => ['slug' => $s->slug, 'updatedAt' => $s->updated_at?->toIso8601String()]);
 
-            return ['listings' => $listings->values()->all(), 'sellers' => $sellers->values()->all(), 'shops' => $shops->values()->all()];
+            // Books on sale whose authors share them publicly: each has a buying page.
+            $books = \App\Models\SermonBook::query()
+                ->whereNotNull('paid_at')
+                ->whereNotNull('sale_price')
+                ->whereNotNull('share_token')
+                ->where('share_on', true)
+                ->latest('updated_at')
+                ->limit(5_000)
+                ->get(['share_token', 'updated_at'])
+                ->map(fn ($b) => ['token' => $b->share_token, 'updatedAt' => $b->updated_at?->toIso8601String()]);
+
+            return ['listings' => $listings->values()->all(), 'sellers' => $sellers->values()->all(), 'shops' => $shops->values()->all(), 'books' => $books->values()->all()];
         });
 
         return response()->json($data);
