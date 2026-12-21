@@ -23,7 +23,7 @@ class BookWriter
     private bool $forceGroq = false;
 
     /** How much of the source each chapter keeps, by the author's choice. */
-    public const LENGTHS = ['shorter' => 0.5, 'fuller' => 0.8];
+    public const LENGTHS = ['shorter' => 0.4, 'fuller' => 0.65];
 
     public static function enabled(): bool
     {
@@ -115,8 +115,114 @@ class BookWriter
         ];
     }
 
-    /** One chapter, written from the parts of the sermon it draws on. */
+    /**
+     * One chapter, written from the parts of the sermon it draws on.
+     * On the free Groq plan one request may only be so big, so a chapter built from a lot of the talk is written in sections
+     * (each from its own slice of the transcript) and joined.
+     */
     public function chapter(string $title, array $points, string $source, int $targetWords, bool $scripture): string
+    {
+        $slices = $this->slices($source);
+        if (count($slices) < 2) {
+            return $this->chapterPiece($title, $points, $source, $targetWords, $scripture);
+        }
+
+        $total = max(1, strlen($source));
+        $texts = [];
+        foreach ($slices as $i => $slice) {
+            $position = $i === 0 ? 'first' : ($i === count($slices) - 1 ? 'last' : 'middle');
+            $share = (int) max(120, round($targetWords * strlen($slice) / $total));
+            $text = $this->chapterPiece($title, $points, $slice, $share, $scripture, $position);
+            if ($text !== '') {
+                $texts[] = $text;
+            }
+        }
+
+        return trim(implode("\n\n", $texts));
+    }
+
+    /** Splits a long transcript into slices that each fit one Groq request, at paragraph or sentence ends. */
+    private function slices(string $source): array
+    {
+        if (self::provider() !== 'groq') {
+            return [$source];
+        }
+        $cap = max(3000, (int) round(((int) config('bookwriter.groq_request_tokens', 7400) - 4400) * 2.6));
+        $length = strlen($source);
+        if ($length <= $cap) {
+            return [$source];
+        }
+
+        $count = (int) ceil($length / $cap);
+        $limit = (int) ceil($length / $count) + 400;
+
+        $units = [];
+        foreach (preg_split('/\n{2,}/', $source) ?: [] as $block) {
+            $block = trim($block);
+            if ($block === '') {
+                continue;
+            }
+            if (strlen($block) <= $limit) {
+                $units[] = $block;
+
+                continue;
+            }
+            foreach (preg_split('/(?<=[.!?])\s+/', $block) ?: [] as $sentence) {
+                while (strlen($sentence) > $limit) {
+                    $cut = mb_strcut($sentence, 0, $limit);
+                    $units[] = $cut;
+                    $sentence = substr($sentence, strlen($cut));
+                }
+                if (trim($sentence) !== '') {
+                    $units[] = trim($sentence);
+                }
+            }
+        }
+
+        $slices = [];
+        $current = '';
+        foreach ($units as $unit) {
+            if ($current !== '' && strlen($current) + strlen($unit) + 2 > $limit) {
+                $slices[] = $current;
+                $current = '';
+            }
+            $current .= ($current === '' ? '' : "\n\n").$unit;
+        }
+        if ($current !== '') {
+            $slices[] = $current;
+        }
+
+        return $slices === [] ? [$source] : $slices;
+    }
+
+    /** Whether a request of this size (what we send plus the longest reply) fits the free Groq plan's limit. Other writers have no such limit. */
+    private function fitsGroq(int $inputChars, int $outputTokens): bool
+    {
+        if (self::provider() !== 'groq') {
+            return true;
+        }
+
+        return (int) ceil($inputChars / 2.6) + $outputTokens <= (int) config('bookwriter.groq_request_tokens', 7400);
+    }
+
+    /** The rules that make the chapter read as a written book, and tell a section where it sits in the chapter. */
+    private function writtenRules(string $position): string
+    {
+        $rules = "Written, not spoken: the transcript is speech, but the chapter is a printed book. Do not copy the speaker's sentences or his rhythm. Retell the teaching in polished written prose, with complete, well-formed sentences and clear links between paragraphs. Leave out songs, chants, call-and-response, greetings, announcements, jokes aimed at the audience, filler words and every repeated line. Where the preacher says one idea several times, write it once, well, in its best place. The chapter must read as if an author wrote it at a desk, never like a speech or a transcript.\n";
+
+        if ($position === 'first') {
+            $rules .= "This is the first part of the chapter and more parts follow. Open with a short introduction, write only what the transcript below gives, and do not write a closing paragraph. Cover only the points that appear in this transcript.\n";
+        } elseif ($position === 'middle') {
+            $rules .= "This continues a chapter that earlier parts have begun. Do not write an introduction or a closing paragraph and do not repeat anything an earlier part would have said: carry straight on from the transcript below. Cover only the points that appear in this transcript.\n";
+        } elseif ($position === 'last') {
+            $rules .= "This is the last part of the chapter. Do not write an introduction: carry straight on from the transcript below and finish with a short closing paragraph. Cover only the points that appear in this transcript.\n";
+        }
+
+        return $rules;
+    }
+
+    /** One request's worth of a chapter. */
+    private function chapterPiece(string $title, array $points, string $source, int $targetWords, bool $scripture, string $position = 'only'): string
     {
         $system = "You are the author of a printed Christian teaching book. You are writing one chapter of it from the transcript of a sermon.\n"
             ."Voice: the preacher's own, speaking to the reader as \"you\", in warm, clear, authoritative teaching prose. Never write \"the preacher said\".\n"
@@ -126,6 +232,7 @@ class BookWriter
             ."Speech recognition makes mistakes. A name or word that appears once and does not fit (for example a person's name where the preacher is clearly saying \"a man\") is a mistake: never turn it into a character. Write what the preacher most likely meant, or if you cannot tell, keep the word and wrap it in double square brackets, like [[this]].\n"
             ."Stories: rewrite the preacher's personal stories and illustrations as short narratives in their own paragraphs, keeping the facts and the lesson, without chatty detail. Leave one out only if it has nothing to do with this chapter.\n"
             ."Do not write the chapter title.\n"
+            .$this->writtenRules($position)
             .$this->scriptureRules($scripture)
             ."Output only the chapter text.";
 
@@ -137,6 +244,11 @@ class BookWriter
     /** A chapter that came back too short, written again in full from the same transcript. */
     public function expand(string $title, string $draft, string $source, int $targetWords): string
     {
+        // Too big for one free-plan request: keep the chapter as it is rather than fail the whole book.
+        if (! $this->fitsGroq(strlen($draft) + strlen($source) + 3000, (int) ($targetWords * 1.5) + 300)) {
+            return '';
+        }
+
         $system = "You are the author of a printed Christian teaching book. The draft of one chapter below is too short and reads like a summary.\n"
             ."Rewrite it in full at about ".$targetWords." words. Keep everything in the draft, including its subheadings (### Heading), its {{Bible markers}} and any [[doubtful words]]. Add the preacher's points, illustrations, stories and explanations from the transcript that the draft left out, and develop each point in several full paragraphs of three to five sentences, in the preacher's voice, speaking to the reader as \"you\". Never give reasons, motives, conflicts or causes that the preacher did not give (for example, do not say why people separated, argued or were blessed unless he said so).\n"
             ."Add nothing that is not in the transcript: no new teaching, examples or facts. Do not write lists or a summary. Do not write the chapter title. Output only the chapter text.";
@@ -147,6 +259,11 @@ class BookWriter
     /** A chapter that talks about "the preacher", written again as the teacher speaking to the reader. */
     public function ownVoice(string $text, int $targetWords): string
     {
+        // The reply is as long as the chapter: if both will not fit one free-plan request, keep the chapter as it is.
+        if (! $this->fitsGroq(strlen($text) + 1500, (int) ceil(strlen($text) / 3))) {
+            return '';
+        }
+
         $system = "Below is one chapter of a printed Christian teaching book. It wrongly speaks about \"the preacher\", \"the speaker\" or \"the pastor\" as if someone else were teaching.\n"
             ."Rewrite it so that nobody is called that. The author is the one teaching: write the same content directly to the reader as the teacher, with \"you\" for the reader and \"I\" or \"my\" where the text tells of the preacher's own experience.\n"
             ."Keep all the content, its length, its subheadings (### Heading), its {{Bible markers}} and any [[doubtful words]]. Change nothing else and do not shorten it. Do not add anything. Output only the chapter text.";
