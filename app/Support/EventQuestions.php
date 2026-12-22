@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 /** The extra questions an organiser adds to a form, and the answers people give. */
 class EventQuestions
 {
-    public const TYPES = ['text', 'long', 'email', 'phone', 'number', 'date', 'choice', 'checkboxes'];
+    public const TYPES = ['text', 'long', 'email', 'phone', 'number', 'date', 'choice', 'checkboxes', 'dropdown', 'rating', 'scale', 'time', 'agree'];
 
     /** Forms must never be used to collect people's secrets. */
     private const SECRETS = '/\b(passwords?|passcode|pin|otp|bvn|nin|cvv|card (number|details)|seed phrase|one[- ]time (code|password))\b/i';
@@ -34,7 +34,7 @@ class EventQuestions
             }
 
             $options = [];
-            if (in_array($type, ['choice', 'checkboxes'], true)) {
+            if (in_array($type, ['choice', 'checkboxes', 'dropdown'], true)) {
                 $options = array_values(array_unique(array_filter(
                     array_map(fn ($o) => Str::limit(trim((string) $o), 100, ''), (array) ($row['options'] ?? [])),
                     fn ($o) => $o !== '',
@@ -50,7 +50,7 @@ class EventQuestions
             }
             $seen[$id] = true;
 
-            $questions[] = ['id' => $id, 'label' => $label, 'type' => $type, 'required' => (bool) ($row['required'] ?? false), 'options' => $options];
+            $questions[] = ['id' => $id, 'label' => $label, 'type' => $type, 'required' => $type === 'agree' || (bool) ($row['required'] ?? false), 'options' => $options];
         }
 
         return $questions;
@@ -83,7 +83,11 @@ class EventQuestions
 
             if (is_string($value)) {
                 $ok = match ($q['type']) {
-                    'choice' => in_array($value, $q['options'], true),
+                    'choice', 'dropdown' => in_array($value, $q['options'], true),
+                    'rating', 'scale' => preg_match('/^[1-5]$/', $value) === 1,
+                    'time' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value) === 1,
+                    // Only a tick counts: there is no way to send "No".
+                    'agree' => $value === 'Yes',
                     'email' => filter_var($value, FILTER_VALIDATE_EMAIL) !== false,
                     'number' => is_numeric($value),
                     'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1,
