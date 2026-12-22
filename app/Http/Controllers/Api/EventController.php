@@ -1,0 +1,313 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\EventPage;
+use App\Models\EventRegistration;
+use App\Support\EventQuestions;
+use App\Support\ImageStore;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/** The organiser's side of free forms and event pages: /api/me/events. */
+class EventController extends Controller
+{
+    private const PER_PERSON = 100;
+
+    public function index(Request $request): JsonResponse
+    {
+        $events = EventPage::query()->where('user_id', $request->user()->id)->with('tickets')->latest()->get();
+
+        return response()->json(['data' => $events->map->ownerData()]);
+    }
+
+    public function show(Request $request, string $id): JsonResponse
+    {
+        return response()->json(['data' => $this->mine($request, $id)->ownerData()]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        abort_if(EventPage::query()->where('user_id', $request->user()->id)->count() >= self::PER_PERSON, 422, 'You have reached 100 forms and events. Delete an old draft first.');
+
+        $data = $this->validated($request, null);
+
+        $event = DB::transaction(function () use ($request, $data) {
+            $event = new EventPage(collect($data)->except('tickets')->all());
+            $event->user_id = $request->user()->id;
+            $event->slug = $this->newSlug($data['title']);
+            $event->save();
+            $this->syncTickets($event, $data['tickets'] ?? []);
+
+            return $event;
+        });
+
+        return response()->json(['data' => $event->refresh()->load('tickets')->ownerData()], 201);
+    }
+
+    public function update(Request $request, string $id): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        $data = $this->validated($request, $event);
+
+        DB::transaction(function () use ($event, $data) {
+            $event->fill(collect($data)->except('tickets')->all())->save();
+            if (array_key_exists('tickets', $data)) {
+                $this->syncTickets($event, $data['tickets'] ?? []);
+            }
+        });
+
+        return response()->json(['data' => $event->refresh()->load('tickets')->ownerData()]);
+    }
+
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        abort_if($event->registrations()->exists(), 422, 'People have registered, so this can’t be deleted. Close registration instead.');
+        $event->delete();
+
+        return response()->json(['message' => 'Deleted.']);
+    }
+
+    /** "Host again": the same page, questions and tickets, with no dates and nobody registered. */
+    public function duplicate(Request $request, string $id): JsonResponse
+    {
+        $old = $this->mine($request, $id);
+        abort_if(EventPage::query()->where('user_id', $request->user()->id)->count() >= self::PER_PERSON, 422, 'You have reached 100 forms and events. Delete an old draft first.');
+
+        $copy = DB::transaction(function () use ($old) {
+            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at']);
+            $copy->slug = $this->newSlug($old->title);
+            $copy->status = 'draft';
+            $copy->registrations_count = 0;
+            // A suspended page stays suspended in its copy.
+            $copy->suspended_at = $old->suspended_at;
+            $copy->save();
+            foreach ($old->tickets as $ticket) {
+                $copy->tickets()->create($ticket->only(['name', 'price_naira', 'capacity', 'position']));
+            }
+
+            return $copy;
+        });
+
+        return response()->json(['data' => $copy->refresh()->load('tickets')->ownerData()], 201);
+    }
+
+    /** POST /api/me/events/{id}/images { kind: banner|logo, photo } */
+    public function image(Request $request, string $id): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(['banner', 'logo'])],
+            'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
+        ]);
+
+        $saved = ImageStore::store($request->file('photo'), "events/{$event->id}", $data['kind'] === 'logo' ? 600 : 1600);
+        $event->{$data['kind'].'_path'} = $saved['path'];
+        $event->save();
+
+        return response()->json(['data' => $event->load('tickets')->ownerData()]);
+    }
+
+    /** GET /api/me/events/{id}/registrations?search= */
+    public function registrations(Request $request, string $id): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        $search = trim((string) $request->query('search'));
+
+        $page = $event->registrations()->with('ticket')
+            ->when($search !== '', function ($query) use ($search) {
+                $like = '%'.Str::lower(addcslashes(Str::limit($search, 60, ''), '%_\\')).'%';
+                $query->where(fn ($q) => $q->whereRaw('lower(name) like ?', [$like])
+                    ->orWhereRaw('lower(email) like ?', [$like])
+                    ->orWhere('phone', 'like', $like)
+                    ->orWhereRaw('lower(code) like ?', [$like]));
+            })
+            ->orderByDesc('id')->paginate(50);
+
+        return response()->json([
+            'data' => collect($page->items())->map(fn (EventRegistration $r) => $this->row($r)),
+            'total' => $page->total(),
+            'page' => $page->currentPage(),
+            'last_page' => $page->lastPage(),
+            'checked_in' => $event->registrations()->whereNotNull('checked_in_at')->count(),
+        ]);
+    }
+
+    /** A spreadsheet of everyone who registered. */
+    public function export(Request $request, string $id): StreamedResponse
+    {
+        $event = $this->mine($request, $id);
+        $questions = $event->questions ?? [];
+
+        return response()->streamDownload(function () use ($event, $questions) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            $head = array_merge(['Name', 'Email', 'Phone', 'Ticket', 'Code', 'Registered', 'Checked in', 'Wants updates'], array_column($questions, 'label'));
+            fputcsv($out, array_map([$this, 'cell'], $head));
+
+            $event->registrations()->with('ticket')->chunkById(500, function ($rows) use ($out, $questions) {
+                foreach ($rows as $r) {
+                    $line = [$r->name, $r->email, $r->phone, $r->ticket?->name, $r->code,
+                        $r->created_at?->timezone('Africa/Lagos')->format('Y-m-d H:i'),
+                        $r->checked_in_at?->timezone('Africa/Lagos')->format('Y-m-d H:i'),
+                        $r->wants_updates ? 'Yes' : 'No'];
+                    foreach ($questions as $q) {
+                        $answer = $r->answers[$q['id']] ?? '';
+                        $line[] = is_array($answer) ? implode('; ', $answer) : $answer;
+                    }
+                    fputcsv($out, array_map([$this, 'cell'], $line));
+                }
+            });
+            fclose($out);
+        }, $event->slug.'-registrations.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** POST /api/me/events/{id}/checkin { code } : used at the door. */
+    public function checkIn(Request $request, string $id): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        $data = $request->validate(['code' => ['required', 'string', 'max:20']]);
+
+        $registration = $event->registrations()->with('ticket')->where('code', Str::upper(trim($data['code'])))->first();
+        abort_if($registration === null, 404, 'That ticket is not for this event.');
+
+        // Only one of two phones scanning the same ticket gets "welcome".
+        $first = EventRegistration::query()->whereKey($registration->id)->whereNull('checked_in_at')->update(['checked_in_at' => now()]) === 1;
+
+        return response()->json(['first_time' => $first, 'data' => $this->row($registration->refresh())]);
+    }
+
+    /** Keeps spreadsheet programs from running an answer as a formula. */
+    private function cell(mixed $value): string
+    {
+        $value = (string) $value;
+
+        return $value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'".$value : $value;
+    }
+
+    private function row(EventRegistration $r): array
+    {
+        return [
+            'id' => $r->id,
+            'name' => $r->name,
+            'email' => $r->email,
+            'phone' => $r->phone,
+            'ticket' => $r->ticket?->name,
+            'answers' => (object) ($r->answers ?? []),
+            'code' => $r->code,
+            'checked_in_at' => $r->checked_in_at?->toIso8601String(),
+            'created_at' => $r->created_at?->toIso8601String(),
+        ];
+    }
+
+    private function mine(Request $request, string $id): EventPage
+    {
+        return EventPage::query()->where('user_id', $request->user()->id)->with('tickets')->findOrFail($id);
+    }
+
+    private function newSlug(string $title): string
+    {
+        $base = Str::limit(Str::slug($title), 60, '') ?: 'event';
+        do {
+            $slug = trim($base, '-').'-'.Str::lower(Str::random(5));
+        } while (EventPage::query()->where('slug', $slug)->exists());
+
+        return $slug;
+    }
+
+    private function validated(Request $request, ?EventPage $event): array
+    {
+        $required = $event ? 'sometimes' : 'required';
+
+        $data = $request->validate([
+            'kind' => ['sometimes', Rule::in(EventPage::KINDS)],
+            'title' => [$required, 'string', 'min:3', 'max:120'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'venue' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'city' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'starts_at' => ['sometimes', 'nullable', 'date'],
+            'ends_at' => ['sometimes', 'nullable', 'date'],
+            'closes_at' => ['sometimes', 'nullable', 'date'],
+            'capacity' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'design' => ['sometimes', Rule::in(EventPage::DESIGNS)],
+            'theme' => ['sometimes', 'nullable', 'array'],
+            'theme.accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'theme.dark' => ['nullable', 'boolean'],
+            'theme.rounded' => ['nullable', 'boolean'],
+            'theme.header' => ['nullable', 'boolean'],
+            'questions' => ['sometimes', 'nullable', 'array', 'max:30'],
+            'status' => ['sometimes', Rule::in(['draft', 'open', 'closed'])],
+            'tickets' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'tickets.*.id' => ['nullable', 'integer'],
+            'tickets.*.name' => ['required', 'string', 'max:60'],
+            // Paid tickets come in a later step.
+            'tickets.*.price_naira' => ['nullable', 'integer', 'min:0', 'max:0'],
+            'tickets.*.capacity' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+        ], [
+            'tickets.*.price_naira.max' => 'Paid tickets are coming soon. Set the price to 0 for now.',
+        ]);
+
+        // An empty ticket list means "remove them all"; validation drops it otherwise.
+        if ($request->exists('tickets') && ! isset($data['tickets'])) {
+            $data['tickets'] = [];
+        }
+
+        $starts = array_key_exists('starts_at', $data) ? $data['starts_at'] : $event?->starts_at;
+        $ends = array_key_exists('ends_at', $data) ? $data['ends_at'] : $event?->ends_at;
+        if ($starts && $ends && strtotime((string) $ends) < strtotime((string) $starts)) {
+            throw ValidationException::withMessages(['ends_at' => 'The event can’t end before it starts.']);
+        }
+
+        // Keep times in the app's own time zone, whatever offset the browser sent.
+        foreach (['starts_at', 'ends_at', 'closes_at'] as $key) {
+            if (! empty($data[$key])) {
+                $data[$key] = \Illuminate\Support\Carbon::parse($data[$key])->setTimezone(config('app.timezone'));
+            }
+        }
+
+        if (array_key_exists('questions', $data)) {
+            $data['questions'] = EventQuestions::clean($data['questions'] ?? []);
+        }
+        if (array_key_exists('theme', $data) && $data['theme'] !== null) {
+            $data['theme'] = collect($data['theme'])->only(['accent', 'dark', 'rounded', 'header'])->all();
+        }
+
+        return $data;
+    }
+
+    private function syncTickets(EventPage $event, array $rows): void
+    {
+        $existing = $event->tickets()->get()->keyBy('id');
+        $kept = [];
+
+        foreach (array_values($rows) as $position => $row) {
+            $values = [
+                'name' => trim($row['name']),
+                'price_naira' => (int) ($row['price_naira'] ?? 0),
+                'capacity' => $row['capacity'] ?? null,
+                'position' => $position,
+            ];
+            $ticket = isset($row['id']) ? $existing->get((int) $row['id']) : null;
+            if ($ticket) {
+                $ticket->update($values);
+            } else {
+                $ticket = $event->tickets()->create($values);
+            }
+            $kept[] = $ticket->id;
+        }
+
+        foreach ($existing->except($kept) as $gone) {
+            if ($gone->registrations_count > 0) {
+                throw ValidationException::withMessages(['tickets' => "People already hold “{$gone->name}” tickets, so it can’t be removed."]);
+            }
+            $gone->delete();
+        }
+    }
+}

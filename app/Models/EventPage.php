@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\ImageStore;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class EventPage extends Model
+{
+    use HasUlids;
+
+    public const KINDS = ['event', 'form'];
+
+    public const DESIGNS = ['poster', 'editorial', 'photo', 'night', 'ticket'];
+
+    protected $fillable = [
+        'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
+        'capacity', 'design', 'theme', 'questions', 'status',
+    ];
+
+    protected $attributes = ['kind' => 'event', 'design' => 'poster', 'status' => 'draft', 'registrations_count' => 0];
+
+    protected function casts(): array
+    {
+        return [
+            'theme' => 'array',
+            'questions' => 'array',
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
+            'closes_at' => 'datetime',
+            'suspended_at' => 'datetime',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function tickets(): HasMany
+    {
+        return $this->hasMany(EventTicketType::class)->orderBy('position')->orderBy('id');
+    }
+
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(EventRegistration::class);
+    }
+
+    public function seatsLeft(): ?int
+    {
+        return $this->capacity === null ? null : max(0, $this->capacity - $this->registrations_count);
+    }
+
+    /** Why nobody can register right now, or null when they can. */
+    public function closedReason(): ?string
+    {
+        if ($this->status !== 'open') {
+            return 'Registration is closed.';
+        }
+        if ($this->closes_at?->isPast() || $this->ends_at?->isPast()) {
+            return 'Registration has ended.';
+        }
+        if ($this->seatsLeft() === 0) {
+            return 'All places have been taken.';
+        }
+
+        return null;
+    }
+
+    /** What anyone with the link may see. */
+    public function publicData(): array
+    {
+        return [
+            'slug' => $this->slug,
+            'kind' => $this->kind,
+            'title' => $this->title,
+            'description' => $this->description,
+            'venue' => $this->venue,
+            'city' => $this->city,
+            'starts_at' => $this->starts_at?->toIso8601String(),
+            'ends_at' => $this->ends_at?->toIso8601String(),
+            'design' => $this->design,
+            'theme' => $this->theme,
+            'banner_url' => ImageStore::url($this->banner_path),
+            'logo_url' => ImageStore::url($this->logo_path),
+            'questions' => $this->questions ?? [],
+            'tickets' => $this->tickets->map(fn (EventTicketType $t) => [
+                'id' => $t->id,
+                'name' => $t->name,
+                'price_naira' => $t->price_naira,
+                'sold_out' => $t->capacity !== null && $t->registrations_count >= $t->capacity,
+            ])->values()->all(),
+            'registered' => $this->registrations_count,
+            'seats_left' => $this->seatsLeft(),
+            'closed_reason' => $this->closedReason(),
+        ];
+    }
+
+    /** What the organiser sees. */
+    public function ownerData(): array
+    {
+        return array_merge($this->publicData(), [
+            'id' => $this->id,
+            'status' => $this->status,
+            'capacity' => $this->capacity,
+            'closes_at' => $this->closes_at?->toIso8601String(),
+            'suspended' => $this->suspended_at !== null,
+            'tickets' => $this->tickets->map(fn (EventTicketType $t) => $t->only(['id', 'name', 'price_naira', 'capacity', 'registrations_count']))->values()->all(),
+            'created_at' => $this->created_at?->toIso8601String(),
+        ]);
+    }
+}

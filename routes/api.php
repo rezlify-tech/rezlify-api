@@ -173,6 +173,28 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/listings/{id}', [ListingController::class, 'show'])->where('id', '[0-9A-Za-z]{26}');
 });
 
+/* ------------------------------ forms and events --------------------------- */
+
+// Anyone with the link. Many guests can share one network at a venue, so the limit is generous.
+Route::get('/events/{slug}', [\App\Http\Controllers\Api\PublicEventController::class, 'show'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:300,1,get-events');
+Route::post('/events/{slug}/register', [\App\Http\Controllers\Api\PublicEventController::class, 'register'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:60,1,post-events-register');
+Route::get('/events/{slug}/tickets/{code}', [\App\Http\Controllers\Api\PublicEventController::class, 'showTicket'])->where(['slug' => '[a-z0-9-]{3,90}', 'code' => '[A-Za-z0-9]{10}'])->middleware('throttle:60,1,get-events-ticket');
+
+// The organiser.
+Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(function () {
+    $events = \App\Http\Controllers\Api\EventController::class;
+    Route::get('/', [$events, 'index']);
+    Route::post('/', [$events, 'store'])->middleware(['throttle:20,60,post-me-events', \App\Http\Middleware\EnsureEmailIsVerified::class]);
+    Route::get('/{id}', [$events, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::patch('/{id}', [$events, 'update'])->where('id', '[0-9A-Za-z]{26}');
+    Route::delete('/{id}', [$events, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/{id}/duplicate', [$events, 'duplicate'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:20,60,post-me-events-duplicate', \App\Http\Middleware\EnsureEmailIsVerified::class]);
+    Route::post('/{id}/images', [$events, 'image'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,60,post-me-events-images');
+    Route::get('/{id}/registrations', [$events, 'registrations'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/{id}/registrations.csv', [$events, 'export'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/{id}/checkin', [$events, 'checkIn'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:300,1,post-me-events-checkin');
+});
+
 /* ------------------------------ signed in only ----------------------------- */
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
