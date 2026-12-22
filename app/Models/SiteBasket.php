@@ -138,6 +138,8 @@ class SiteBasket extends Model
                 'id' => $line->id,
                 'product_id' => $product->id,
                 'name' => $product->name,
+                // The product's main photo, so the customer sees what is in the basket.
+                'image' => ($photo = $product->photos[0] ?? null) ? \Illuminate\Support\Facades\Storage::disk(\App\Support\ImageStore::disk())->url($photo) : null,
                 'variant' => $line->variant?->label(),
                 'choices' => $picks,
                 'note' => $line->note,
