@@ -82,10 +82,11 @@ class EventController extends Controller
         abort_if(EventPage::query()->where('user_id', $request->user()->id)->count() >= self::PER_PERSON, 422, 'You have reached 100 forms and events. Delete an old draft first.');
 
         $copy = DB::transaction(function () use ($old) {
-            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at']);
+            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at', 'flyers_made']);
             $copy->slug = $this->newSlug($old->title);
             $copy->status = 'draft';
             $copy->registrations_count = 0;
+            $copy->flyers_made = 0;
             // A suspended page stays suspended in its copy.
             $copy->suspended_at = $old->suspended_at;
             $copy->save();
@@ -110,6 +111,31 @@ class EventController extends Controller
 
         $saved = ImageStore::store($request->file('photo'), "events/{$event->id}", $data['kind'] === 'logo' ? 600 : 1600);
         $event->{$data['kind'].'_path'} = $saved['path'];
+        $event->save();
+
+        return response()->json(['data' => $event->load('tickets')->ownerData()]);
+    }
+
+    /** POST /api/me/events/{id}/flyer { photo } : the organiser's or designer's artwork. */
+    public function flyerArt(Request $request, string $id): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192']]);
+
+        $event->flyer_path = ImageStore::store($request->file('photo'), "events/{$event->id}", 2160, 90)['path'];
+        // New artwork needs the boxes placed again.
+        $event->flyer_config = null;
+        $event->save();
+
+        return response()->json(['data' => $event->load('tickets')->ownerData()]);
+    }
+
+    /** DELETE /api/me/events/{id}/flyer : back to the ready-made flyer. */
+    public function removeFlyerArt(Request $request, string $id): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        $event->flyer_path = null;
+        $event->flyer_config = null;
         $event->save();
 
         return response()->json(['data' => $event->load('tickets')->ownerData()]);
@@ -243,6 +269,19 @@ class EventController extends Controller
             'theme.rounded' => ['nullable', 'boolean'],
             'theme.header' => ['nullable', 'boolean'],
             'questions' => ['sometimes', 'nullable', 'array', 'max:30'],
+            'flyer_on' => ['sometimes', 'boolean'],
+            'flyer_config' => ['sometimes', 'nullable', 'array'],
+            'flyer_config.photo.x' => ['required_with:flyer_config', 'numeric', 'between:0,1'],
+            'flyer_config.photo.y' => ['required_with:flyer_config', 'numeric', 'between:0,1'],
+            'flyer_config.photo.w' => ['required_with:flyer_config', 'numeric', 'between:0.05,1'],
+            'flyer_config.photo.shape' => ['required_with:flyer_config', Rule::in(['circle', 'square', 'rounded', 'portrait'])],
+            'flyer_config.name.x' => ['required_with:flyer_config', 'numeric', 'between:0,1'],
+            'flyer_config.name.y' => ['required_with:flyer_config', 'numeric', 'between:0,1'],
+            'flyer_config.name.w' => ['required_with:flyer_config', 'numeric', 'between:0.05,1'],
+            'flyer_config.name.h' => ['required_with:flyer_config', 'numeric', 'between:0.02,0.5'],
+            'flyer_config.name.color' => ['required_with:flyer_config', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'flyer_config.name.align' => ['required_with:flyer_config', Rule::in(['left', 'center', 'right'])],
+            'flyer_config.name.caps' => ['nullable', 'boolean'],
             'status' => ['sometimes', Rule::in(['draft', 'open', 'closed'])],
             'tickets' => ['sometimes', 'nullable', 'array', 'max:10'],
             'tickets.*.id' => ['nullable', 'integer'],

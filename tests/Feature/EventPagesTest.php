@@ -110,3 +110,23 @@ it('copies an event to host it again, and will not delete one people joined', fu
         ->and($copy['tickets'])->toHaveCount(1)
         ->and(EventPage::query()->count())->toBe(2);
 });
+
+it('offers a flyer only when the organiser switches it on, and counts the ones made', function () {
+    $owner = evtUser();
+    $event = evtMake($owner);
+
+    $this->getJson("/api/events/{$event['slug']}")->assertJsonPath('data.flyer', null);
+    $this->postJson("/api/events/{$event['slug']}/flyer-made")->assertNotFound();
+
+    Sanctum::actingAs($owner);
+    $this->patchJson("/api/me/events/{$event['id']}", [
+        'flyer_on' => true,
+        'flyer_config' => [
+            'photo' => ['x' => 0.3, 'y' => 0.2, 'w' => 0.4, 'shape' => 'circle'],
+            'name' => ['x' => 0.1, 'y' => 0.7, 'w' => 0.8, 'h' => 0.08, 'color' => '#ffffff', 'align' => 'center', 'caps' => false],
+        ],
+    ])->assertOk()->assertJsonPath('data.flyer.config.photo.shape', 'circle');
+
+    $this->postJson("/api/events/{$event['slug']}/flyer-made")->assertOk();
+    expect(EventPage::query()->value('flyers_made'))->toBe(1);
+});

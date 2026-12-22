@@ -180,6 +180,8 @@ Route::get('/events/{slug}', [\App\Http\Controllers\Api\PublicEventController::c
 Route::post('/events/{slug}/register', [\App\Http\Controllers\Api\PublicEventController::class, 'register'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:60,1,post-events-register');
 Route::get('/events/{slug}/tickets/{code}', [\App\Http\Controllers\Api\PublicEventController::class, 'showTicket'])->where(['slug' => '[a-z0-9-]{3,90}', 'code' => '[A-Za-z0-9]{10}'])->middleware('throttle:60,1,get-events-ticket');
 
+Route::post('/events/{slug}/flyer-made', [\App\Http\Controllers\Api\PublicEventController::class, 'flyerMade'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:120,1,post-events-flyer');
+
 // The organiser.
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(function () {
     $events = \App\Http\Controllers\Api\EventController::class;
@@ -190,6 +192,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(
     Route::delete('/{id}', [$events, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/{id}/duplicate', [$events, 'duplicate'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:20,60,post-me-events-duplicate', \App\Http\Middleware\EnsureEmailIsVerified::class]);
     Route::post('/{id}/images', [$events, 'image'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,60,post-me-events-images');
+    Route::post('/{id}/flyer', [$events, 'flyerArt'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60,post-me-events-flyer');
+    Route::delete('/{id}/flyer', [$events, 'removeFlyerArt'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/{id}/registrations', [$events, 'registrations'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/{id}/registrations.csv', [$events, 'export'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/{id}/checkin', [$events, 'checkIn'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:300,1,post-me-events-checkin');

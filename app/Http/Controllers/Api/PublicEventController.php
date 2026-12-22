@@ -106,6 +106,16 @@ class PublicEventController extends Controller
         return response()->json(['message' => 'You’re registered.', 'data' => $this->ticket($registration)], 201);
     }
 
+    /** POST /api/events/{slug}/flyer-made : counts a saved or shared flyer. No photo or name is sent. */
+    public function flyerMade(string $slug): JsonResponse
+    {
+        $event = $this->find($slug);
+        abort_unless($event->flyer_on, 404);
+        EventPage::query()->whereKey($event->id)->increment('flyers_made');
+
+        return response()->json(['message' => 'Counted.']);
+    }
+
     /** GET /api/events/{slug}/tickets/{code} : the person's own ticket. The code is the key. */
     public function showTicket(string $slug, string $code): JsonResponse
     {

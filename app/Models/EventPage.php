@@ -18,16 +18,19 @@ class EventPage extends Model
 
     protected $fillable = [
         'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
-        'capacity', 'design', 'theme', 'questions', 'status',
+        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_config',
     ];
 
-    protected $attributes = ['kind' => 'event', 'design' => 'poster', 'status' => 'draft', 'registrations_count' => 0];
+    protected $attributes = ['kind' => 'event', 'design' => 'poster', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyers_made' => 0];
 
     protected function casts(): array
     {
         return [
             'theme' => 'array',
             'questions' => 'array',
+            'flyer_on' => 'boolean',
+            'flyer_config' => 'array',
+            'flyers_made' => 'integer',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'closes_at' => 'datetime',
@@ -71,6 +74,11 @@ class EventPage extends Model
         return null;
     }
 
+    private function flyerData(): array
+    {
+        return ['art_url' => ImageStore::url($this->flyer_path), 'config' => $this->flyer_config];
+    }
+
     /** What anyone with the link may see. */
     public function publicData(): array
     {
@@ -97,6 +105,7 @@ class EventPage extends Model
             'registered' => $this->registrations_count,
             'seats_left' => $this->seatsLeft(),
             'closed_reason' => $this->closedReason(),
+            'flyer' => $this->flyer_on ? $this->flyerData() : null,
         ];
     }
 
@@ -109,6 +118,9 @@ class EventPage extends Model
             'capacity' => $this->capacity,
             'closes_at' => $this->closes_at?->toIso8601String(),
             'suspended' => $this->suspended_at !== null,
+            'flyer' => $this->flyerData(),
+            'flyer_on' => $this->flyer_on,
+            'flyers_made' => $this->flyers_made,
             'tickets' => $this->tickets->map(fn (EventTicketType $t) => $t->only(['id', 'name', 'price_naira', 'capacity', 'registrations_count']))->values()->all(),
             'created_at' => $this->created_at?->toIso8601String(),
         ]);
