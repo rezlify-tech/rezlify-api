@@ -641,3 +641,6 @@ Route::middleware(['auth:sanctum', EnsureStaff::class, RequireAdminSession::clas
 
 // People who made an "I will be attending" flyer without registering, for the organiser.
 Route::middleware(['auth:sanctum', 'throttle:api'])->get('/me/events/{id}/flyer-guests', [\App\Http\Controllers\Api\EventController::class, 'flyerGuests']);
+
+// Where a short link leads.
+Route::middleware('throttle:240,1,short-link')->get('/short/{code}', [\App\Http\Controllers\Api\PublicEventController::class, 'short']);

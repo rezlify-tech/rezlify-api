@@ -21,6 +21,13 @@ use Illuminate\Validation\ValidationException;
 /** What a visitor with the link can do: see the page, register and open their ticket. No account needed. */
 class PublicEventController extends Controller
 {
+    public function short(string $code): JsonResponse
+    {
+        $event = EventPage::query()->where('short_code', strtolower($code))->where('status', '!=', 'draft')->whereNull('suspended_at')->firstOrFail();
+
+        return response()->json(['slug' => $event->slug]);
+    }
+
     public function show(string $slug): JsonResponse
     {
         return response()->json(['data' => $this->find($slug)->publicData()]);

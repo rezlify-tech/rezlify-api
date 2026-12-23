@@ -92,7 +92,7 @@ class EventController extends Controller
         abort_if(EventPage::query()->where('user_id', $request->user()->id)->count() >= self::PER_PERSON, 422, 'You have reached 100 forms and events. Delete an old draft first.');
 
         $copy = DB::transaction(function () use ($old) {
-            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at', 'flyers_made']);
+            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at', 'flyers_made', 'short_code']);
             $copy->slug = $this->newSlug($old->title);
             $copy->status = 'draft';
             $copy->registrations_count = 0;
@@ -291,11 +291,15 @@ class EventController extends Controller
     private function validated(Request $request, ?EventPage $event): array
     {
         $required = $event ? 'sometimes' : 'required';
+        if (is_string($request->input('short_code'))) {
+            $request->merge(['short_code' => strtolower(trim($request->input('short_code'))) ?: null]);
+        }
 
         $data = $request->validate([
             'kind' => ['sometimes', Rule::in(EventPage::KINDS)],
             'title' => [$required, 'string', 'min:3', 'max:120'],
             'subtitle' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'short_code' => ['sometimes', 'nullable', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::unique('event_pages', 'short_code')->ignore($event?->id)],
             'contact_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'max_per_booking' => ['sometimes', 'integer', 'min:1', 'max:20'],
             'group_fields' => ['sometimes', 'array'],
