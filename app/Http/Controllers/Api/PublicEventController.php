@@ -61,6 +61,25 @@ class PublicEventController extends Controller
 
         $answers = EventQuestions::answers($event->questions ?? [], $data['answers'] ?? []);
 
+        if ($event->one_per_person) {
+            // A form may ask for these as its own questions.
+            foreach ($event->questions ?? [] as $q) {
+                $given = $answers[$q['id']] ?? null;
+                if (! is_string($given)) {
+                    continue;
+                }
+                if ($q['type'] === 'email' && ! $email) {
+                    $email = Str::lower($given);
+                }
+                if ($q['type'] === 'phone' && ! $phone) {
+                    $phone = Phone::normalize($given) ?? Str::limit(preg_replace('/\D/', '', $given), 20, '');
+                }
+            }
+            if (! $email && ! $phone) {
+                throw ValidationException::withMessages(['phone' => 'Give a phone number or an email address.']);
+            }
+        }
+
         $chosen = $event->tickets->firstWhere('id', (int) ($data['ticket_id'] ?? 0));
         if ($chosen && $chosen->price_naira > 0) {
             return $this->buy($event, $chosen->id, $data, $email, $phone, $answers);
@@ -83,18 +102,10 @@ class PublicEventController extends Controller
             }
             abort_if($locked->capacity !== null && $locked->registrations_count + EventOrder::held($locked->id) >= $locked->capacity, 422, 'All places have been taken.');
 
-            if ($locked->kind === 'event') {
-                $already = $locked->registrations()->where(function ($q) use ($email, $phone) {
-                    if ($email) {
-                        $q->orWhere('email', $email);
-                    }
-                    if ($phone) {
-                        $q->orWhere('phone', $phone);
-                    }
-                })->exists();
-                if ($already) {
-                    throw ValidationException::withMessages(['phone' => 'This phone number or email is already registered for this event.']);
-                }
+            if (($locked->kind === 'event' || $locked->one_per_person) && $locked->alreadyHas($email, $phone)) {
+                throw ValidationException::withMessages(['phone' => $locked->kind === 'form'
+                    ? 'This form has already been filled with that phone number or email.'
+                    : 'This phone number or email is already registered for this event.']);
             }
 
             $registration = new EventRegistration([
@@ -142,6 +153,9 @@ class PublicEventController extends Controller
             $locked = EventPage::query()->lockForUpdate()->findOrFail($event->id);
             abort_if($locked->closedReason() !== null, 422, (string) $locked->closedReason());
             $ticket = $locked->tickets()->whereKey($ticketId)->firstOrFail();
+            if ($locked->one_per_person && $locked->alreadyHas($email, $phone)) {
+                throw ValidationException::withMessages(['email' => 'This email or phone number already has '.($locked->kind === 'form' ? 'a response' : 'a ticket').' here, so you have not been charged.']);
+            }
             abort_if($locked->capacity !== null && $locked->registrations_count + EventOrder::held($locked->id) >= $locked->capacity, 422, 'All places have been taken.');
             abort_if($ticket->capacity !== null && $ticket->registrations_count + EventOrder::held($locked->id, $ticket->id) >= $ticket->capacity, 422, 'Those tickets have all been taken.');
 

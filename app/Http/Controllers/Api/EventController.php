@@ -299,6 +299,7 @@ class EventController extends Controller
             'questions' => ['sometimes', 'nullable', 'array', 'max:30'],
             'flyer_on' => ['sometimes', 'boolean'],
             'send_email' => ['sometimes', 'boolean'],
+            'one_per_person' => ['sometimes', 'boolean'],
             'flyer_when' => ['sometimes', Rule::in(['after', 'both'])],
             'flyer_config' => ['sometimes', 'nullable', 'array'],
             'flyer_config.photo.x' => ['required_with:flyer_config', 'numeric', 'between:0,1'],

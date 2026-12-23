@@ -19,10 +19,10 @@ class EventPage extends Model
 
     protected $fillable = [
         'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
-        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email',
+        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email', 'one_per_person',
     ];
 
-    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0, 'send_email' => true];
+    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0, 'send_email' => true, 'one_per_person' => false];
 
     protected function casts(): array
     {
@@ -31,6 +31,7 @@ class EventPage extends Model
             'questions' => 'array',
             'flyer_on' => 'boolean',
             'send_email' => 'boolean',
+            'one_per_person' => 'boolean',
             'is_online' => 'boolean',
             'flyer_config' => 'array',
             'flyers_made' => 'integer',
@@ -82,6 +83,23 @@ class EventPage extends Model
         return ['art_url' => ImageStore::url($this->flyer_path), 'config' => $this->flyer_config];
     }
 
+    /** Has someone with this email or phone number already got in? */
+    public function alreadyHas(?string $email, ?string $phone): bool
+    {
+        if (! $email && ! $phone) {
+            return false;
+        }
+
+        return $this->registrations()->where(function ($q) use ($email, $phone) {
+            if ($email) {
+                $q->orWhere('email', $email);
+            }
+            if ($phone) {
+                $q->orWhere('phone', $phone);
+            }
+        })->exists();
+    }
+
     /** What anyone with the link may see. */
     public function publicData(): array
     {
@@ -112,6 +130,7 @@ class EventPage extends Model
             'flyer' => $this->flyer_on ? $this->flyerData() : null,
             'flyer_when' => $this->flyer_when,
             'send_email' => $this->send_email,
+            'one_per_person' => $this->one_per_person,
         ];
     }
 
