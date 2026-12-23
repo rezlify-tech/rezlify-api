@@ -132,7 +132,7 @@ class EventPage extends Model
                 'release_hours' => (int) AppSettings::get('event_release_hours'),
                 'sold' => EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)->count(),
                 'earned' => (int) EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)->sum('organiser_amount'),
-                'has_bank_account' => (bool) $this->user?->defaultPayoutAccount()->exists(),
+                'has_bank_account' => (bool) $this->user()->first()?->defaultPayoutAccount()->exists(),
             ],
             'flyer' => $this->flyerData(),
             'flyer_on' => $this->flyer_on,
