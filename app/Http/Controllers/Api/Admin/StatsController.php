@@ -82,6 +82,34 @@ class StatsController extends Controller
             ['galleryPacks', 'Client project pack payments', 'naira', $money, $packs],
         ]);
 
+        // Events, forms and flyers.
+        $pages = $any('users.view', 'ads.review', 'settings.manage');
+        $cash = $any('money.confirm', 'settings.manage');
+        $made = fn (string $kind) => fn () => \App\Models\EventPage::query()->where('kind', $kind)->where('created_at', '>=', $since)
+            ->pluck('created_at')->map(fn ($t) => [$t, 1]);
+        $joined = fn (string $kind) => fn () => \App\Models\EventRegistration::query()->where('created_at', '>=', $since)
+            ->whereHas('event', fn ($q) => $q->where('kind', $kind))->pluck('created_at')->map(fn ($t) => [$t, 1]);
+        $sales = fn () => \App\Models\EventOrder::query()->where('status', \App\Models\EventOrder::PAID)->where('paid_at', '>=', $since);
+        $eventFees = fn () => $sales()->get(['paid_at', 'rezlify_fee'])->map(fn ($o) => [$o->paid_at, intdiv((int) $o->rezlify_fee, 100)]);
+        // The overall earnings card counts event commission too.
+        foreach ($defs as $i => $d) {
+            if ($d[0] === 'earned') {
+                $base = $d[4];
+                $defs[$i][1] = 'Rezlify earnings from publishing, packs, book sales, events and forms';
+                $defs[$i][4] = fn () => $base()->concat($eventFees());
+            }
+        }
+        $defs = array_merge($defs, [
+            ['newEvents', 'New events', 'count', $pages, $made('event')],
+            ['newForms', 'New forms', 'count', $pages, $made('form')],
+            ['newFlyers', 'New "I Will Attend" flyers', 'count', $pages, $made('flyer')],
+            ['eventRegistrations', 'Event registrations', 'count', $pages, $joined('event')],
+            ['formResponses', 'Form responses', 'count', $pages, $joined('form')],
+            ['eventPayments', 'Ticket and form payments', 'count', $cash, fn () => $sales()->pluck('paid_at')->map(fn ($t) => [$t, 1])],
+            ['eventSales', 'Ticket and form sales', 'naira', $cash, fn () => $sales()->get(['paid_at', 'amount'])->map(fn ($o) => [$o->paid_at, intdiv((int) $o->amount, 100)])],
+            ['eventFees', 'Rezlify fees from tickets and forms', 'naira', $cash, $eventFees],
+        ]);
+
         $days = collect(range(self::DAYS - 1, 0))->map(fn ($n) => $now->startOfDay()->subDays($n)->format('Y-m-d'));
         $metrics = [];
         foreach ($defs as [$key, $label, $unit, $allowed, $rows]) {
@@ -123,6 +151,26 @@ class StatsController extends Controller
                 + (int) \App\Models\BookSale::query()->whereNotNull('paid_at')->whereNull('refunded_at')->sum('rezlify_fee'),
                 100,
             )];
+        }
+
+        if ($pages) {
+            $current[] = ['key' => 'openPages', 'label' => 'Events, forms and flyers open', 'unit' => 'count', 'value' => \App\Models\EventPage::query()->where('status', 'open')->count()];
+            $current[] = ['key' => 'flyersMade', 'label' => 'Attending flyers saved or shared', 'unit' => 'count', 'value' => (int) \App\Models\EventPage::query()->sum('flyers_made')];
+        }
+        if ($cash) {
+            $fees = intdiv((int) \App\Models\EventOrder::query()->where('status', \App\Models\EventOrder::PAID)->sum('rezlify_fee'), 100);
+            foreach ($current as $i => $row) {
+                if ($row['key'] === 'earnedAll') {
+                    $current[$i]['label'] = 'Earned to date (publishing, packs, book and ticket fees)';
+                    $current[$i]['value'] += $fees;
+                }
+            }
+            // Organisers' shares still with us, and payments waiting to be returned.
+            $unpaid = (int) \App\Models\EventOrder::query()->where('status', \App\Models\EventOrder::PAID)
+                ->where(fn ($q) => $q->whereNull('event_payout_id')->orWhereHas('payout', fn ($p) => $p->where('status', '!=', \App\Models\EventPayout::SUCCESSFUL)))
+                ->sum('organiser_amount');
+            $due = (int) \App\Models\EventOrder::query()->where('status', \App\Models\EventOrder::REFUND_DUE)->sum('amount');
+            $current[] = ['key' => 'eventsHeld', 'label' => 'Ticket and form money not yet paid out', 'unit' => 'naira', 'value' => intdiv($unpaid + $due, 100)];
         }
 
         return response()->json([
