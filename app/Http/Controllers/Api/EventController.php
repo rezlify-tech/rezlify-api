@@ -296,6 +296,7 @@ class EventController extends Controller
             'kind' => ['sometimes', Rule::in(EventPage::KINDS)],
             'title' => [$required, 'string', 'min:3', 'max:120'],
             'subtitle' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'contact_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'venue' => ['sometimes', 'nullable', 'string', 'max:160'],
             'is_online' => ['sometimes', 'boolean'],
@@ -379,6 +380,10 @@ class EventController extends Controller
 
         if (array_key_exists('questions', $data)) {
             $data['questions'] = EventQuestions::clean($data['questions'] ?? []);
+        }
+        if (! empty($data['contact_phone'])) {
+            $data['contact_phone'] = \App\Support\Phone::normalize($data['contact_phone'])
+                ?? throw \Illuminate\Validation\ValidationException::withMessages(['contact_phone' => 'Enter a Nigerian WhatsApp number, such as 0803 123 4567.']);
         }
         if (array_key_exists('theme', $data) && $data['theme'] !== null) {
             $data['theme'] = collect($data['theme'])->only(['accent', 'dark', 'rounded', 'header', 'ticket', 'tone'])->all();
