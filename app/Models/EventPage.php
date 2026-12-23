@@ -111,7 +111,7 @@ class EventPage extends Model
             'short_code' => $this->short_code,
             'subtitle' => $this->subtitle,
             'contact_phone' => $this->contact_phone,
-            'max_per_booking' => (int) ($this->max_per_booking ?? 5),
+            'max_per_booking' => (int) ($this->max_per_booking ?? 1),
             'group_fields' => $this->groupFields(),
             'is_online' => (bool) $this->is_online,
             'description' => $this->description,

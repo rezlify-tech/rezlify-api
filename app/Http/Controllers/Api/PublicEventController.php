@@ -100,7 +100,7 @@ class PublicEventController extends Controller
         if ($others && $event->one_per_person) {
             throw ValidationException::withMessages(['others' => 'This event allows one ticket per person.']);
         }
-        $most = (int) ($event->max_per_booking ?? 5);
+        $most = (int) ($event->max_per_booking ?? 1);
         if (count($others) >= $most) {
             throw ValidationException::withMessages(['others' => $most === 1 ? 'This event allows one ticket per booking.' : "You can book up to {$most} tickets at once."]);
         }

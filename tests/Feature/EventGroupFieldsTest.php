@@ -11,7 +11,7 @@ it('collects what the organiser asks for about each extra person', function () {
     Mail::fake();
     $this->actingAs(User::factory()->create(), 'sanctum');
     $event = $this->postJson('/api/me/events', [
-        'title' => 'Agent Training', 'status' => 'open', 'starts_at' => now()->addWeek()->toIso8601String(),
+        'title' => 'Agent Training', 'status' => 'open', 'max_per_booking' => 5, 'starts_at' => now()->addWeek()->toIso8601String(),
         'tickets' => [['name' => 'Regular', 'price_naira' => 0]],
         'questions' => [['id' => 'church01', 'label' => 'Your church', 'type' => 'text', 'required' => true]],
     ])->assertCreated()->assertJsonPath('data.group_fields.email', 'optional')->json('data');

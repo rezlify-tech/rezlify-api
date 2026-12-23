@@ -16,7 +16,7 @@ function grpEvent(array $more = []): array
     Sanctum::actingAs(User::factory()->create(['email_verified_at' => now()]));
 
     return test()->postJson('/api/me/events', array_merge([
-        'title' => 'Family Day', 'status' => 'open', 'starts_at' => now()->addWeek()->toIso8601String(),
+        'title' => 'Family Day', 'status' => 'open', 'max_per_booking' => 5, 'starts_at' => now()->addWeek()->toIso8601String(),
         'tickets' => [['name' => 'Regular', 'price_naira' => 0, 'capacity' => 3]],
     ], $more))->assertCreated()->json('data');
 }
