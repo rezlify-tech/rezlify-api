@@ -12,6 +12,19 @@ use Throwable;
 /** The email after a free registration. A failed email never undoes a registration. */
 class EventConfirmation
 {
+    /** The other tickets one person booked, to pass on. Empty when there are none. */
+    public static function others(EventPage $event, EventRegistration $registration): string
+    {
+        $others = EventRegistration::query()->where('booked_with', $registration->id)->orderBy('id')->get();
+        if ($others->isEmpty()) {
+            return '';
+        }
+        $base = rtrim((string) config('rezlify.web_url'), '/').'/e/'.$event->slug.'?t=';
+        $lines = $others->map(fn ($o) => "{$o->name}: {$base}{$o->code} (code {$o->code})")->implode("\n");
+
+        return "\nTickets for the others. Send each person theirs:\n{$lines}\n\nEach person may be asked for a means of identification matching the name on their ticket, at the venue or when joining online.\n";
+    }
+
     public static function send(EventPage $event, EventRegistration $registration, string $to): void
     {
         // Anyone can type any address, so one address gets only a few of these a day.
@@ -31,6 +44,7 @@ class EventConfirmation
             $join = $event->is_online && $event->join_url ? "Join online: {$event->join_url}\n" : '';
             $subject = "Your ticket: {$title}";
             $body = "{$hello}\n\nYou're registered for {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event.\n";
+            $body .= self::others($event, $registration);
         }
 
         try {

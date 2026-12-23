@@ -40,7 +40,9 @@ class PublicEventController extends Controller
             'answers' => ['nullable', 'array', 'max:30'],
             'wants_updates' => ['nullable', 'boolean'],
             'website' => ['nullable', 'string', 'max:200'],
-        ], ['name.required' => 'Tell us your name.']);
+            'others' => ['nullable', 'array', 'max:4'],
+            'others.*' => ['required', 'string', 'min:2', 'max:80', 'not_regex:~://|www\\.~i'],
+        ], ['name.required' => 'Tell us your name.', 'others.*.required' => 'Give the name of each person.', 'others.*.min' => 'Give the name of each person.', 'others.max' => 'You can add up to 4 other people.']);
 
         // Bots fill the hidden "website" field: accept quietly, keep nothing.
         if (! empty($data['website'])) {
@@ -80,12 +82,19 @@ class PublicEventController extends Controller
             }
         }
 
+        // Other people this person is registering or paying for.
+        $others = $event->kind === 'event' ? array_values(array_map('trim', $data['others'] ?? [])) : [];
+        if ($others && $event->one_per_person) {
+            throw ValidationException::withMessages(['others' => 'This event allows one ticket per person.']);
+        }
+        $data['others'] = $others;
+
         $chosen = $event->tickets->firstWhere('id', (int) ($data['ticket_id'] ?? 0));
         if ($chosen && $chosen->price_naira > 0) {
             return $this->buy($event, $chosen->id, $data, $email, $phone, $answers);
         }
 
-        $registration = DB::transaction(function () use ($event, $data, $email, $phone, $answers) {
+        $registration = DB::transaction(function () use ($event, $data, $email, $phone, $answers, $others) {
             // Lock the page so the last place can't be given to two people at once.
             $locked = EventPage::query()->lockForUpdate()->findOrFail($event->id);
             abort_if($locked->closedReason() !== null, 422, (string) $locked->closedReason());
@@ -98,9 +107,9 @@ class PublicEventController extends Controller
                     throw ValidationException::withMessages(['ticket_id' => $locked->kind === 'form' ? 'Choose what you are paying for.' : 'Choose a ticket.']);
                 }
                 abort_if($ticket->price_naira > 0, 422, 'That ticket has to be paid for.');
-                abort_if($ticket->capacity !== null && $ticket->registrations_count + EventOrder::held($locked->id, $ticket->id) >= $ticket->capacity, 422, 'Those tickets have all been taken.');
+                abort_if($ticket->capacity !== null && $ticket->registrations_count + EventOrder::held($locked->id, $ticket->id) + count($others) >= $ticket->capacity, 422, $others ? 'There aren’t enough tickets left for everyone.' : 'Those tickets have all been taken.');
             }
-            abort_if($locked->capacity !== null && $locked->registrations_count + EventOrder::held($locked->id) >= $locked->capacity, 422, 'All places have been taken.');
+            abort_if($locked->capacity !== null && $locked->registrations_count + EventOrder::held($locked->id) + count($others) >= $locked->capacity, 422, $others ? 'There aren’t enough places left for everyone.' : 'All places have been taken.');
 
             if (($locked->kind === 'event' || $locked->one_per_person) && $locked->alreadyHas($email, $phone)) {
                 throw ValidationException::withMessages(['phone' => $locked->kind === 'form'
@@ -120,8 +129,16 @@ class PublicEventController extends Controller
             $registration->code = EventRegistration::newCode();
             $registration->save();
 
-            $locked->increment('registrations_count');
-            $ticket?->increment('registrations_count');
+            foreach ($others as $name) {
+                $extra = new EventRegistration(['event_ticket_type_id' => $ticket?->id, 'name' => $name, 'answers' => [], 'wants_updates' => false]);
+                $extra->event_page_id = $locked->id;
+                $extra->code = EventRegistration::newCode();
+                $extra->booked_with = $registration->id;
+                $extra->save();
+            }
+
+            $locked->increment('registrations_count', 1 + count($others));
+            $ticket?->increment('registrations_count', 1 + count($others));
 
             return $registration;
         });
@@ -156,8 +173,9 @@ class PublicEventController extends Controller
             if ($locked->one_per_person && $locked->alreadyHas($email, $phone)) {
                 throw ValidationException::withMessages(['email' => 'This email or phone number already has '.($locked->kind === 'form' ? 'a response' : 'a ticket').' here, so you have not been charged.']);
             }
-            abort_if($locked->capacity !== null && $locked->registrations_count + EventOrder::held($locked->id) >= $locked->capacity, 422, 'All places have been taken.');
-            abort_if($ticket->capacity !== null && $ticket->registrations_count + EventOrder::held($locked->id, $ticket->id) >= $ticket->capacity, 422, 'Those tickets have all been taken.');
+            $more = count($data['others']);
+            abort_if($locked->capacity !== null && $locked->registrations_count + EventOrder::held($locked->id) + $more >= $locked->capacity, 422, $more ? 'There aren’t enough places left for everyone.' : 'All places have been taken.');
+            abort_if($ticket->capacity !== null && $ticket->registrations_count + EventOrder::held($locked->id, $ticket->id) + $more >= $ticket->capacity, 422, $more ? 'There aren’t enough tickets left for everyone.' : 'Those tickets have all been taken.');
 
             return EventOrder::create([
                 'event_page_id' => $locked->id,
@@ -168,7 +186,9 @@ class PublicEventController extends Controller
                 'answers' => $answers,
                 'wants_updates' => (bool) ($data['wants_updates'] ?? false),
                 'reference' => 'EV-'.Str::upper(Str::random(12)),
-                'amount' => $ticket->price_naira * 100,
+                'amount' => $ticket->price_naira * 100 * (1 + $more),
+                'quantity' => 1 + $more,
+                'people' => $data['others'],
                 'status' => EventOrder::PENDING,
             ]);
         });
@@ -257,12 +277,19 @@ class PublicEventController extends Controller
 
     private function ticket(EventRegistration $r): array
     {
+        // What was paid for the whole booking, shared between its people.
+        $order = EventOrder::query()->where('event_registration_id', $r->booked_with ?? $r->id)->where('status', EventOrder::PAID)->first();
+        // Only the person who booked sees the others' tickets.
+        $others = $r->booked_with ? collect() : EventRegistration::query()->where('booked_with', $r->id)->orderBy('id')->get(['name', 'code']);
+
         return [
+            'others' => $others->map(fn ($o) => ['name' => $o->name, 'code' => $o->code])->all(),
+            'group' => $r->booked_with !== null || $others->isNotEmpty(),
             'code' => $r->code,
             'name' => $r->name,
             'ticket' => $r->ticket?->name,
             // What this person actually paid, whatever the price is now.
-            'paid_naira' => intdiv((int) EventOrder::query()->where('event_registration_id', $r->id)->where('status', EventOrder::PAID)->value('amount'), 100),
+            'paid_naira' => $order ? intdiv((int) $order->amount, 100 * max(1, (int) $order->quantity)) : 0,
             'checked_in' => $r->checked_in_at !== null,
             'join_url' => $r->event?->is_online ? $r->event->join_url : null,
             'after' => [

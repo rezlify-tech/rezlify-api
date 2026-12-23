@@ -24,13 +24,13 @@ class EventOrder extends Model
 
     protected $fillable = [
         'event_page_id', 'event_ticket_type_id', 'event_registration_id', 'event_payout_id', 'name', 'email', 'phone', 'answers', 'wants_updates',
-        'reference', 'amount', 'provider_fee', 'rezlify_fee', 'organiser_amount', 'status', 'paid_at', 'release_at', 'refunded_at',
+        'reference', 'quantity', 'people', 'amount', 'provider_fee', 'rezlify_fee', 'organiser_amount', 'status', 'paid_at', 'release_at', 'refunded_at',
     ];
 
     protected function casts(): array
     {
         return [
-            'answers' => 'array', 'wants_updates' => 'boolean', 'amount' => 'integer', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer',
+            'answers' => 'array', 'people' => 'array', 'quantity' => 'integer', 'wants_updates' => 'boolean', 'amount' => 'integer', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer',
             'organiser_amount' => 'integer', 'paid_at' => 'datetime', 'release_at' => 'datetime', 'refunded_at' => 'datetime',
         ];
     }
@@ -53,10 +53,10 @@ class EventOrder extends Model
     /** Seats people are paying for right now. */
     public static function held(string $eventId, ?int $ticketId = null): int
     {
-        return self::query()->where('event_page_id', $eventId)->where('status', self::PENDING)
+        return (int) self::query()->where('event_page_id', $eventId)->where('status', self::PENDING)
             ->where('created_at', '>', now()->subMinutes(self::HOLD_MINUTES))
             ->when($ticketId !== null, fn ($q) => $q->where('event_ticket_type_id', $ticketId))
-            ->count();
+            ->sum('quantity');
     }
 
     /**

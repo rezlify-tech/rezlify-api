@@ -71,10 +71,12 @@ class EventTicketPayments
             }
 
             $ticket = $event->tickets()->whereKey($locked->event_ticket_type_id)->first();
+            $others = $locked->people ?? [];
+            $n = 1 + count($others);
             $full = ! $ticket
                 || $event->suspended_at !== null
-                || ($event->capacity !== null && $event->registrations_count >= $event->capacity)
-                || ($ticket->capacity !== null && $ticket->registrations_count >= $ticket->capacity);
+                || ($event->capacity !== null && $event->registrations_count + $n > $event->capacity)
+                || ($ticket->capacity !== null && $ticket->registrations_count + $n > $ticket->capacity);
             if ($full) {
                 $locked->update(['status' => EventOrder::REFUND_DUE, 'paid_at' => now(), 'provider_fee' => $fees]);
 
@@ -92,8 +94,15 @@ class EventTicketPayments
             $registration->event_page_id = $event->id;
             $registration->code = EventRegistration::newCode();
             $registration->save();
-            $event->increment('registrations_count');
-            $ticket->increment('registrations_count');
+            foreach ($others as $name) {
+                $extra = new EventRegistration(['event_ticket_type_id' => $ticket->id, 'name' => $name, 'answers' => [], 'wants_updates' => false]);
+                $extra->event_page_id = $event->id;
+                $extra->code = EventRegistration::newCode();
+                $extra->booked_with = $registration->id;
+                $extra->save();
+            }
+            $event->increment('registrations_count', $n);
+            $ticket->increment('registrations_count', $n);
 
             $locked->update([
                 'status' => EventOrder::PAID,
@@ -145,7 +154,7 @@ class EventTicketPayments
             $join = $event->is_online && $event->join_url ? "Join online: {$event->join_url}\n" : '';
 
             Mail::raw(
-                "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event.\n",
+                "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event.\n".\App\Services\EventConfirmation::others($event, $registration),
                 fn ($message) => $message->to($registration->email)->subject("Your ticket: {$title}"),
             );
         } catch (Throwable $e) {

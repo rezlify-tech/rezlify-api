@@ -154,7 +154,7 @@ class EventPage extends Model
                 'fee_payer' => AppSettings::get('event_ticket_fee_payer'),
                 'release_when' => AppSettings::get('event_release_when'),
                 'release_hours' => (int) AppSettings::get('event_release_hours'),
-                'sold' => EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)->count(),
+                'sold' => (int) EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)->sum('quantity'),
                 'earned' => (int) EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)->sum('organiser_amount'),
                 'has_bank_account' => (bool) $this->user()->first()?->defaultPayoutAccount()->exists(),
             ],
