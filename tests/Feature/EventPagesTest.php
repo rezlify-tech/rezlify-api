@@ -43,13 +43,11 @@ it('lets someone make an event and a visitor register without an account', funct
     $this->getJson("/api/events/{$event['slug']}/tickets/{$code}")->assertOk()->assertJsonPath('data.name', 'Ada Bello');
 });
 
-it('hides drafts and refuses paid tickets for now', function () {
+it('hides drafts', function () {
     $user = evtUser();
     $draft = evtMake($user, ['status' => 'draft']);
 
     $this->getJson("/api/events/{$draft['slug']}")->assertNotFound();
-    $this->postJson('/api/me/events', ['title' => 'Paid one', 'tickets' => [['name' => 'VIP', 'price_naira' => 5000]]])
-        ->assertStatus(422);
 });
 
 it('stops at the number of places and refuses the same person twice', function () {

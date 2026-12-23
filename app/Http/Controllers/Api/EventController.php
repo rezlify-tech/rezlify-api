@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\EventOrder;
 use App\Models\EventPage;
 use App\Models\EventRegistration;
 use App\Support\EventQuestions;
@@ -70,6 +71,7 @@ class EventController extends Controller
     {
         $event = $this->mine($request, $id);
         abort_if($event->registrations()->exists(), 422, 'People have registered, so this can’t be deleted. Close registration instead.');
+        abort_if(EventOrder::query()->where('event_page_id', $event->id)->whereIn('status', [EventOrder::PENDING, EventOrder::PAID, EventOrder::REFUND_DUE, EventOrder::REFUNDED])->exists(), 422, 'Money has been paid for this event, so it can’t be deleted. Close registration instead.');
         $event->delete();
 
         return response()->json(['message' => 'Deleted.']);
@@ -286,11 +288,10 @@ class EventController extends Controller
             'tickets' => ['sometimes', 'nullable', 'array', 'max:10'],
             'tickets.*.id' => ['nullable', 'integer'],
             'tickets.*.name' => ['required', 'string', 'max:60'],
-            // Paid tickets come in a later step.
-            'tickets.*.price_naira' => ['nullable', 'integer', 'min:0', 'max:0'],
+            'tickets.*.price_naira' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'tickets.*.capacity' => ['nullable', 'integer', 'min:1', 'max:1000000'],
         ], [
-            'tickets.*.price_naira.max' => 'Paid tickets are coming soon. Set the price to 0 for now.',
+            'tickets.*.price_naira.max' => 'A ticket can cost at most ₦1,000,000.',
         ]);
 
         // An empty ticket list means "remove them all"; validation drops it otherwise.
@@ -302,6 +303,22 @@ class EventController extends Controller
         $ends = array_key_exists('ends_at', $data) ? $data['ends_at'] : $event?->ends_at;
         if ($starts && $ends && strtotime((string) $ends) < strtotime((string) $starts)) {
             throw ValidationException::withMessages(['ends_at' => 'The event can’t end before it starts.']);
+        }
+
+        $prices = array_key_exists('tickets', $data)
+            ? array_map(fn ($t) => (int) ($t['price_naira'] ?? 0), $data['tickets'] ?? [])
+            : ($event?->tickets->pluck('price_naira')->all() ?? []);
+        foreach ($prices as $price) {
+            if ($price > 0 && $price < 200) {
+                throw ValidationException::withMessages(['tickets' => 'A paid ticket starts from ₦200. Use 0 for a free one.']);
+            }
+        }
+        if ($prices && max($prices) > 0 && ($data['kind'] ?? $event?->kind ?? 'event') === 'form') {
+            throw ValidationException::withMessages(['tickets' => 'A form is free. Make an event to sell tickets.']);
+        }
+        // Money is released by the event's date, so a paid event must have one.
+        if ($prices && max($prices) > 0 && ($data['status'] ?? $event?->status) === 'open' && ! $starts) {
+            throw ValidationException::withMessages(['starts_at' => 'Add the event date before selling tickets.']);
         }
 
         // Keep times in the app's own time zone, whatever offset the browser sent.

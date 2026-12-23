@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AppSettings;
 use App\Support\ImageStore;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -118,6 +119,15 @@ class EventPage extends Model
             'capacity' => $this->capacity,
             'closes_at' => $this->closes_at?->toIso8601String(),
             'suspended' => $this->suspended_at !== null,
+            'money' => [
+                'fee_percent' => (float) AppSettings::get('event_ticket_fee_percent'),
+                'fee_payer' => AppSettings::get('event_ticket_fee_payer'),
+                'release_when' => AppSettings::get('event_release_when'),
+                'release_hours' => (int) AppSettings::get('event_release_hours'),
+                'sold' => EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)->count(),
+                'earned' => (int) EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)->sum('organiser_amount'),
+                'has_bank_account' => (bool) $this->user?->defaultPayoutAccount()->exists(),
+            ],
             'flyer' => $this->flyerData(),
             'flyer_on' => $this->flyer_on,
             'flyers_made' => $this->flyers_made,

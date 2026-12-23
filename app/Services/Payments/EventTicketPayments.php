@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Services\Payments;
+
+use App\Models\EventOrder;
+use App\Models\EventPage;
+use App\Models\EventRegistration;
+use App\Support\AppSettings;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Throwable;
+
+/** Buying a ticket. A notice is never trusted on its own: we ask Paystack before counting money, and only once. */
+class EventTicketPayments
+{
+    public function __construct(private Paystack $paystack) {}
+
+    /**
+     * Keeps a seat for a while and starts the payment.
+     *
+     * @return array{order: EventOrder, url: string}
+     *
+     * @throws PaymentUnavailable
+     */
+    public function start(EventOrder $order, EventPage $event): array
+    {
+        $callback = rtrim((string) config('rezlify.web_url'), '/').'/e/'.$event->slug.'?paid='.$order->reference;
+
+        try {
+            $started = $this->paystack->initialize($order->reference, $order->amount, $order->email, $callback, [
+                'purpose' => 'event_ticket',
+                'event_id' => $event->id,
+            ]);
+        } catch (PaymentUnavailable $e) {
+            $order->delete();
+
+            throw $e;
+        }
+
+        return ['order' => $order, 'url' => $started['url']];
+    }
+
+    /** Asks Paystack about an order still waiting (or one that ran out of time). Safe to call any number of times. */
+    public function sync(EventOrder $order): EventOrder
+    {
+        if (! in_array($order->status, [EventOrder::PENDING, EventOrder::EXPIRED], true)) {
+            return $order;
+        }
+
+        $seen = $this->paystack->verify($order->reference);
+        if ($seen['status'] === 'success' && $seen['currency'] === 'NGN') {
+            $this->settle($order, (int) $seen['amount'], (int) ($seen['fees'] ?? 0));
+        }
+        // Still unpaid after the hold: let the seat go. When Paystack can't be asked, wait.
+        if ($seen['status'] !== 'unknown' && $order->created_at->lte(now()->subMinutes(EventOrder::HOLD_MINUTES))) {
+            EventOrder::query()->whereKey($order->id)->where('status', EventOrder::PENDING)->update(['status' => EventOrder::EXPIRED]);
+        }
+
+        return $order->fresh();
+    }
+
+    /** Money arrived: make the ticket, or mark the money to go back if there is no seat left. */
+    public function settle(EventOrder $order, int $amount, int $fees = 0): void
+    {
+        $registration = DB::transaction(function () use ($order, $amount, $fees) {
+            $event = EventPage::query()->lockForUpdate()->find($order->event_page_id);
+            $locked = EventOrder::query()->lockForUpdate()->find($order->id);
+            if (! $event || ! $locked || ! in_array($locked->status, [EventOrder::PENDING, EventOrder::EXPIRED], true) || $amount < $locked->amount) {
+                return null;
+            }
+
+            $ticket = $event->tickets()->whereKey($locked->event_ticket_type_id)->first();
+            $full = ! $ticket
+                || $event->suspended_at !== null
+                || ($event->capacity !== null && $event->registrations_count >= $event->capacity)
+                || ($ticket->capacity !== null && $ticket->registrations_count >= $ticket->capacity);
+            if ($full) {
+                $locked->update(['status' => EventOrder::REFUND_DUE, 'paid_at' => now(), 'provider_fee' => $fees]);
+
+                return null;
+            }
+
+            $registration = new EventRegistration([
+                'event_ticket_type_id' => $ticket->id,
+                'name' => $locked->name,
+                'email' => $locked->email,
+                'phone' => $locked->phone,
+                'answers' => $locked->answers,
+                'wants_updates' => $locked->wants_updates,
+            ]);
+            $registration->event_page_id = $event->id;
+            $registration->code = EventRegistration::newCode();
+            $registration->save();
+            $event->increment('registrations_count');
+            $ticket->increment('registrations_count');
+
+            $locked->update([
+                'status' => EventOrder::PAID,
+                'paid_at' => now(),
+                'event_registration_id' => $registration->id,
+                'release_at' => $this->releaseAt($event),
+            ] + EventOrder::split($locked->amount, $fees));
+
+            return $registration;
+        });
+
+        if ($registration) {
+            $this->email($registration);
+        }
+    }
+
+    private function releaseAt(EventPage $event)
+    {
+        $hours = (int) AppSettings::get('event_release_hours');
+        if (AppSettings::get('event_release_when') === 'after_sale') {
+            return now()->addHours($hours);
+        }
+
+        return ($event->ends_at ?? $event->starts_at ?? now())->copy()->addHours($hours);
+    }
+
+    /** The buyer's ticket, in case they never come back to the page. A failed email never undoes a sale. */
+    private function email(EventRegistration $registration): void
+    {
+        try {
+            $event = EventPage::query()->find($registration->event_page_id);
+            $link = rtrim((string) config('rezlify.web_url'), '/').'/e/'.$event->slug.'?t='.$registration->code;
+            $title = Str::limit($event->title, 80);
+
+            Mail::raw(
+                "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n\nShow the ticket at the door.\n",
+                fn ($message) => $message->to($registration->email)->subject("Your ticket: {$title}"),
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+}

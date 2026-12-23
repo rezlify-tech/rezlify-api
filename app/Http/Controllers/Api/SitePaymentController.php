@@ -65,6 +65,14 @@ class SitePaymentController extends Controller
             app(\App\Services\Identity\PaystackIdChecks::class)->settle((string) $request->input('event'), (array) $request->input('data', []));
         }
 
+        // Someone buying an event ticket.
+        if ($request->input('event') === 'charge.success') {
+            $ticketOrder = \App\Models\EventOrder::query()->where('reference', (string) $request->input('data.reference'))->first();
+            if ($ticketOrder) {
+                app(\App\Services\Payments\EventTicketPayments::class)->sync($ticketOrder);
+            }
+        }
+
         // Always answer 200 for a genuine notice, so Paystack doesn't keep retrying ones that aren't ours.
         return response()->json(['ok' => true]);
     }

@@ -182,6 +182,8 @@ Route::get('/events/{slug}/tickets/{code}', [\App\Http\Controllers\Api\PublicEve
 
 Route::post('/events/{slug}/flyer-made', [\App\Http\Controllers\Api\PublicEventController::class, 'flyerMade'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:120,1,post-events-flyer');
 
+Route::post('/events/{slug}/orders/{reference}/check', [\App\Http\Controllers\Api\PublicEventController::class, 'checkOrder'])->where(['slug' => '[a-z0-9-]{3,90}', 'reference' => 'EV-[A-Z0-9]{12}'])->middleware('throttle:60,10,post-events-order-check');
+
 // The organiser.
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(function () {
     $events = \App\Http\Controllers\Api\EventController::class;

@@ -42,6 +42,16 @@ class EarningsController extends Controller
             'sold' => $sales()->count(),
         ];
 
+        // Event tickets sold.
+        $ticketSales = fn () => \App\Models\EventOrder::query()->where('status', 'paid')->whereHas('event', fn ($q) => $q->where('user_id', $user->id));
+        $ticketPayouts = fn () => \App\Models\EventPayout::query()->where('user_id', $user->id);
+        $notSent = fn () => $ticketSales()->whereDoesntHave('payout', fn ($p) => $p->where('status', 'successful'));
+        $events = [
+            'waiting' => (int) $notSent()->where('release_at', '>', now())->sum('organiser_amount'),
+            'on_its_way' => (int) $notSent()->where('release_at', '<=', now())->sum('organiser_amount'),
+            'paid_out' => (int) $ticketPayouts()->where('status', 'successful')->sum('amount'),
+        ];
+
         $recent = $sitePayouts()->with('order:id,code')->latest()->limit(10)->get()
             ->map(fn (SiteOrderPayout $p) => [
                 'source' => 'website',
@@ -60,12 +70,22 @@ class EarningsController extends Controller
                         'at' => ($p->sent_at ?? $p->created_at)?->toIso8601String(),
                     ])
             )
+            ->concat(
+                $ticketPayouts()->with('event:id,title')->latest()->limit(10)->get()
+                    ->map(fn ($p) => [
+                        'source' => 'event',
+                        'label' => $p->event?->title ?? 'Event tickets',
+                        'amount' => (int) $p->amount,
+                        'status' => $p->status,
+                        'at' => ($p->sent_at ?? $p->created_at)?->toIso8601String(),
+                    ])
+            )
             ->sortByDesc('at')->take(10)->values();
 
         return response()->json(['data' => [
-            'waiting' => $website['waiting'] + $books['waiting'],
-            'on_its_way' => $website['on_its_way'] + $books['on_its_way'],
-            'paid_out' => $website['paid_out'] + $books['paid_out'],
+            'waiting' => $website['waiting'] + $books['waiting'] + $events['waiting'],
+            'on_its_way' => $website['on_its_way'] + $books['on_its_way'] + $events['on_its_way'],
+            'paid_out' => $website['paid_out'] + $books['paid_out'] + $events['paid_out'],
             'has_bank_account' => $user->defaultPayoutAccount()->exists(),
             'has_website' => $siteIds->isNotEmpty(),
             'refunds_due' => SiteOrder::query()->whereIn('site_id', $siteIds)->where('payment_status', SiteOrder::REFUND_DUE)->count(),

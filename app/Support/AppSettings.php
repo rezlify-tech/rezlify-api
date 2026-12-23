@@ -193,6 +193,42 @@ class AppSettings
                 ],
                 'default' => 'on',
             ],
+            'event_ticket_fee_percent' => [
+                'group' => 'Event tickets',
+                'label' => 'Rezlify commission on paid tickets (%)',
+                'hint' => 'Kept from each ticket sold. Free events and forms are never charged.',
+                'type' => 'decimal', 'min' => 0, 'max' => 20,
+                'default' => 2,
+            ],
+            'event_ticket_fee_payer' => [
+                'group' => 'Event tickets',
+                'label' => 'Who pays Paystack\'s charge',
+                'hint' => 'Paystack charges Rezlify for every payment.',
+                'type' => 'choice',
+                'options' => [
+                    'owner' => 'The organiser (taken from the payout)',
+                    'rezlify' => 'Rezlify',
+                ],
+                'default' => 'owner',
+            ],
+            'event_release_when' => [
+                'group' => 'Event tickets',
+                'label' => 'When organisers are paid',
+                'hint' => 'Paying after the event protects buyers if it never holds.',
+                'type' => 'choice',
+                'options' => [
+                    'after_event' => 'After the event',
+                    'after_sale' => 'After each sale',
+                ],
+                'default' => 'after_event',
+            ],
+            'event_release_hours' => [
+                'group' => 'Event tickets',
+                'label' => 'Waiting time before paying (hours)',
+                'hint' => 'Counted from the end of the event, or from the sale.',
+                'type' => 'integer', 'min' => 0, 'max' => 168,
+                'default' => 24,
+            ],
             'site_order_fee_percent' => [
                 'group' => 'Website orders',
                 'label' => 'Rezlify fee on website orders (%)',

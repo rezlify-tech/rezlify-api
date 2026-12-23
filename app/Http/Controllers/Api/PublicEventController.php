@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\EventOrder;
 use App\Models\EventPage;
 use App\Models\EventRegistration;
+use App\Services\Payments\EventTicketPayments;
+use App\Services\Payments\PaymentUnavailable;
+use App\Services\Payments\Paystack;
 use App\Support\EventQuestions;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
@@ -55,6 +59,11 @@ class PublicEventController extends Controller
 
         $answers = EventQuestions::answers($event->questions ?? [], $data['answers'] ?? []);
 
+        $chosen = $event->tickets->firstWhere('id', (int) ($data['ticket_id'] ?? 0));
+        if ($chosen && $chosen->price_naira > 0) {
+            return $this->buy($event, $chosen->id, $data, $email, $phone, $answers);
+        }
+
         $registration = DB::transaction(function () use ($event, $data, $email, $phone, $answers) {
             // Lock the page so the last place can't be given to two people at once.
             $locked = EventPage::query()->lockForUpdate()->findOrFail($event->id);
@@ -67,9 +76,10 @@ class PublicEventController extends Controller
                 if (! $ticket) {
                     throw ValidationException::withMessages(['ticket_id' => 'Choose a ticket.']);
                 }
-                abort_if($ticket->price_naira > 0, 422, 'Paid tickets are coming soon.');
-                abort_if($ticket->capacity !== null && $ticket->registrations_count >= $ticket->capacity, 422, 'Those tickets have all been taken.');
+                abort_if($ticket->price_naira > 0, 422, 'That ticket has to be paid for.');
+                abort_if($ticket->capacity !== null && $ticket->registrations_count + EventOrder::held($locked->id, $ticket->id) >= $ticket->capacity, 422, 'Those tickets have all been taken.');
             }
+            abort_if($locked->capacity !== null && $locked->registrations_count + EventOrder::held($locked->id) >= $locked->capacity, 422, 'All places have been taken.');
 
             if ($locked->kind === 'event') {
                 $already = $locked->registrations()->where(function ($q) use ($email, $phone) {
@@ -104,6 +114,59 @@ class PublicEventController extends Controller
         });
 
         return response()->json(['message' => 'You’re registered.', 'data' => $this->ticket($registration)], 201);
+    }
+
+    /** A paid ticket: keep a seat and send the buyer to Paystack. The ticket is made when the money is confirmed. */
+    private function buy(EventPage $event, int $ticketId, array $data, ?string $email, ?string $phone, array $answers): JsonResponse
+    {
+        if (! $email) {
+            throw ValidationException::withMessages(['email' => 'Give your email address, to pay and receive your ticket.']);
+        }
+        abort_unless(Paystack::enabled(), 503, 'Online payments are not switched on yet. Please try again later.');
+
+        $order = DB::transaction(function () use ($event, $ticketId, $data, $email, $phone, $answers) {
+            $locked = EventPage::query()->lockForUpdate()->findOrFail($event->id);
+            abort_if($locked->closedReason() !== null, 422, (string) $locked->closedReason());
+            $ticket = $locked->tickets()->whereKey($ticketId)->firstOrFail();
+            abort_if($locked->capacity !== null && $locked->registrations_count + EventOrder::held($locked->id) >= $locked->capacity, 422, 'All places have been taken.');
+            abort_if($ticket->capacity !== null && $ticket->registrations_count + EventOrder::held($locked->id, $ticket->id) >= $ticket->capacity, 422, 'Those tickets have all been taken.');
+
+            return EventOrder::create([
+                'event_page_id' => $locked->id,
+                'event_ticket_type_id' => $ticket->id,
+                'name' => trim((string) $data['name']),
+                'email' => $email,
+                'phone' => $phone,
+                'answers' => $answers,
+                'wants_updates' => (bool) ($data['wants_updates'] ?? false),
+                'reference' => 'EV-'.Str::upper(Str::random(12)),
+                'amount' => $ticket->price_naira * 100,
+                'status' => EventOrder::PENDING,
+            ]);
+        });
+
+        try {
+            $started = app(EventTicketPayments::class)->start($order, $event);
+        } catch (PaymentUnavailable $e) {
+            report($e);
+
+            return response()->json(['message' => 'We could not reach the payment service. Please try again in a moment.'], 503);
+        }
+
+        return response()->json(['pay_url' => $started['url'], 'reference' => $order->reference], 201);
+    }
+
+    /** POST /api/events/{slug}/orders/{reference}/check : the buyer is back from paying. */
+    public function checkOrder(string $slug, string $reference, EventTicketPayments $payments): JsonResponse
+    {
+        $event = $this->find($slug);
+        $order = EventOrder::query()->where('event_page_id', $event->id)->where('reference', $reference)->firstOrFail();
+        $order = $payments->sync($order);
+
+        return response()->json([
+            'status' => $order->status,
+            'data' => $order->status === EventOrder::PAID && $order->registration ? $this->ticket($order->registration) : null,
+        ]);
     }
 
     /** POST /api/events/{slug}/flyer-made : counts a saved or shared flyer. No photo or name is sent. */
