@@ -93,6 +93,9 @@ class EarningsController extends Controller
             'book_release_hours' => (int) AppSettings::get('book_sale_release_hours'),
             'website' => $website,
             'books' => $books,
+            'events' => $events + ['sold' => $ticketSales()->count()],
+            'event_release_when' => AppSettings::get('event_release_when'),
+            'event_release_hours' => (int) AppSettings::get('event_release_hours'),
             'recent' => $recent,
         ]]);
     }
