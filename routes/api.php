@@ -196,6 +196,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(
     Route::post('/{id}/images', [$events, 'image'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:60,60,post-me-events-images');
     Route::post('/{id}/flyer', [$events, 'flyerArt'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60,post-me-events-flyer');
     Route::delete('/{id}/flyer', [$events, 'removeFlyerArt'])->where('id', '[0-9A-Za-z]{26}');
+    Route::delete('/{id}/images/{kind}', [$events, 'removeImage'])->where(['id' => '[0-9A-Za-z]{26}', 'kind' => 'banner|logo']);
     Route::get('/{id}/registrations', [$events, 'registrations'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/{id}/registrations.csv', [$events, 'export'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/{id}/checkin', [$events, 'checkIn'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:300,1,post-me-events-checkin');

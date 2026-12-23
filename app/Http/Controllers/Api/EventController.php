@@ -122,6 +122,18 @@ class EventController extends Controller
         return response()->json(['data' => $event->load('tickets')->ownerData()]);
     }
 
+    /** DELETE /api/me/events/{id}/images/{kind} */
+    public function removeImage(Request $request, string $id, string $kind): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        abort_unless(in_array($kind, ['banner', 'logo'], true), 404);
+        // The file stays in storage, because a copy of this page may still be using it.
+        $event->{$kind.'_path'} = null;
+        $event->save();
+
+        return response()->json(['data' => $event->load('tickets')->ownerData()]);
+    }
+
     /** POST /api/me/events/{id}/flyer { photo } : the organiser's or designer's artwork. */
     public function flyerArt(Request $request, string $id): JsonResponse
     {
@@ -281,6 +293,7 @@ class EventController extends Controller
             'theme.header' => ['nullable', 'boolean'],
             'questions' => ['sometimes', 'nullable', 'array', 'max:30'],
             'flyer_on' => ['sometimes', 'boolean'],
+            'flyer_when' => ['sometimes', Rule::in(['after', 'both'])],
             'flyer_config' => ['sometimes', 'nullable', 'array'],
             'flyer_config.photo.x' => ['required_with:flyer_config', 'numeric', 'between:0,1'],
             'flyer_config.photo.y' => ['required_with:flyer_config', 'numeric', 'between:0,1'],

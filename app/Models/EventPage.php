@@ -19,10 +19,10 @@ class EventPage extends Model
 
     protected $fillable = [
         'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
-        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_config',
+        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config',
     ];
 
-    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyers_made' => 0];
+    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0];
 
     protected function casts(): array
     {
@@ -109,6 +109,7 @@ class EventPage extends Model
             'seats_left' => $this->seatsLeft(),
             'closed_reason' => $this->closedReason(),
             'flyer' => $this->flyer_on ? $this->flyerData() : null,
+            'flyer_when' => $this->flyer_when,
         ];
     }
 
