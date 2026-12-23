@@ -149,18 +149,24 @@ class EventTicketPayments
             $title = Str::limit($event->title, 80);
 
             if ($event->kind === 'form') {
-                Mail::raw(
+                \App\Support\TicketMail::send(
+                    $event,
+                    $registration,
                     "Hello {$registration->name},\n\nYour payment for {$title} is confirmed, and your response has been sent.\n\nReference: {$registration->code}\n",
                     fn ($message) => \App\Services\EventConfirmation::dress($message->to($registration->email)->subject("Payment received: {$title}"), $event),
+                    true,
                 );
 
                 return;
             }
             $join = $event->is_online && $event->join_url ? "Join online: {$event->join_url}\n" : '';
 
-            Mail::raw(
+            \App\Support\TicketMail::send(
+                $event,
+                $registration,
                 "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event.\n".\App\Services\EventConfirmation::others($event, $registration),
                 fn ($message) => \App\Services\EventConfirmation::dress($message->to($registration->email)->subject("Your ticket: {$title}"), $event),
+                true,
             );
         } catch (Throwable $e) {
             report($e);

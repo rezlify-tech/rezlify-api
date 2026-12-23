@@ -76,7 +76,7 @@ class EventConfirmation
         }
 
         try {
-            Mail::raw($body, fn ($message) => self::dress($message->to($to)->subject($subject), $event));
+            \App\Support\TicketMail::send($event, $registration, $body, fn ($message) => self::dress($message->to($to)->subject($subject), $event));
         } catch (Throwable $e) {
             report($e);
         }
