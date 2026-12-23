@@ -297,6 +297,7 @@ class EventController extends Controller
             'title' => [$required, 'string', 'min:3', 'max:120'],
             'subtitle' => ['sometimes', 'nullable', 'string', 'max:160'],
             'contact_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'max_per_booking' => ['sometimes', 'integer', 'min:1', 'max:20'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'venue' => ['sometimes', 'nullable', 'string', 'max:160'],
             'is_online' => ['sometimes', 'boolean'],

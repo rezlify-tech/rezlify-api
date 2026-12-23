@@ -40,9 +40,9 @@ class PublicEventController extends Controller
             'answers' => ['nullable', 'array', 'max:30'],
             'wants_updates' => ['nullable', 'boolean'],
             'website' => ['nullable', 'string', 'max:200'],
-            'others' => ['nullable', 'array', 'max:4'],
+            'others' => ['nullable', 'array', 'max:19'],
             'others.*' => ['required', 'string', 'min:2', 'max:80', 'not_regex:~://|www\\.~i'],
-        ], ['name.required' => 'Tell us your name.', 'others.*.required' => 'Give the name of each person.', 'others.*.min' => 'Give the name of each person.', 'others.max' => 'You can add up to 4 other people.']);
+        ], ['name.required' => 'Tell us your name.', 'others.*.required' => 'Give the name of each person.', 'others.*.min' => 'Give the name of each person.', 'others.max' => 'That is too many people for one booking.']);
 
         // Bots fill the hidden "website" field: accept quietly, keep nothing.
         if (! empty($data['website'])) {
@@ -86,6 +86,10 @@ class PublicEventController extends Controller
         $others = $event->kind === 'event' ? array_values(array_map('trim', $data['others'] ?? [])) : [];
         if ($others && $event->one_per_person) {
             throw ValidationException::withMessages(['others' => 'This event allows one ticket per person.']);
+        }
+        $most = (int) ($event->max_per_booking ?? 5);
+        if (count($others) >= $most) {
+            throw ValidationException::withMessages(['others' => $most === 1 ? 'This event allows one ticket per booking.' : "You can book up to {$most} tickets at once."]);
         }
         $data['others'] = $others;
 
