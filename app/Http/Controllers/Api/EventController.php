@@ -295,6 +295,7 @@ class EventController extends Controller
         $data = $request->validate([
             'kind' => ['sometimes', Rule::in(EventPage::KINDS)],
             'title' => [$required, 'string', 'min:3', 'max:120'],
+            'subtitle' => ['sometimes', 'nullable', 'string', 'max:160'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'venue' => ['sometimes', 'nullable', 'string', 'max:160'],
             'is_online' => ['sometimes', 'boolean'],

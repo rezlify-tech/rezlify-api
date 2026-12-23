@@ -18,7 +18,7 @@ class EventPage extends Model
     public const DESIGNS = ['poster', 'editorial', 'photo', 'night', 'ticket'];
 
     protected $fillable = [
-        'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
+        'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'subtitle', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
         'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email', 'one_per_person',
     ];
 
@@ -107,6 +107,7 @@ class EventPage extends Model
             'slug' => $this->slug,
             'kind' => $this->kind,
             'title' => $this->title,
+            'subtitle' => $this->subtitle,
             'is_online' => (bool) $this->is_online,
             'description' => $this->description,
             'venue' => $this->venue,
