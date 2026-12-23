@@ -39,6 +39,20 @@ class EventConfirmation
         })->afterResponse();
     }
 
+    /** Puts the organiser's name on an email and sends replies to them. The address itself stays ours. */
+    public static function dress($message, EventPage $event)
+    {
+        if ($event->sender_name) {
+            $name = str_contains(Str::lower($event->sender_name), 'rezlify') ? $event->sender_name : "{$event->sender_name} via Rezlify";
+            $message->from((string) config('mail.from.address'), $name);
+        }
+        if ($event->reply_to) {
+            $message->replyTo($event->reply_to, $event->sender_name ?: null);
+        }
+
+        return $message;
+    }
+
     public static function send(EventPage $event, EventRegistration $registration, string $to): void
     {
         // Anyone can type any address, so one address gets only a few of these a day.
@@ -62,7 +76,7 @@ class EventConfirmation
         }
 
         try {
-            Mail::raw($body, fn ($message) => $message->to($to)->subject($subject));
+            Mail::raw($body, fn ($message) => self::dress($message->to($to)->subject($subject), $event));
         } catch (Throwable $e) {
             report($e);
         }

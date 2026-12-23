@@ -151,7 +151,7 @@ class EventTicketPayments
             if ($event->kind === 'form') {
                 Mail::raw(
                     "Hello {$registration->name},\n\nYour payment for {$title} is confirmed, and your response has been sent.\n\nReference: {$registration->code}\n",
-                    fn ($message) => $message->to($registration->email)->subject("Payment received: {$title}"),
+                    fn ($message) => \App\Services\EventConfirmation::dress($message->to($registration->email)->subject("Payment received: {$title}"), $event),
                 );
 
                 return;
@@ -160,7 +160,7 @@ class EventTicketPayments
 
             Mail::raw(
                 "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event.\n".\App\Services\EventConfirmation::others($event, $registration),
-                fn ($message) => $message->to($registration->email)->subject("Your ticket: {$title}"),
+                fn ($message) => \App\Services\EventConfirmation::dress($message->to($registration->email)->subject("Your ticket: {$title}"), $event),
             );
         } catch (Throwable $e) {
             report($e);

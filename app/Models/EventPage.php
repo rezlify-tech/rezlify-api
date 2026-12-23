@@ -18,7 +18,7 @@ class EventPage extends Model
     public const DESIGNS = ['poster', 'editorial', 'photo', 'night', 'ticket'];
 
     protected $fillable = [
-        'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'short_code', 'group_fields', 'max_per_booking', 'contact_phone', 'subtitle', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
+        'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'sender_name', 'reply_to', 'short_code', 'group_fields', 'max_per_booking', 'contact_phone', 'subtitle', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
         'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email', 'one_per_person',
     ];
 
@@ -156,6 +156,8 @@ class EventPage extends Model
             'closes_at' => $this->closes_at?->toIso8601String(),
             'suspended' => $this->suspended_at !== null,
             'join_url' => $this->join_url,
+            'sender_name' => $this->sender_name,
+            'reply_to' => $this->reply_to,
             'thanks_message' => $this->thanks_message,
             'redirect_url' => $this->redirect_url,
             'redirect_label' => $this->redirect_label,

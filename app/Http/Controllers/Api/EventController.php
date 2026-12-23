@@ -299,6 +299,9 @@ class EventController extends Controller
             'kind' => ['sometimes', Rule::in(EventPage::KINDS)],
             'title' => [$required, 'string', 'min:3', 'max:120'],
             'subtitle' => ['sometimes', 'nullable', 'string', 'max:160'],
+            // No addresses or links in a name, and nobody poses as Rezlify's own staff.
+            'sender_name' => ['sometimes', 'nullable', 'string', 'max:60', 'not_regex:~[@<>"\\r\\n]|://|rezlify.*(support|admin|security|billing|team)~i'],
+            'reply_to' => ['sometimes', 'nullable', 'email', 'max:160'],
             'short_code' => ['sometimes', 'nullable', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::unique('event_pages', 'short_code')->ignore($event?->id)],
             'contact_phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'max_per_booking' => ['sometimes', 'integer', 'min:1', 'max:20'],
