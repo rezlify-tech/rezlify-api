@@ -633,3 +633,8 @@ Route::post('/public/books/{token}/code', [\App\Http\Controllers\Api\BookDiscoun
 Route::post('/public/books/{token}/buy', [\App\Http\Controllers\Api\BookSalePublicController::class, 'buy'])->where('token', '[a-z0-9]{10}')->middleware('throttle:10,60,post-public-book-buy');
 Route::post('/public/book-sales/{reference}/check', [\App\Http\Controllers\Api\BookSalePublicController::class, 'check'])->where('reference', 'BS-[A-Z0-9]{12}')->middleware('throttle:60,60,post-public-book-sale-check');
 Route::get('/public/book-sales/{reference}/{download}/pdf', [\App\Http\Controllers\Api\BookSalePublicController::class, 'pdf'])->where(['reference' => 'BS-[A-Z0-9]{12}', 'download' => '[a-z0-9]{32}'])->middleware('throttle:20,60,get-public-book-sale-pdf');
+
+// Transaction history: a person's own in Studio, and everything for staff who handle money.
+Route::middleware(['auth:sanctum', 'throttle:api'])->get('/me/money', [\App\Http\Controllers\Api\MoneyController::class, 'index']);
+Route::middleware(['auth:sanctum', EnsureStaff::class, RequireAdminSession::class, LogStaffAction::class, 'throttle:api', EnsurePermission::class.':money.confirm'])
+    ->get('/admin/transactions', [\App\Http\Controllers\Api\Admin\TransactionController::class, 'index']);
