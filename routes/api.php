@@ -647,3 +647,6 @@ Route::middleware('throttle:240,1,short-link')->get('/short/{code}', [\App\Http\
 
 // Whether a short link is free, asked while the organiser types.
 Route::middleware(['auth:sanctum', 'throttle:120,1,short-check'])->get('/me/short-link', [\App\Http\Controllers\Api\EventController::class, 'shortCheck']);
+
+// Fill with AI: a draft event or form from a flyer and a few words.
+Route::middleware(['auth:sanctum', 'throttle:5,1,event-ai-fill'])->post('/me/event-ai-fill', [\App\Http\Controllers\Api\EventAiController::class, 'fill']);
