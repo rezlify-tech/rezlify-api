@@ -18,7 +18,7 @@ class EventPage extends Model
     public const DESIGNS = ['poster', 'editorial', 'photo', 'night', 'ticket'];
 
     protected $fillable = [
-        'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'max_per_booking', 'contact_phone', 'subtitle', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
+        'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'group_fields', 'max_per_booking', 'contact_phone', 'subtitle', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
         'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email', 'one_per_person',
     ];
 
@@ -28,6 +28,7 @@ class EventPage extends Model
     {
         return [
             'theme' => 'array',
+            'group_fields' => 'array',
             'questions' => 'array',
             'flyer_on' => 'boolean',
             'send_email' => 'boolean',
@@ -110,6 +111,7 @@ class EventPage extends Model
             'subtitle' => $this->subtitle,
             'contact_phone' => $this->contact_phone,
             'max_per_booking' => (int) ($this->max_per_booking ?? 5),
+            'group_fields' => $this->groupFields(),
             'is_online' => (bool) $this->is_online,
             'description' => $this->description,
             'venue' => $this->venue,
@@ -135,6 +137,12 @@ class EventPage extends Model
             'send_email' => $this->send_email,
             'one_per_person' => $this->one_per_person,
         ];
+    }
+
+    /** What is asked about each extra person, with the usual answers for anything not chosen. */
+    public function groupFields(): array
+    {
+        return array_merge(['email' => 'optional', 'phone' => 'optional', 'questions' => false], $this->group_fields ?? []);
     }
 
     /** What the organiser sees. */

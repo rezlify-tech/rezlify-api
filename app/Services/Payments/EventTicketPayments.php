@@ -94,8 +94,9 @@ class EventTicketPayments
             $registration->event_page_id = $event->id;
             $registration->code = EventRegistration::newCode();
             $registration->save();
-            foreach ($others as $name) {
-                $extra = new EventRegistration(['event_ticket_type_id' => $ticket->id, 'name' => $name, 'answers' => [], 'wants_updates' => false]);
+            foreach ($others as $person) {
+                $person = is_string($person) ? ['name' => $person, 'answers' => []] : $person;
+                $extra = new EventRegistration(['event_ticket_type_id' => $ticket->id, 'wants_updates' => false] + $person);
                 $extra->event_page_id = $event->id;
                 $extra->code = EventRegistration::newCode();
                 $extra->booked_with = $registration->id;
@@ -116,6 +117,10 @@ class EventTicketPayments
 
         if ($registration) {
             $this->email($registration);
+            $event = EventPage::query()->find($registration->event_page_id);
+            if ($event?->send_email) {
+                \App\Services\EventConfirmation::sendToOthers($event, $registration);
+            }
         }
     }
 

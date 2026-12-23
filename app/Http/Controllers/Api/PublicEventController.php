@@ -31,6 +31,9 @@ class PublicEventController extends Controller
     {
         $event = $this->find($slug);
         abort_if($event->kind === 'flyer', 404);
+        if (is_array($request->input('others'))) {
+            $request->merge(['others' => array_map(fn ($o) => is_string($o) ? ['name' => $o] : $o, $request->input('others'))]);
+        }
 
         $data = $request->validate([
             'ticket_id' => ['nullable', 'integer'],
@@ -41,8 +44,11 @@ class PublicEventController extends Controller
             'wants_updates' => ['nullable', 'boolean'],
             'website' => ['nullable', 'string', 'max:200'],
             'others' => ['nullable', 'array', 'max:19'],
-            'others.*' => ['required', 'string', 'min:2', 'max:80', 'not_regex:~://|www\\.~i'],
-        ], ['name.required' => 'Tell us your name.', 'others.*.required' => 'Give the name of each person.', 'others.*.min' => 'Give the name of each person.', 'others.max' => 'That is too many people for one booking.']);
+            'others.*.name' => ['required', 'string', 'min:2', 'max:80', 'not_regex:~://|www\\.~i'],
+            'others.*.email' => ['nullable', 'email', 'max:160'],
+            'others.*.phone' => ['nullable', 'string', 'max:30'],
+            'others.*.answers' => ['nullable', 'array', 'max:30'],
+        ], ['name.required' => 'Tell us your name.', 'others.*.name.required' => 'Give the name of each person.', 'others.*.name.min' => 'Give the name of each person.', 'others.*.email.email' => 'Check the email address of each person.', 'others.max' => 'That is too many people for one booking.']);
 
         // Bots fill the hidden "website" field: accept quietly, keep nothing.
         if (! empty($data['website'])) {
@@ -83,7 +89,7 @@ class PublicEventController extends Controller
         }
 
         // Other people this person is registering or paying for.
-        $others = $event->kind === 'event' ? array_values(array_map('trim', $data['others'] ?? [])) : [];
+        $others = $event->kind === 'event' ? array_values($data['others'] ?? []) : [];
         if ($others && $event->one_per_person) {
             throw ValidationException::withMessages(['others' => 'This event allows one ticket per person.']);
         }
@@ -91,6 +97,7 @@ class PublicEventController extends Controller
         if (count($others) >= $most) {
             throw ValidationException::withMessages(['others' => $most === 1 ? 'This event allows one ticket per booking.' : "You can book up to {$most} tickets at once."]);
         }
+        $others = array_map(fn ($o) => $this->person($event, $o), $others);
         $data['others'] = $others;
 
         $chosen = $event->tickets->firstWhere('id', (int) ($data['ticket_id'] ?? 0));
@@ -133,8 +140,8 @@ class PublicEventController extends Controller
             $registration->code = EventRegistration::newCode();
             $registration->save();
 
-            foreach ($others as $name) {
-                $extra = new EventRegistration(['event_ticket_type_id' => $ticket?->id, 'name' => $name, 'answers' => [], 'wants_updates' => false]);
+            foreach ($others as $person) {
+                $extra = new EventRegistration(['event_ticket_type_id' => $ticket?->id, 'wants_updates' => false] + $person);
                 $extra->event_page_id = $locked->id;
                 $extra->code = EventRegistration::newCode();
                 $extra->booked_with = $registration->id;
@@ -156,7 +163,42 @@ class PublicEventController extends Controller
             }
         }
 
+        if ($event->send_email) {
+            EventConfirmation::sendToOthers($event, $registration);
+        }
+
         return response()->json(['message' => 'You’re registered.', 'data' => $this->ticket($registration)], 201);
+    }
+
+    /** One extra person, with only what the organiser asks for. */
+    private function person(EventPage $event, array $given): array
+    {
+        $fields = $event->groupFields();
+        $name = trim((string) $given['name']);
+        $email = $fields['email'] !== 'off' && filled($given['email'] ?? null) ? Str::lower(trim($given['email'])) : null;
+        $phone = null;
+        if ($fields['phone'] !== 'off' && filled($given['phone'] ?? null)) {
+            $phone = Phone::normalize($given['phone']);
+            if ($phone === null) {
+                throw ValidationException::withMessages(['others' => "{$name}: enter a Nigerian mobile number, like 0803 123 4567."]);
+            }
+        }
+        if ($fields['email'] === 'required' && ! $email) {
+            throw ValidationException::withMessages(['others' => "Give an email address for {$name}."]);
+        }
+        if ($fields['phone'] === 'required' && ! $phone) {
+            throw ValidationException::withMessages(['others' => "Give a phone number for {$name}."]);
+        }
+        $answers = [];
+        if ($fields['questions']) {
+            try {
+                $answers = EventQuestions::answers($event->questions ?? [], $given['answers'] ?? []);
+            } catch (ValidationException $e) {
+                throw ValidationException::withMessages(['others' => "{$name}: ".collect($e->errors())->flatten()->first()]);
+            }
+        }
+
+        return ['name' => $name, 'email' => $email, 'phone' => $phone, 'answers' => $answers];
     }
 
     /** A paid ticket: keep a seat and send the buyer to Paystack. The ticket is made when the money is confirmed. */

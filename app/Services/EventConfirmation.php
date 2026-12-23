@@ -25,6 +25,20 @@ class EventConfirmation
         return "\nTickets for the others. Send each person theirs:\n{$lines}\n\nEach person may be asked for a means of identification matching the name on their ticket, at the venue or when joining online.\n";
     }
 
+    /** Each extra person who gave an email address gets their own ticket, after the page has its answer. */
+    public static function sendToOthers(EventPage $event, EventRegistration $booker): void
+    {
+        $others = EventRegistration::query()->where('booked_with', $booker->id)->whereNotNull('email')->orderBy('id')->get();
+        if ($others->isEmpty()) {
+            return;
+        }
+        dispatch(function () use ($event, $others) {
+            foreach ($others as $other) {
+                self::send($event, $other, $other->email);
+            }
+        })->afterResponse();
+    }
+
     public static function send(EventPage $event, EventRegistration $registration, string $to): void
     {
         // Anyone can type any address, so one address gets only a few of these a day.
