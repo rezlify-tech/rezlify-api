@@ -638,3 +638,6 @@ Route::get('/public/book-sales/{reference}/{download}/pdf', [\App\Http\Controlle
 Route::middleware(['auth:sanctum', 'throttle:api'])->get('/me/money', [\App\Http\Controllers\Api\MoneyController::class, 'index']);
 Route::middleware(['auth:sanctum', EnsureStaff::class, RequireAdminSession::class, LogStaffAction::class, 'throttle:api', EnsurePermission::class.':money.confirm'])
     ->get('/admin/transactions', [\App\Http\Controllers\Api\Admin\TransactionController::class, 'index']);
+
+// People who made an "I will be attending" flyer without registering, for the organiser.
+Route::middleware(['auth:sanctum', 'throttle:api'])->get('/me/events/{id}/flyer-guests', [\App\Http\Controllers\Api\EventController::class, 'flyerGuests']);

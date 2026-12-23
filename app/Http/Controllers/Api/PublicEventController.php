@@ -197,14 +197,53 @@ class PublicEventController extends Controller
         ]);
     }
 
-    /** POST /api/events/{slug}/flyer-made : counts a saved or shared flyer. No photo or name is sent. */
-    public function flyerMade(string $slug): JsonResponse
+    /**
+     * POST /api/events/{slug}/flyer-made : counts a saved or shared flyer. No photo is ever sent. Someone who
+     * hasn't registered is listed for the organiser by name, with a phone or email if they chose to give one.
+     */
+    public function flyerMade(Request $request, string $slug): JsonResponse
     {
         $event = $this->find($slug);
         abort_unless($event->flyer_on, 404);
+        $data = $request->validate([
+            'name' => ['nullable', 'string', 'max:80'],
+            'contact' => ['nullable', 'string', 'max:160'],
+            'registered' => ['nullable', 'boolean'],
+        ]);
         EventPage::query()->whereKey($event->id)->increment('flyers_made');
 
+        $name = trim((string) ($data['name'] ?? ''));
+        if (mb_strlen($name) >= 2 && empty($data['registered'])) {
+            $this->keepFlyerGuest($event, $name, trim((string) ($data['contact'] ?? '')));
+        }
+
         return response()->json(['message' => 'Counted.']);
+    }
+
+    private function keepFlyerGuest(EventPage $event, string $name, string $contact): void
+    {
+        $email = str_contains($contact, '@') && filter_var($contact, FILTER_VALIDATE_EMAIL) ? Str::lower($contact) : null;
+        // Something that is neither is left out rather than stopping the flyer.
+        $phone = ! $email && $contact !== '' ? Phone::normalize($contact) : null;
+
+        // Already on the guest list.
+        if (($email && $event->registrations()->where('email', $email)->exists()) || ($phone && $event->registrations()->where('phone', $phone)->exists())) {
+            return;
+        }
+
+        $guests = fn () => DB::table('event_flyer_guests')->where('event_page_id', $event->id);
+        $same = $guests()->where('name', $name)
+            ->when($email, fn ($q) => $q->where('email', $email))
+            ->when($phone, fn ($q) => $q->where('phone', $phone))
+            ->first();
+        if ($same) {
+            $guests()->where('id', $same->id)->update(['times' => $same->times + 1, 'updated_at' => now()]);
+        } elseif ($guests()->count() < 10000) {
+            DB::table('event_flyer_guests')->insert([
+                'event_page_id' => $event->id, 'name' => $name, 'email' => $email, 'phone' => $phone,
+                'times' => 1, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
     }
 
     /** GET /api/events/{slug}/tickets/{code} : the person's own ticket. The code is the key. */

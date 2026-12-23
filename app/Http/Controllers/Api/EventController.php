@@ -260,6 +260,24 @@ class EventController extends Controller
         return EventPage::query()->where('user_id', $request->user()->id)->with('tickets')->findOrFail($id);
     }
 
+    /** GET /api/me/events/{id}/flyer-guests : people who made a flyer without registering. */
+    public function flyerGuests(Request $request, string $id): JsonResponse
+    {
+        $event = $this->mine($request, $id);
+        $guests = \Illuminate\Support\Facades\DB::table('event_flyer_guests')->where('event_page_id', $event->id);
+
+        return response()->json([
+            'total' => (clone $guests)->count(),
+            'data' => $guests->orderByDesc('id')->limit(5000)->get()->map(fn ($g) => [
+                'name' => $g->name,
+                'phone' => $g->phone,
+                'email' => $g->email,
+                'times' => (int) $g->times,
+                'created_at' => \Illuminate\Support\Carbon::parse($g->created_at)->toIso8601String(),
+            ])->values(),
+        ]);
+    }
+
     private function newSlug(string $title): string
     {
         $base = Str::limit(Str::slug($title), 60, '') ?: 'event';
@@ -295,7 +313,8 @@ class EventController extends Controller
             'theme.dark' => ['nullable', 'boolean'],
             'theme.rounded' => ['nullable', 'boolean'],
             'theme.header' => ['nullable', 'boolean'],
-            'theme.ticket' => ['nullable', Rule::in(['pass', 'badge', 'date'])],
+            'theme.ticket' => ['nullable', Rule::in(['aurora', 'sky', 'wrapped', 'festival', 'pass', 'badge', 'date'])],
+            'theme.tone' => ['nullable', Rule::in(['sunset', 'emerald', 'ocean', 'fire', 'night'])],
             'questions' => ['sometimes', 'nullable', 'array', 'max:30'],
             'flyer_on' => ['sometimes', 'boolean'],
             'send_email' => ['sometimes', 'boolean'],
@@ -361,7 +380,7 @@ class EventController extends Controller
             $data['questions'] = EventQuestions::clean($data['questions'] ?? []);
         }
         if (array_key_exists('theme', $data) && $data['theme'] !== null) {
-            $data['theme'] = collect($data['theme'])->only(['accent', 'dark', 'rounded', 'header', 'ticket'])->all();
+            $data['theme'] = collect($data['theme'])->only(['accent', 'dark', 'rounded', 'header', 'ticket', 'tone'])->all();
         }
 
         // An online event has no street address.
