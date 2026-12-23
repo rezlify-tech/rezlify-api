@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EventOrder;
 use App\Models\EventPage;
 use App\Models\EventRegistration;
+use App\Services\EventConfirmation;
 use App\Services\Payments\EventTicketPayments;
 use App\Services\Payments\PaymentUnavailable;
 use App\Services\Payments\Paystack;
@@ -113,6 +114,15 @@ class PublicEventController extends Controller
 
             return $registration;
         });
+
+        if ($event->send_email) {
+            // A form may collect the address as one of its own questions.
+            $asked = $event->kind === 'form' ? collect($event->questions ?? [])->firstWhere('type', 'email') : null;
+            $to = $email ?? ($asked ? ($answers[$asked['id']] ?? null) : null);
+            if (is_string($to) && filter_var($to, FILTER_VALIDATE_EMAIL)) {
+                EventConfirmation::send($event, $registration, Str::lower($to));
+            }
+        }
 
         return response()->json(['message' => 'You’re registered.', 'data' => $this->ticket($registration)], 201);
     }

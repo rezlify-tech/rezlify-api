@@ -128,6 +128,9 @@ class EventTicketPayments
     {
         try {
             $event = EventPage::query()->find($registration->event_page_id);
+            if (! $event->send_email) {
+                return;
+            }
             $link = rtrim((string) config('rezlify.web_url'), '/').'/e/'.$event->slug.'?t='.$registration->code;
             $title = Str::limit($event->title, 80);
 

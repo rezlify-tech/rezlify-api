@@ -19,10 +19,10 @@ class EventPage extends Model
 
     protected $fillable = [
         'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
-        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config',
+        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email',
     ];
 
-    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0];
+    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0, 'send_email' => true];
 
     protected function casts(): array
     {
@@ -30,6 +30,7 @@ class EventPage extends Model
             'theme' => 'array',
             'questions' => 'array',
             'flyer_on' => 'boolean',
+            'send_email' => 'boolean',
             'is_online' => 'boolean',
             'flyer_config' => 'array',
             'flyers_made' => 'integer',
@@ -110,6 +111,7 @@ class EventPage extends Model
             'closed_reason' => $this->closedReason(),
             'flyer' => $this->flyer_on ? $this->flyerData() : null,
             'flyer_when' => $this->flyer_when,
+            'send_email' => $this->send_email,
         ];
     }
 

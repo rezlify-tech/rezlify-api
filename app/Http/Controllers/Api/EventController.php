@@ -41,6 +41,10 @@ class EventController extends Controller
 
         $event = DB::transaction(function () use ($request, $data) {
             $event = new EventPage(collect($data)->except('tickets')->all());
+            // A form doesn't ask for an email address unless its owner wants one sent.
+            if ($event->kind === 'form' && ! array_key_exists('send_email', $data)) {
+                $event->send_email = false;
+            }
             // A flyer on its own is always on.
             if ($event->kind === 'flyer') {
                 $event->flyer_on = true;
@@ -293,6 +297,7 @@ class EventController extends Controller
             'theme.header' => ['nullable', 'boolean'],
             'questions' => ['sometimes', 'nullable', 'array', 'max:30'],
             'flyer_on' => ['sometimes', 'boolean'],
+            'send_email' => ['sometimes', 'boolean'],
             'flyer_when' => ['sometimes', Rule::in(['after', 'both'])],
             'flyer_config' => ['sometimes', 'nullable', 'array'],
             'flyer_config.photo.x' => ['required_with:flyer_config', 'numeric', 'between:0,1'],
