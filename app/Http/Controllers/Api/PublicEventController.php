@@ -196,6 +196,11 @@ class PublicEventController extends Controller
             'ticket' => $r->ticket?->name,
             'checked_in' => $r->checked_in_at !== null,
             'join_url' => $r->event?->is_online ? $r->event->join_url : null,
+            'after' => [
+                'message' => $r->event?->thanks_message,
+                'url' => $r->event?->redirect_url,
+                'label' => $r->event?->redirect_label,
+            ],
         ];
     }
 

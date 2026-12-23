@@ -18,11 +18,11 @@ class EventPage extends Model
     public const DESIGNS = ['poster', 'editorial', 'photo', 'night', 'ticket'];
 
     protected $fillable = [
-        'is_online', 'join_url', 'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
+        'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
         'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_config',
     ];
 
-    protected $attributes = ['kind' => 'event', 'design' => 'poster', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyers_made' => 0];
+    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyers_made' => 0];
 
     protected function casts(): array
     {
@@ -122,6 +122,9 @@ class EventPage extends Model
             'closes_at' => $this->closes_at?->toIso8601String(),
             'suspended' => $this->suspended_at !== null,
             'join_url' => $this->join_url,
+            'thanks_message' => $this->thanks_message,
+            'redirect_url' => $this->redirect_url,
+            'redirect_label' => $this->redirect_label,
             'money' => [
                 'fee_percent' => (float) AppSettings::get('event_ticket_fee_percent'),
                 'fee_payer' => AppSettings::get('event_ticket_fee_payer'),
