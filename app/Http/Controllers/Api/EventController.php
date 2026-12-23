@@ -41,6 +41,10 @@ class EventController extends Controller
 
         $event = DB::transaction(function () use ($request, $data) {
             $event = new EventPage(collect($data)->except('tickets')->all());
+            // A flyer on its own is always on.
+            if ($event->kind === 'flyer') {
+                $event->flyer_on = true;
+            }
             $event->user_id = $request->user()->id;
             $event->slug = $this->newSlug($data['title']);
             $event->save();
@@ -318,7 +322,7 @@ class EventController extends Controller
                 throw ValidationException::withMessages(['tickets' => 'A paid ticket starts from ₦200. Use 0 for a free one.']);
             }
         }
-        if ($prices && max($prices) > 0 && ($data['kind'] ?? $event?->kind ?? 'event') === 'form') {
+        if ($prices && max($prices) > 0 && ($data['kind'] ?? $event?->kind ?? 'event') !== 'event') {
             throw ValidationException::withMessages(['tickets' => 'A form is free. Make an event to sell tickets.']);
         }
         // Money is released by the event's date, so a paid event must have one.

@@ -29,6 +29,7 @@ class PublicEventController extends Controller
     public function register(Request $request, string $slug): JsonResponse
     {
         $event = $this->find($slug);
+        abort_if($event->kind === 'flyer', 404);
 
         $data = $request->validate([
             'ticket_id' => ['nullable', 'integer'],

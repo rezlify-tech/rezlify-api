@@ -13,7 +13,7 @@ class EventPage extends Model
 {
     use HasUlids;
 
-    public const KINDS = ['event', 'form'];
+    public const KINDS = ['event', 'form', 'flyer'];
 
     public const DESIGNS = ['poster', 'editorial', 'photo', 'night', 'ticket'];
 
