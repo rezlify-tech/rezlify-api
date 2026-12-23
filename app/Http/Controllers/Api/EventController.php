@@ -288,6 +288,21 @@ class EventController extends Controller
         return $slug;
     }
 
+    /** GET /api/me/short-link : can this short link be saved? */
+    public function shortCheck(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $code = strtolower(trim((string) $request->query('code')));
+        $message = match (true) {
+            strlen($code) < 3 => 'Use at least 3 letters or numbers.',
+            strlen($code) > 40 => 'Keep it to 40 characters or fewer.',
+            ! preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', $code) => 'Use letters, numbers and single dashes only.',
+            EventPage::query()->where('short_code', $code)->where('id', '!=', (string) $request->query('event'))->exists() => 'That short link is already taken.',
+            default => null,
+        };
+
+        return response()->json(['available' => $message === null, 'message' => $message ?? 'This short link is free.']);
+    }
+
     private function validated(Request $request, ?EventPage $event): array
     {
         $required = $event ? 'sometimes' : 'required';

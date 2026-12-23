@@ -644,3 +644,6 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->get('/me/events/{id}/flyer-
 
 // Where a short link leads.
 Route::middleware('throttle:240,1,short-link')->get('/short/{code}', [\App\Http\Controllers\Api\PublicEventController::class, 'short']);
+
+// Whether a short link is free, asked while the organiser types.
+Route::middleware(['auth:sanctum', 'throttle:120,1,short-check'])->get('/me/short-link', [\App\Http\Controllers\Api\EventController::class, 'shortCheck']);
