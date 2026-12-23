@@ -9,7 +9,7 @@ uses(RefreshDatabase::class);
 
 function eaiAnswers(array $draft): void
 {
-    config(['rezlify.ai.provider' => 'claude', 'rezlify.ai.anthropic_key' => 'test-key']);
+    config(['eventai.groq_key' => null, 'rezlify.ai.provider' => 'claude', 'rezlify.ai.anthropic_key' => 'test-key']);
     Http::fake(['api.anthropic.com/*' => Http::response(['content' => [['type' => 'tool_use', 'input' => $draft]]])]);
 }
 
@@ -56,4 +56,13 @@ it('asks for a flyer or some words', function () {
     eaiAnswers([]);
 
     $this->postJson('/api/me/event-ai-fill', ['kind' => 'event'])->assertStatus(422)->assertJsonValidationErrors('words');
+});
+
+it('uses Groq when there is a Groq key', function () {
+    Sanctum::actingAs(User::factory()->create());
+    config(['eventai.groq_key' => 'test-key']);
+    Http::fake(['api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => json_encode(['title' => 'Choir Night', 'description' => 'An evening of song.'])]]]])]);
+
+    $this->postJson('/api/me/event-ai-fill', ['kind' => 'form', 'words' => 'Choir night sign up'])
+        ->assertOk()->assertJsonPath('data.title', 'Choir Night');
 });

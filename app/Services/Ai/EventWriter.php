@@ -5,6 +5,8 @@ namespace App\Services\Ai;
 use App\Support\EventQuestions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -30,9 +32,55 @@ class EventWriter
     public function draft(string $kind, string $words, ?UploadedFile $flyer): ?array
     {
         $images = $flyer ? [$this->prepare($flyer)] : [];
-        $answer = $this->ai->ask($this->instructions($kind, $words, (bool) $flyer), 'fill_event', 'Fill in the draft.', $this->schema(), $images, 2500);
+        $answer = $this->answer($this->instructions($kind, $words, (bool) $flyer), $images);
 
         return is_array($answer) ? $this->clean($answer, $kind, $words, (bool) $flyer) : null;
+    }
+
+    /** True when there is a service to ask. */
+    public static function available(): bool
+    {
+        return filled(config('eventai.groq_key')) || AiClient::enabled();
+    }
+
+    /** Groq first when there is a key for it. If that fails, the site's usual AI takes over. */
+    private function answer(string $prompt, array $images): ?array
+    {
+        if (filled(config('eventai.groq_key'))) {
+            try {
+                return $this->askGroq($prompt, $images);
+            } catch (\Throwable $e) {
+                if (! AiClient::enabled()) {
+                    throw $e;
+                }
+                Log::warning('Fill with AI: Groq failed, using the usual AI. '.Str::limit($e->getMessage(), 300));
+            }
+        }
+
+        return $this->ai->ask($prompt, 'fill_event', 'Fill in the draft.', $this->schema(), $images, 2500);
+    }
+
+    private function askGroq(string $prompt, array $images): array
+    {
+        $content = [['type' => 'text', 'text' => $prompt."\n\nReply with one JSON object only, in this shape (JSON Schema):\n".json_encode($this->schema())]];
+        foreach ($images as $b64) {
+            $content[] = ['type' => 'image_url', 'image_url' => ['url' => "data:image/jpeg;base64,{$b64}"]];
+        }
+
+        $res = Http::withToken((string) config('eventai.groq_key'))->timeout(40)->post('https://api.groq.com/openai/v1/chat/completions', [
+            'model' => (string) config('eventai.groq_model'),
+            'messages' => [['role' => 'user', 'content' => $content]],
+            'response_format' => ['type' => 'json_object'],
+            'reasoning_effort' => 'none',
+            'max_completion_tokens' => 2500,
+        ]);
+        if (! $res->successful()) {
+            throw new \RuntimeException('Groq API error '.$res->status().': '.Str::limit($res->body(), 300));
+        }
+
+        $answer = json_decode((string) $res->json('choices.0.message.content'), true);
+
+        return is_array($answer) ? $answer : throw new \RuntimeException('Groq gave no usable answer.');
     }
 
     /** Big enough to read the small print on a flyer. */

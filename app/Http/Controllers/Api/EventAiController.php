@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Services\Ai\AiClient;
 use App\Services\Ai\AiUnavailable;
 use App\Services\Ai\EventWriter;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +15,7 @@ class EventAiController extends Controller
 {
     public function fill(Request $request, EventWriter $writer): JsonResponse
     {
-        if (! AiClient::enabled()) {
+        if (! EventWriter::available()) {
             abort(503, "Filling with AI isn't available right now. You can fill it in yourself.");
         }
 
