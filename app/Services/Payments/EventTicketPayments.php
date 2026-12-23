@@ -128,8 +128,10 @@ class EventTicketPayments
             $link = rtrim((string) config('rezlify.web_url'), '/').'/e/'.$event->slug.'?t='.$registration->code;
             $title = Str::limit($event->title, 80);
 
+            $join = $event->is_online && $event->join_url ? "Join online: {$event->join_url}\n" : '';
+
             Mail::raw(
-                "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n\nShow the ticket at the door.\n",
+                "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event.\n",
                 fn ($message) => $message->to($registration->email)->subject("Your ticket: {$title}"),
             );
         } catch (Throwable $e) {

@@ -259,6 +259,8 @@ class EventController extends Controller
             'title' => [$required, 'string', 'min:3', 'max:120'],
             'description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'venue' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'is_online' => ['sometimes', 'boolean'],
+            'join_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
             'city' => ['sometimes', 'nullable', 'string', 'max:80'],
             'starts_at' => ['sometimes', 'nullable', 'date'],
             'ends_at' => ['sometimes', 'nullable', 'date'],
@@ -333,6 +335,12 @@ class EventController extends Controller
         }
         if (array_key_exists('theme', $data) && $data['theme'] !== null) {
             $data['theme'] = collect($data['theme'])->only(['accent', 'dark', 'rounded', 'header'])->all();
+        }
+
+        // An online event has no street address.
+        if ($data['is_online'] ?? $event?->is_online) {
+            $data['venue'] = 'Online';
+            $data['city'] = null;
         }
 
         return $data;

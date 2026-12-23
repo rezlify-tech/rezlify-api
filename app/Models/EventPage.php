@@ -18,7 +18,7 @@ class EventPage extends Model
     public const DESIGNS = ['poster', 'editorial', 'photo', 'night', 'ticket'];
 
     protected $fillable = [
-        'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
+        'is_online', 'join_url', 'kind', 'title', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
         'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_config',
     ];
 
@@ -30,6 +30,7 @@ class EventPage extends Model
             'theme' => 'array',
             'questions' => 'array',
             'flyer_on' => 'boolean',
+            'is_online' => 'boolean',
             'flyer_config' => 'array',
             'flyers_made' => 'integer',
             'starts_at' => 'datetime',
@@ -87,6 +88,7 @@ class EventPage extends Model
             'slug' => $this->slug,
             'kind' => $this->kind,
             'title' => $this->title,
+            'is_online' => (bool) $this->is_online,
             'description' => $this->description,
             'venue' => $this->venue,
             'city' => $this->city,
@@ -119,6 +121,7 @@ class EventPage extends Model
             'capacity' => $this->capacity,
             'closes_at' => $this->closes_at?->toIso8601String(),
             'suspended' => $this->suspended_at !== null,
+            'join_url' => $this->join_url,
             'money' => [
                 'fee_percent' => (float) AppSettings::get('event_ticket_fee_percent'),
                 'fee_payer' => AppSettings::get('event_ticket_fee_payer'),

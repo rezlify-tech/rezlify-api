@@ -14,6 +14,11 @@ class EventRegistration extends Model
         return ['answers' => 'array', 'wants_updates' => 'boolean', 'checked_in_at' => 'datetime'];
     }
 
+    public function event(): BelongsTo
+    {
+        return $this->belongsTo(EventPage::class, 'event_page_id');
+    }
+
     public function ticket(): BelongsTo
     {
         return $this->belongsTo(EventTicketType::class, 'event_ticket_type_id');
