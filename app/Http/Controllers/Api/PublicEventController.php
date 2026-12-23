@@ -208,6 +208,8 @@ class PublicEventController extends Controller
             'code' => $r->code,
             'name' => $r->name,
             'ticket' => $r->ticket?->name,
+            // What this person actually paid, whatever the price is now.
+            'paid_naira' => intdiv((int) EventOrder::query()->where('event_registration_id', $r->id)->where('status', EventOrder::PAID)->value('amount'), 100),
             'checked_in' => $r->checked_in_at !== null,
             'join_url' => $r->event?->is_online ? $r->event->join_url : null,
             'after' => [

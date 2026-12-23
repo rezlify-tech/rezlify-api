@@ -295,6 +295,7 @@ class EventController extends Controller
             'theme.dark' => ['nullable', 'boolean'],
             'theme.rounded' => ['nullable', 'boolean'],
             'theme.header' => ['nullable', 'boolean'],
+            'theme.ticket' => ['nullable', Rule::in(['pass', 'badge', 'date'])],
             'questions' => ['sometimes', 'nullable', 'array', 'max:30'],
             'flyer_on' => ['sometimes', 'boolean'],
             'send_email' => ['sometimes', 'boolean'],
@@ -359,7 +360,7 @@ class EventController extends Controller
             $data['questions'] = EventQuestions::clean($data['questions'] ?? []);
         }
         if (array_key_exists('theme', $data) && $data['theme'] !== null) {
-            $data['theme'] = collect($data['theme'])->only(['accent', 'dark', 'rounded', 'header'])->all();
+            $data['theme'] = collect($data['theme'])->only(['accent', 'dark', 'rounded', 'header', 'ticket'])->all();
         }
 
         // An online event has no street address.
