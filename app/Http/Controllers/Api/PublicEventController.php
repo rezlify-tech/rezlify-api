@@ -75,7 +75,7 @@ class PublicEventController extends Controller
             if ($tickets->isNotEmpty()) {
                 $ticket = $tickets->firstWhere('id', (int) ($data['ticket_id'] ?? 0));
                 if (! $ticket) {
-                    throw ValidationException::withMessages(['ticket_id' => 'Choose a ticket.']);
+                    throw ValidationException::withMessages(['ticket_id' => $locked->kind === 'form' ? 'Choose what you are paying for.' : 'Choose a ticket.']);
                 }
                 abort_if($ticket->price_naira > 0, 422, 'That ticket has to be paid for.');
                 abort_if($ticket->capacity !== null && $ticket->registrations_count + EventOrder::held($locked->id, $ticket->id) >= $ticket->capacity, 422, 'Those tickets have all been taken.');
@@ -120,8 +120,11 @@ class PublicEventController extends Controller
     /** A paid ticket: keep a seat and send the buyer to Paystack. The ticket is made when the money is confirmed. */
     private function buy(EventPage $event, int $ticketId, array $data, ?string $email, ?string $phone, array $answers): JsonResponse
     {
+        if (blank($data['name'] ?? null)) {
+            throw ValidationException::withMessages(['name' => 'Tell us your name.']);
+        }
         if (! $email) {
-            throw ValidationException::withMessages(['email' => 'Give your email address, to pay and receive your ticket.']);
+            throw ValidationException::withMessages(['email' => 'Give your email address, to pay and get your receipt.']);
         }
         abort_unless(Paystack::enabled(), 503, 'Online payments are not switched on yet. Please try again later.');
 

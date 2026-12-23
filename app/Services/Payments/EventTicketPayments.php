@@ -117,7 +117,10 @@ class EventTicketPayments
             return now()->addHours($hours);
         }
 
-        return ($event->ends_at ?? $event->starts_at ?? now())->copy()->addHours($hours);
+        $end = $event->ends_at ?? $event->starts_at;
+
+        // A form has no date: one day's payments go out together.
+        return $end ? $end->copy()->addHours($hours) : now()->addHours($hours)->endOfDay();
     }
 
     /** The buyer's ticket, in case they never come back to the page. A failed email never undoes a sale. */
@@ -128,6 +131,14 @@ class EventTicketPayments
             $link = rtrim((string) config('rezlify.web_url'), '/').'/e/'.$event->slug.'?t='.$registration->code;
             $title = Str::limit($event->title, 80);
 
+            if ($event->kind === 'form') {
+                Mail::raw(
+                    "Hello {$registration->name},\n\nYour payment for {$title} is confirmed, and your response has been sent.\n\nReference: {$registration->code}\n",
+                    fn ($message) => $message->to($registration->email)->subject("Payment received: {$title}"),
+                );
+
+                return;
+            }
             $join = $event->is_online && $event->join_url ? "Join online: {$event->join_url}\n" : '';
 
             Mail::raw(

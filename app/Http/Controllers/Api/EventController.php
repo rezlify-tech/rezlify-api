@@ -331,15 +331,15 @@ class EventController extends Controller
             ? array_map(fn ($t) => (int) ($t['price_naira'] ?? 0), $data['tickets'] ?? [])
             : ($event?->tickets->pluck('price_naira')->all() ?? []);
         foreach ($prices as $price) {
-            if ($price > 0 && $price < 200) {
-                throw ValidationException::withMessages(['tickets' => 'A paid ticket starts from ₦200. Use 0 for a free one.']);
+            if ($price > 0 && $price < 100) {
+                throw ValidationException::withMessages(['tickets' => 'A payment starts from ₦100. Use 0 for a free one.']);
             }
         }
-        if ($prices && max($prices) > 0 && ($data['kind'] ?? $event?->kind ?? 'event') !== 'event') {
-            throw ValidationException::withMessages(['tickets' => 'A form is free. Make an event to sell tickets.']);
+        if ($prices && max($prices) > 0 && ($data['kind'] ?? $event?->kind ?? 'event') === 'flyer') {
+            throw ValidationException::withMessages(['tickets' => 'A flyer is free. Make an event or a form to take payments.']);
         }
-        // Money is released by the event's date, so a paid event must have one.
-        if ($prices && max($prices) > 0 && ($data['status'] ?? $event?->status) === 'open' && ! $starts) {
+        // Money is released by the event's date, so a paid event must have one. A form has no date.
+        if ($prices && max($prices) > 0 && ($data['kind'] ?? $event?->kind ?? 'event') === 'event' && ($data['status'] ?? $event?->status) === 'open' && ! $starts) {
             throw ValidationException::withMessages(['starts_at' => 'Add the event date before selling tickets.']);
         }
 
