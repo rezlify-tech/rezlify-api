@@ -50,7 +50,12 @@ class EventQuestions
             }
             $seen[$id] = true;
 
-            $questions[] = ['id' => $id, 'label' => $label, 'type' => $type, 'required' => $type === 'agree' || (bool) ($row['required'] ?? false), 'options' => $options];
+            $question = ['id' => $id, 'label' => $label, 'type' => $type, 'required' => $type === 'agree' || (bool) ($row['required'] ?? false), 'options' => $options];
+            $condition = $row['show_if'] ?? null;
+            if (! empty($condition)) {
+                $question['show_if'] = self::condition($condition, $questions, "questions.$i", $label);
+            }
+            $questions[] = $question;
         }
 
         return $questions;
@@ -62,6 +67,11 @@ class EventQuestions
         $answers = [];
 
         foreach ($questions as $q) {
+            // A follow-up that was never shown is neither required nor kept.
+            if (! empty($q['show_if']) && ! self::matches($answers[$q['show_if']['id']] ?? null, $q['show_if']['is'])) {
+                continue;
+            }
+
             $value = $given[$q['id']] ?? null;
             $key = 'answers.'.$q['id'];
 
@@ -103,6 +113,27 @@ class EventQuestions
         }
 
         return $answers;
+    }
+
+    /** "Only show if": an earlier question with set answers, and one of those answers. */
+    private static function condition(mixed $condition, array $earlier, string $key, string $label): array
+    {
+        $id = is_array($condition) ? (string) ($condition['id'] ?? '') : '';
+        $is = is_array($condition) ? (string) ($condition['is'] ?? '') : '';
+
+        foreach ($earlier as $parent) {
+            $answers = $parent['type'] === 'agree' ? ['Yes'] : $parent['options'];
+            if ($parent['id'] === $id && in_array($is, $answers, true)) {
+                return ['id' => $id, 'is' => $is];
+            }
+        }
+
+        self::fail($key, 'Choose again when to show: '.$label);
+    }
+
+    private static function matches(mixed $answer, string $wanted): bool
+    {
+        return is_array($answer) ? in_array($wanted, $answer, true) : $answer === $wanted;
     }
 
     private static function fail(string $key, string $message): never
