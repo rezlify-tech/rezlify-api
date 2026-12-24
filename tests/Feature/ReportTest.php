@@ -33,22 +33,16 @@ it('reports an ad, and reporting again updates the same report', function () {
         ->and(Report::first()->details)->toBe('Asked me to pay a deposit first.');
 });
 
-it('hides an ad once three different people report it', function () {
-    foreach (range(1, 2) as $_) {
+it('leaves an ad up however many people report it', function () {
+    foreach (range(1, 3) as $_) {
         Sanctum::actingAs(User::factory()->create());
         $this->postJson('/api/reports', ['type' => 'listing', 'id' => $this->ad->id, 'reason' => 'scam'])->assertCreated();
     }
+
     expect($this->ad->fresh()->status)->toBe(ListingStatus::Active);
 
-    Sanctum::actingAs(User::factory()->create());
-    $this->postJson('/api/reports', ['type' => 'listing', 'id' => $this->ad->id, 'reason' => 'scam'])->assertCreated();
-
-    $ad = $this->ad->fresh();
-    expect($ad->status)->toBe(ListingStatus::PendingReview)
-        ->and(collect($ad->risk_flags)->pluck('code'))->toContain('reported');
-
     app('auth')->forgetGuards();
-    $this->getJson("/api/listings/{$ad->id}")->assertNotFound();
+    $this->getJson("/api/listings/{$this->ad->id}")->assertOk();
 });
 
 it('reports a person, but not yourself or your own ad', function () {

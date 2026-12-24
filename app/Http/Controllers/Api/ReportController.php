@@ -9,7 +9,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\Message;
-use App\Models\ModerationLog;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -19,13 +18,10 @@ use Illuminate\Validation\Rule;
 
 /**
  * Report an ad, a person or a chat message. Reports go to the moderators.
- * An ad reported by several different people is hidden until a moderator looks at it.
+ * A report changes nothing by itself: a moderator looks, then decides what to do.
  */
 class ReportController extends Controller
 {
-    /** Different people reporting the same live ad before it's hidden for review. */
-    public const HIDE_AFTER = 3;
-
     /** POST /api/reports { type: listing|user|message, id, reason, details? } */
     public function store(Request $request): JsonResponse
     {
@@ -75,10 +71,6 @@ class ReportController extends Controller
             return $report;
         });
 
-        if ($target instanceof Listing) {
-            $this->hideIfReportedOften($target);
-        }
-
         return response()->json([
             'message' => "Thanks. Our team will look into it. We won't tell them who reported.",
             'id' => $report->id,
@@ -118,29 +110,5 @@ class ReportController extends Controller
         abort_if($message->sender_id === $me->id, 422, "You can't report your own message.");
 
         return $message;
-    }
-
-    private function hideIfReportedOften(Listing $listing): void
-    {
-        if ($listing->status !== ListingStatus::Active) {
-            return;
-        }
-
-        $reporters = Report::query()
-            ->where('reportable_type', 'listing')
-            ->where('reportable_id', $listing->id)
-            ->whereIn('status', [ReportStatus::Open, ReportStatus::Reviewing])
-            ->distinct()
-            ->count('reporter_id');
-
-        if ($reporters < self::HIDE_AFTER) {
-            return;
-        }
-
-        $flags = collect($listing->risk_flags ?? [])->reject(fn ($f) => ($f['code'] ?? null) === 'reported')->values()->all();
-        $flags[] = ['code' => 'reported', 'label' => "Reported by {$reporters} people. Hidden until reviewed."];
-
-        $listing->forceFill(['status' => ListingStatus::PendingReview, 'risk_flags' => $flags])->save();
-        ModerationLog::record(null, 'listing', $listing->id, 'hidden', "Reported by {$reporters} people");
     }
 }

@@ -21,7 +21,7 @@ beforeEach(function () {
     $this->mod = User::factory()->create(['role' => 'moderator']);
 });
 
-/** Three different people report the ad (which hides it). */
+/** Three different people report the ad. */
 function reportAdThreeTimes(Listing $ad): void
 {
     foreach (range(1, 3) as $_) {
@@ -51,7 +51,8 @@ it('groups reports by what was reported, most-reported first', function () {
 
 it('dismissing puts a hidden ad back up and closes every report on it', function () {
     reportAdThreeTimes($this->ad);
-    expect($this->ad->fresh()->status)->toBe(ListingStatus::PendingReview);
+    // Hidden before automatic hiding was removed.
+    $this->ad->forceFill(['status' => ListingStatus::PendingReview, 'risk_flags' => [['code' => 'reported', 'label' => 'Reported by 3 people.']]])->save();
 
     Sanctum::actingAs($this->mod);
     $this->postJson('/api/admin/reports/resolve', ['type' => 'listing', 'id' => $this->ad->id, 'action' => 'dismiss', 'note' => 'Checked, looks genuine'])->assertOk();
