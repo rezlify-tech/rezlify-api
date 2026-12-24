@@ -59,6 +59,21 @@ trait OrbitStarter
             'buttonLabel' => 'Contact us',
         ], $anim];
 
+        $opening = ['about', 'intro', [
+            'title' => 'We build software made for your business',
+            'intro' => 'Designed around the way you work, so it stays easy to use as you grow.',
+            'photo' => '',
+        ], $anim];
+
+        $lead = ['text', 'lead', [
+            'text' => "We take care of the whole product, from shaping the idea to putting it in your customers’ hands.\n\nStart something new with us, or bring the project you already have and we will help you finish it.",
+        ], $anim];
+
+        $screens = ['about', 'screens', ['items' => [
+            ['title' => 'Sell from your own page', 'text' => 'Put your products online, share one link and take orders.', 'photo' => '', 'label' => 'Talk to us', 'link' => ''],
+            ['title' => 'Fill your next event', 'text' => 'Share one link, collect registrations and check guests in at the door.', 'photo' => '', 'label' => 'Ask us about events', 'link' => ''],
+        ]], $anim];
+
         $signup = ['signup', 'footer', [
             'title' => 'Get our news by email',
             'buttonLabel' => 'Subscribe',
@@ -89,7 +104,7 @@ trait OrbitStarter
 
         return [
             ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $cards, $feature, $statement, $rows, $band, $signup]],
-            ['key' => 'what-we-do', 'slug' => 'what-we-do', 'title' => 'What we do', 'sections' => [$cards, $rows, $talk]],
+            ['key' => 'what-we-do', 'slug' => 'what-we-do', 'title' => 'What we do', 'sections' => [$opening, $lead, $screens, $talk]],
             ['key' => 'how-we-work', 'slug' => 'how-we-work', 'title' => 'How we work', 'sections' => [$steps, $faq, $talk]],
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact us', 'menu' => false, 'sections' => [$contact, $faq]],
         ];
