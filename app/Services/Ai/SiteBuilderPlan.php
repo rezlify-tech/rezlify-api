@@ -87,7 +87,10 @@ class SiteBuilderPlan
 
         $have = array_unique(array_map(fn (SiteSection $s) => $s->type, $refs));
         $types = array_values(array_unique([...$have, ...array_intersect(self::ADDABLE, $design['types'])]));
-        $choices = array_map(fn (string $type) => "- {$type}: ".implode(', ', $design['variants'][$type] ?? ['default']), $types);
+        $choices = array_map(fn (string $type) => "- {$type}: ".implode(', ', array_map(
+            fn (string $look) => isset($design['labels'][$type][$look]) ? "{$look} ({$design['labels'][$type][$look]})" : $look,
+            $design['variants'][$type] ?? ['default'],
+        )), $types);
 
         return [implode("\n", $lines), implode("\n", $choices), $refs];
     }
@@ -145,6 +148,10 @@ class SiteBuilderPlan
             foreach ($sections as [$source, $type, $look]) {
                 $looks = $design['variants'][$type] ?? [];
                 $variant = in_array($look, $looks, true) ? $look : ($source?->variant ?? $looks[0] ?? 'default');
+                // The top of the home page slides, when this design can.
+                if ($key === 'home' && $type === 'hero' && $position === 0) {
+                    $variant = array_values(array_intersect(['slider', 'slides', 'reel', 'banner'], $looks))[0] ?? $variant;
+                }
                 $hidden = in_array($type, self::HIDE_SAMPLES, true);
 
                 // Move the section itself the first time; a second use is a copy.

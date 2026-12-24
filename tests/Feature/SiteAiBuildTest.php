@@ -38,7 +38,7 @@ it('builds a new draft from a description, with only what was typed', function (
     $this->postJson('/api/me/site/ai-build', [
         'description' => 'Ada Hair, a salon in Akure. Call 0803 123 4567 to book.',
         'designs' => sabDesigns(),
-    ])->assertCreated()->assertJsonPath('design', 'Studio')->assertJsonPath('remaining', 2);
+    ])->assertCreated()->assertJsonPath('design', 'Studio')->assertJsonPath('remaining', 5);
 
     $site = Site::query()->where('user_id', $user->id)->sole();
     expect($site->title)->toBe('Ada Hair')
@@ -86,4 +86,32 @@ it('writes the words with Groq, category names included', function () {
 
     $categories = $site->sections()->where('type', 'categories')->firstOrFail();
     expect($categories->content['items'][0]['name'])->toBe('Fresh words');
+});
+
+it('finishes a new website: words written, hints gone', function () {
+    Sanctum::actingAs($user = User::factory()->create());
+    config(['eventai.groq_key' => 'test-key', 'pexels.key' => null]);
+    Http::fake(['api.groq.com/*' => function ($request) {
+        preg_match_all('/^\\s*(f\\d+) \\(/m', $request->data()['messages'][0]['content'], $ids);
+        $fields = array_map(fn ($id) => ['id' => $id, 'text' => 'Fresh words'], $ids[1]);
+
+        return Http::response(['choices' => [['message' => ['content' => json_encode(['fields' => $fields])]]]]);
+    }]);
+
+    $site = new Site(['template_key' => 'studio', 'mode' => 'light', 'title' => 'Ada Hair']);
+    $site->user_id = $user->id;
+    $site->save();
+    $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
+    \App\Support\SiteStarter::seed($site);
+    $body = ['description' => 'Ada Hair is a salon in Akure for busy women.', 'step' => 'words'];
+
+    $this->postJson('/api/me/site/ai-finish', $body)->assertStatus(409);
+    \Illuminate\Support\Facades\Cache::put("site-built:{$site->id}", 'salon', 600);
+    $this->postJson('/api/me/site/ai-finish', $body)->assertOk();
+
+    foreach ($site->sections()->where('site_sections.is_visible', true)->get() as $section) {
+        if (! in_array($section->type, ['events', 'sermons'], true)) {
+            expect(json_encode($section->content))->not->toMatch('/\\[[A-Za-z@5]/');
+        }
+    }
 });

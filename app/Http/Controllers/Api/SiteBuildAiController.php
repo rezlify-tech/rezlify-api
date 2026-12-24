@@ -7,13 +7,16 @@ use App\Models\Site;
 use App\Services\Ai\AiUnavailable;
 use App\Services\Ai\SiteArchitect;
 use App\Services\Ai\SiteBuilderPlan;
+use App\Services\Ai\SiteFinisher;
 use App\Support\OwnerSite;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteStarter;
 use App\Support\SiteTemplates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Throwable;
@@ -43,7 +46,7 @@ class SiteBuildAiController extends Controller
         );
 
         $key = 'site-build:'.$request->user()->id;
-        $limit = (int) config('rezlify.ai.site_builds_per_day', 3);
+        $limit = (int) config('rezlify.ai.site_builds_per_day', 6);
         if (RateLimiter::tooManyAttempts($key, $limit)) {
             abort(429, "You've built {$limit} websites with AI today. Please try again tomorrow, or pick a design yourself.");
         }
@@ -88,13 +91,11 @@ class SiteBuildAiController extends Controller
             $plan->clearSamplePrices($site->fresh());
         }
 
-        $photos = $plan->photos($site->fresh(), (string) ($brief['photo_search'] ?? ''));
         $site->touch();
+        // Lets ai-finish write the words and choose the pictures of this new website, and no other.
+        Cache::put("site-built:{$site->id}", (string) ($brief['photo_search'] ?? ''), now()->addHours(2));
 
         $notes = [];
-        if ($photos > 0) {
-            $notes[] = 'The photos at the top are stock photos: replace them with yours.';
-        }
         if ($site->sections()->where('site_sections.is_visible', false)->exists()) {
             $notes[] = 'Reviews and events stay hidden until you add real ones.';
         }
@@ -105,6 +106,60 @@ class SiteBuildAiController extends Controller
             'notes' => $notes,
             'remaining' => RateLimiter::remaining($key, $limit),
         ], 201);
+    }
+
+    /**
+     * POST /api/me/site/ai-finish { description, step: words|pictures, design }
+     * The second half of a build, on the website just made: all of its words, then its stock pictures.
+     */
+    public function finish(Request $request, SiteFinisher $finisher): JsonResponse
+    {
+        $site = OwnerSite::resolve($request);
+        $data = $request->validate([
+            'description' => ['required', 'string', 'min:20', 'max:800'],
+            'step' => ['required', 'in:words,pictures'],
+            'design' => ['nullable', 'array'],
+        ]);
+        abort_unless(Cache::has("site-built:{$site->id}"), 409, 'This website was built a while ago. Edit it in the builder.');
+
+        if ($data['step'] === 'pictures') {
+            $count = $finisher->pictures($site, (string) Cache::get("site-built:{$site->id}"));
+            Cache::forget("site-built:{$site->id}");
+
+            return response()->json(['data' => $site->fresh()->present(), 'count' => $count]);
+        }
+
+        try {
+            $result = $finisher->words($site, $data['description'], $this->layoutOf((array) ($data['design'] ?? [])));
+        } catch (Throwable $e) {
+            Log::warning('Build with AI: could not write the words. '.Str::limit($e->getMessage(), 300));
+            abort(503, "We couldn't write the words just now. Use \"Fill with AI\" in the builder in a few minutes.");
+        }
+
+        return response()->json(['data' => $site->fresh()->present(), 'count' => $result['written']]);
+    }
+
+    /** Where the pictures and rows of each look are, as the builder knows them. Only simple, small values are kept. */
+    private function layoutOf(array $raw): array
+    {
+        $slots = [];
+        $rows = [];
+        $word = fn ($v) => is_string($v) && preg_match('/^[A-Za-z0-9_-]{1,30}$/', $v) === 1;
+        foreach (SiteSectionTypes::TYPES as $type) {
+            foreach (array_slice((array) ($raw['slots'][$type] ?? []), 0, 20, true) as $look => $list) {
+                foreach (array_slice((array) $list, 0, 3) as $slot) {
+                    if (in_array($slot['key'] ?? null, ['photo', 'photos'], true)) {
+                        $slots[$type][$look][] = ['key' => $slot['key'], 'many' => ($slot['many'] ?? false) === true];
+                    }
+                }
+            }
+            foreach (array_slice((array) ($raw['rows'][$type] ?? []), 0, 20, true) as $look => $spec) {
+                $keys = array_values(array_filter(array_slice((array) ($spec['keys'] ?? []), 0, 12), $word));
+                $rows[$type][$look] = ['keys' => $keys, 'photo' => ($spec['photo'] ?? false) === true];
+            }
+        }
+
+        return ['slots' => $slots, 'rows' => $rows];
     }
 
     /** Only known kinds of section, well-formed look names, and small starting words. */
@@ -124,7 +179,17 @@ class SiteBuildAiController extends Controller
             }
         }
 
-        return ['types' => $types, 'variants' => $variants, 'new' => $new];
+        $labels = [];
+        foreach ($variants as $type => $looks) {
+            foreach ($looks as $look) {
+                $label = $raw['labels'][$type][$look] ?? null;
+                if (is_string($label)) {
+                    $labels[$type][$look] = Str::limit(Str::squish($label), 80, '');
+                }
+            }
+        }
+
+        return ['types' => $types, 'variants' => $variants, 'new' => $new, 'labels' => $labels];
     }
 
     private function say(Throwable $e): never
