@@ -90,7 +90,7 @@ class SiteBuildAiController extends Controller
             $pages = $plan->pagesAsked($data['description']);
             $orbit = $template === OrbitPlan::KEY;
             $layout = $architect->layout($data['description'], $outline, $choices, $pages, $orbit ? OrbitPlan::ADVICE : '');
-            $layout = $orbit ? OrbitPlan::pad($layout, $pages) : $plan->pad($layout, $design, $pages);
+            $layout = $orbit ? OrbitPlan::keepDesign(OrbitPlan::pad($layout, $pages), $site, $refs) : $plan->pad($layout, $design, $pages);
             DB::transaction(fn () => $plan->arrange($site, $layout, $refs, $design));
             $plan->orderMenu($site);
         } catch (Throwable $e) {

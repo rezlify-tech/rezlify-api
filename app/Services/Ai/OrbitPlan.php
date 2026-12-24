@@ -45,6 +45,12 @@ class OrbitPlan
         ['getting-started', 'Getting started', ['about:intro', 'steps:photos', 'cta:centered']],
     ];
 
+    /** The pages the design is built around. */
+    private const CORE = ['home', 'what-we-do', 'how-we-work', 'contact'];
+
+    /** Kinds the AI may add to those pages, when the owner asked for them. */
+    private const EXTRAS = ['booking', 'gallery', 'pricing', 'team', 'map'];
+
     /** Menu order. Pages not listed keep their order, before the contact page. */
     private const FIRST = ['home', 'what-we-do', 'services', 'solutions', 'how-we-work', 'about'];
 
@@ -73,6 +79,53 @@ class OrbitPlan
         }
 
         return ['pages' => $pages];
+    }
+
+    /**
+     * The design's own pages keep every section they start with, in the design's order. The AI writes the words;
+     * it does not trim or reshuffle these pages. It may only add the few kinds an owner asks for.
+     *
+     * @param  array<string, SiteSection>  $refs  the sections the design started with, by the names the AI was given
+     */
+    public static function keepDesign(array $plan, Site $site, array $refs): array
+    {
+        $keys = [];
+        foreach ($site->pages()->get() as $page) {
+            $keys[$page->id] = $page->key;
+        }
+        $own = [];
+        foreach ($refs as $ref => $section) {
+            $key = $keys[$section->site_page_id] ?? '';
+            if (in_array($key, self::CORE, true)) {
+                $own[$key][] = ['ref' => $ref, 'type' => $section->type];
+            }
+        }
+
+        $asked = [];
+        foreach ((array) ($plan['pages'] ?? []) as $row) {
+            $slug = is_array($row) ? Str::slug((string) ($row['key'] ?? '')) : '';
+            if ($slug !== '' && ! isset($asked[$slug])) {
+                $asked[$slug] = $row;
+            }
+        }
+
+        $pages = [];
+        foreach ($own as $key => $sections) {
+            $row = $asked[$key] ?? ['key' => $key];
+            $extra = array_values(array_filter((array) ($row['sections'] ?? []), fn ($s) => is_array($s)
+                && ! isset($refs[$s['ref'] ?? '']) && in_array($s['type'] ?? '', self::EXTRAS, true)));
+            // Extras go in above the closing invitations.
+            $end = count($sections);
+            while ($end > 0 && in_array($sections[$end - 1]['type'], ['cta', 'signup'], true)) {
+                $end--;
+            }
+            array_splice($sections, $end, 0, $extra);
+            $row['sections'] = $sections;
+            $pages[] = $row;
+            unset($asked[$key]);
+        }
+
+        return ['pages' => array_merge($pages, array_values($asked))];
     }
 
     /**

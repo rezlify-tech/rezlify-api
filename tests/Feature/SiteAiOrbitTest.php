@@ -36,6 +36,11 @@ it('builds a company website with Orbit, whole even when the AI leaves things ou
         // App screenshots are the owner's to give: that part shows photos beside words instead.
         ->and($site->sections()->where('variant', 'screens')->count())->toBe(0)
         ->and($site->pages()->where('key', 'home')->sole()->sections()->get()->last()->type)->toBe('signup')
+        // The AI listed three sections: the home page still has all of the design's.
+        ->and($site->pages()->where('key', 'home')->sole()->sections()->get()->pluck('type')->all())
+        ->toBe(['hero', 'logos', 'services', 'about', 'text', 'about', 'cta', 'cta', 'signup'])
+        // The contact page opens with its form, not a second heading.
+        ->and($site->pages()->where('key', 'contact')->sole()->sections()->get()->pluck('type')->all())->toBe(['contact', 'faq', 'cta'])
         // No client's logo is shown that the owner did not give.
         ->and($site->sections()->where('type', 'logos')->where('site_sections.is_visible', true)->count())->toBe(0);
 });
