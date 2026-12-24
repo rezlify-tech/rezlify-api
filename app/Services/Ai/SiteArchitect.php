@@ -25,6 +25,7 @@ class SiteArchitect
     public function brief(string $description): array
     {
         $designs = collect(SiteTemplates::catalogue()['templates'])
+            ->reject(fn (array $d) => $d['key'] === 'orbit')
             ->map(fn (array $d) => "- {$d['key']} ({$d['category']}, usually {$d['mode']}, colour {$d['accent']}): {$d['blurb']}")
             ->implode("\n");
 

@@ -56,6 +56,15 @@ class SiteTemplates
             'sample_title' => 'Tunde Bello',
             'sample_tagline' => 'Short books on leadership, hiring and growing a small business.',
         ],
+        'orbit' => [
+            'name' => 'Orbit',
+            'category' => 'Services',
+            'blurb' => 'For tech and other companies: photos that take turns behind a big headline, photo cards with large titles, a dark feature card, a sentence that fills in as you scroll, photo stories, a dark contact band and your name in large letters at the foot.',
+            'accent' => '#0A7A55',
+            'mode' => 'light',
+            'sample_title' => 'Radius Works',
+            'sample_tagline' => 'The software company you can rely on for your projects.',
+        ],
         'studio' => [
             'name' => 'Studio',
             'category' => 'Services',

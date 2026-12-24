@@ -14,6 +14,7 @@ use App\Models\Site;
  */
 class SiteStarter
 {
+    use OrbitStarter;
     use ShelfStarter;
 
     /** Template keys that have starter content. */

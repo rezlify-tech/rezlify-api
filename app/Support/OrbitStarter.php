@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Support;
+
+/** What a new Orbit website starts with. Photos start empty; the owner adds their own or picks free ones. */
+trait OrbitStarter
+{
+    /** Orbit: a calm, photo-led website for companies and tech businesses. */
+    private static function forOrbit(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'slides', [
+            'headline' => 'We turn ideas into software people enjoy using',
+            'intro' => 'Websites and web apps, designed and built in [your city].',
+            'primaryLabel' => 'Start a project',
+            'secondaryLabel' => 'See what we do',
+            'photos' => [],
+            'items' => [['label' => 'Strategy'], ['label' => 'Design'], ['label' => 'Build']],
+        ], ['animations' => true, 'slides' => true]];
+
+        $cards = ['services', 'titled', [
+            'title' => 'We help you bring a difficult idea to life, one clear step at a time',
+            'intro' => 'We plan it with you, design it, build it and stay with you after it goes live.',
+            'items' => [
+                ['name' => '[Product or service]', 'title' => "Web\napps", 'text' => 'Tools your team and customers use in the browser, on any phone or laptop.', 'photo' => '', 'link' => ''],
+                ['name' => '[Product or service]', 'title' => "Mobile\napps", 'text' => 'Apps for Android and iPhone that stay easy to use.', 'photo' => '', 'link' => ''],
+                ['name' => '[Product or service]', 'title' => "Online\nshops", 'text' => 'Show your products, take orders and get paid.', 'photo' => '', 'link' => ''],
+            ],
+        ], $anim];
+
+        $feature = ['about', 'feature', [
+            'title' => 'The team you can rely on for your projects',
+            'intro' => 'People who know how to get the work finished.',
+            'heading' => 'Build web and mobile apps that can grow',
+            'text' => 'One team takes your idea from the first sketch to the day your customers use it.',
+            'buttonLabel' => 'See what we do',
+            'photo' => '',
+        ], $anim];
+
+        $statement = ['text', 'statement', [
+            'text' => 'We turn research into solutions, and craft thoughtful, unified brands, apps, websites, interfaces and systems.',
+        ], $anim];
+
+        $rows = ['about', 'rows', ['items' => [
+            ['title' => 'Why should you redesign your website?', 'text' => 'A clear, fresh website helps people find you, trust you and get in touch.', 'photo' => '', 'label' => 'Read more', 'link' => ''],
+            ['title' => 'What can you sell online?', 'text' => 'Goods you deliver, services you book and files people download can all start on one page.', 'photo' => '', 'label' => 'Read more', 'link' => ''],
+        ]], $anim];
+
+        $band = ['cta', 'photo', [
+            'title' => "Have a project in mind?\nLet’s make it brilliant together.",
+            'buttonLabel' => 'Contact us',
+            'photo' => '',
+        ], $anim];
+
+        $talk = ['cta', 'centered', [
+            'title' => "How can we work together?\nLet’s talk and see.",
+            'text' => 'Tell us what you need and we will tell you what it takes.',
+            'buttonLabel' => 'Contact us',
+        ], $anim];
+
+        $signup = ['signup', 'footer', [
+            'title' => 'Get our news by email',
+            'buttonLabel' => 'Subscribe',
+            'thanks' => 'Thank you. You are on the list.',
+        ], $anim];
+
+        $steps = ['steps', 'cards', [
+            'title' => 'How we work',
+            'items' => [
+                ['icon' => 'chat', 'title' => 'Understanding', 'text' => 'We listen first. Who your customers are, what slows you down and what success looks like.'],
+                ['icon' => 'sparkle', 'title' => 'Designing', 'text' => 'You see the screens before anything is built, and we change them until they feel right.'],
+                ['icon' => 'bolt', 'title' => 'Developing', 'text' => 'We build in small pieces so you can try each one and tell us what to change.'],
+                ['icon' => 'check', 'title' => 'Launching and looking after', 'text' => 'We put it live, watch how it is used and keep improving it with you.'],
+            ],
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Frequently asked questions',
+            'items' => [
+                ['q' => 'What do you build?', 'a' => 'Websites, online shops and web and mobile apps.'],
+                ['q' => 'How long does a project take?', 'a' => 'It depends on the size. We agree a date with you before we start.'],
+                ['q' => 'I only have an idea. Can you help?', 'a' => 'Yes. The first step is turning it into a clear plan together.'],
+                ['q' => 'Do you look after it after launch?', 'a' => '[Your answer, e.g. Yes, with fixes and updates.]'],
+            ],
+        ], $anim];
+
+        $contact = ['contact', 'form', ['title' => 'Get in touch', 'note' => 'Tell us what you want to build.'], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $cards, $feature, $statement, $rows, $band, $signup]],
+            ['key' => 'what-we-do', 'slug' => 'what-we-do', 'title' => 'What we do', 'sections' => [$cards, $rows, $talk]],
+            ['key' => 'how-we-work', 'slug' => 'how-we-work', 'title' => 'How we work', 'sections' => [$steps, $faq, $talk]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact us', 'menu' => false, 'sections' => [$contact, $faq]],
+        ];
+    }
+}
