@@ -369,6 +369,13 @@ class AppSettings
                 'type' => 'integer', 'min' => 1, 'max' => 200,
                 'default' => (int) config('rezlify.galleries.free_photos', 20),
             ],
+            'flyer_mark_price_naira' => [
+                'group' => 'I will be attending',
+                'label' => 'Price to remove "Made with Rezlify" (₦)',
+                'hint' => 'Paid once by the organiser for one event, form or flyer; every guest picture for it then comes out without the mark. Use at least ₦50, or 0 to sell none.',
+                'type' => 'integer', 'min' => 0, 'max' => 100_000,
+                'default' => 500,
+            ],
             'ai_topup_price_naira' => [
                 'group' => 'Extra AI tries',
                 'label' => 'Price of extra AI tries (₦)',

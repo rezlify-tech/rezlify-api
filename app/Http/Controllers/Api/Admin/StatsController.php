@@ -73,15 +73,17 @@ class StatsController extends Controller
         $sitePublish = $takings(\App\Models\SitePublishPayment::class);
         $packs = $takings(\App\Models\SiteGalleryPurchase::class);
         $aiTries = $takings(\App\Models\AiTopUp::class);
+        $markSales = $takings(\App\Models\FlyerMarkPayment::class);
         $defs = array_merge($defs, [
             ['earned', 'Rezlify earnings from publishing, packs and book sales', 'naira', $money,
-                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())->concat($aiTries())],
+                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())->concat($aiTries())->concat($markSales())],
             ['bookPublishing', 'Book publishing payments', 'naira', $money, $bookPublish],
             ['bookSales', 'Book sales (paid by readers)', 'naira', $money, $takings(\App\Models\BookSale::class, 'amount', true)],
             ['bookSaleFees', 'Rezlify fees from book sales', 'naira', $money, $bookFees],
             ['websitePublishing', 'Website publishing payments', 'naira', $money, $sitePublish],
             ['galleryPacks', 'Client project pack payments', 'naira', $money, $packs],
             ['aiTopUps', 'Extra AI tries sold', 'naira', $money, $aiTries],
+            ['flyerMarks', 'Rezlify mark removals sold', 'naira', $money, $markSales],
         ]);
 
         // Events, forms and flyers.
@@ -151,6 +153,7 @@ class StatsController extends Controller
                 + $all(\App\Models\SitePublishPayment::class)
                 + $all(\App\Models\SiteGalleryPurchase::class)
                 + $all(\App\Models\AiTopUp::class)
+                + $all(\App\Models\FlyerMarkPayment::class)
                 + (int) \App\Models\BookSale::query()->whereNotNull('paid_at')->whereNull('refunded_at')->sum('rezlify_fee'),
                 100,
             )];

@@ -55,6 +55,14 @@ class SitePaymentController extends Controller
             }
         }
 
+        // Removing the Rezlify mark from an event's attending pictures.
+        if ($request->input('event') === 'charge.success') {
+            $markPayment = \App\Models\FlyerMarkPayment::query()->where('reference', (string) $request->input('data.reference'))->first();
+            if ($markPayment) {
+                app(\App\Services\Payments\FlyerMarkPayments::class)->sync($markPayment);
+            }
+        }
+
         // Extra AI tries.
         if ($request->input('event') === 'charge.success') {
             $topUp = \App\Models\AiTopUp::query()->where('reference', (string) $request->input('data.reference'))->first();

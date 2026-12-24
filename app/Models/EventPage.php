@@ -36,6 +36,7 @@ class EventPage extends Model
             'is_online' => 'boolean',
             'flyer_config' => 'array',
             'flyers_made' => 'integer',
+            'flyer_clean_at' => 'datetime',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'closes_at' => 'datetime',
@@ -81,7 +82,7 @@ class EventPage extends Model
 
     private function flyerData(): array
     {
-        return ['art_url' => ImageStore::url($this->flyer_path), 'config' => $this->flyer_config];
+        return ['art_url' => ImageStore::url($this->flyer_path), 'config' => $this->flyer_config, 'clean' => $this->flyer_clean_at !== null];
     }
 
     /** Has someone with this email or phone number already got in? */
@@ -173,6 +174,7 @@ class EventPage extends Model
             'flyer' => $this->flyerData(),
             'flyer_on' => $this->flyer_on,
             'flyers_made' => $this->flyers_made,
+            'flyer_mark_price' => \App\Services\Payments\FlyerMarkPayments::price(),
             'tickets' => $this->tickets->map(fn (EventTicketType $t) => $t->only(['id', 'name', 'price_naira', 'capacity', 'registrations_count']))->values()->all(),
             'created_at' => $this->created_at?->toIso8601String(),
         ]);
