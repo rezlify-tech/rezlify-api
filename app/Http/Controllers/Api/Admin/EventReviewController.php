@@ -8,6 +8,7 @@ use App\Models\EventOrder;
 use App\Models\EventPage;
 use App\Models\EventPayout;
 use App\Models\ModerationLog;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -52,13 +53,22 @@ class EventReviewController extends Controller
         $event = EventPage::query()->with('user')->findOrFail($id);
         abort_if($event->suspended_at !== null, 422, 'This is already stopped.');
 
-        DB::transaction(function () use ($request, $event, $data) {
-            $event->forceFill(['suspended_at' => now()])->save();
-            ModerationLog::record($request->user(), 'event', (string) $event->id, 'suspended', $data['note']);
-        });
-        $this->tell($event, "Your page \"{$event->title}\" has been stopped on Rezlify while we check it. It is offline and any money not yet sent is held.\n\nReply to this email if you think this is a mistake.");
+        $this->halt($event, $request->user(), $data['note']);
 
         return response()->json(['message' => 'Stopped.', 'data' => $this->row($id)]);
+    }
+
+    /** Takes a page offline and tells its organiser. Also used from the reports list. */
+    public function halt(EventPage $event, User $staff, string $note): void
+    {
+        if ($event->suspended_at !== null) {
+            return;
+        }
+        DB::transaction(function () use ($event, $staff, $note) {
+            $event->forceFill(['suspended_at' => now()])->save();
+            ModerationLog::record($staff, 'event', (string) $event->id, 'suspended', $note);
+        });
+        $this->tell($event, "Your page \"{$event->title}\" has been stopped on Rezlify while we check it. It is offline and any money not yet sent is held.\n\nReply to this email if you think this is a mistake.");
     }
 
     /** POST /api/admin/events/{id}/restore */

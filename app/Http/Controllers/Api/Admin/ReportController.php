@@ -7,6 +7,8 @@ use App\Enums\ReportStatus;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
+use App\Models\EventOrder;
+use App\Models\EventPage;
 use App\Models\Listing;
 use App\Models\Message;
 use App\Models\ModerationLog;
@@ -32,7 +34,7 @@ class ReportController extends Controller
     public function index(Request $request): JsonResponse
     {
         $closed = $request->query('status') === 'closed';
-        $type = in_array($request->query('type'), ['listing', 'user', 'message'], true) ? $request->query('type') : null;
+        $type = in_array($request->query('type'), ['listing', 'user', 'message', 'event'], true) ? $request->query('type') : null;
         $statuses = $closed ? ['actioned', 'dismissed'] : self::OPEN;
 
         $grouped = DB::table('reports')
@@ -80,9 +82,9 @@ class ReportController extends Controller
                 'reports' => $list->map(fn (Report $r) => [
                     'id' => $r->id,
                     'reason' => $r->reason->value,
-                    'reasonLabel' => $r->reason->label(),
+                    'reasonLabel' => $r->reportable_type === 'event' && $r->reason->value === 'fake_item' ? 'Not real, or pretending to be someone else' : $r->reason->label(),
                     'details' => $r->details,
-                    'reporter' => $r->reporter?->name ?? 'Deleted user',
+                    'reporter' => $r->reporter?->name ?? ($r->reportable_type === 'event' ? ($r->reporter_email ?? 'A visitor') : 'Deleted user'),
                     'status' => $r->status->value,
                     'handledBy' => $r->handler?->name,
                     'at' => $r->created_at->toIso8601String(),
@@ -109,9 +111,9 @@ class ReportController extends Controller
     public function resolve(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'type' => ['required', 'in:listing,user,message'],
+            'type' => ['required', 'in:listing,user,message,event'],
             'id' => ['required', 'string', 'max:26'],
-            'action' => ['required', 'in:dismiss,remove_listing,delete_message,suspend_user'],
+            'action' => ['required', 'in:dismiss,remove_listing,delete_message,suspend_user,stop_event'],
             'note' => ['required', 'string', 'min:3', 'max:1000'],
         ], ['note.required' => 'Add a short note for the record.']);
 
@@ -126,6 +128,8 @@ class ReportController extends Controller
         $action = $data['action'];
         abort_if($action === 'remove_listing' && $data['type'] !== 'listing', 422, 'Only ads can be taken down.');
         abort_if($action === 'delete_message' && $data['type'] !== 'message', 422, 'Only messages can be deleted.');
+        abort_if($action === 'stop_event' && $data['type'] !== 'event', 422, 'Only events and forms can be stopped.');
+        abort_if($action === 'stop_event' && ! $me->hasPermission('users.suspend'), 403, "Your role can't stop pages. Ask a colleague who can.");
         // Beyond handling reports, some outcomes need their own permission.
         abort_if($action === 'suspend_user' && ! $me->hasPermission('users.suspend'), 403, "Your role can't suspend accounts. Ask a colleague who can.");
         abort_if($action === 'remove_listing' && ! $me->hasPermission('ads.review'), 403, "Your role can't take ads down. Ask a colleague who can.");
@@ -138,6 +142,7 @@ class ReportController extends Controller
                 'remove_listing' => $this->removeListing($target, $me, $data['note']),
                 'delete_message' => $this->deleteMessage($target, $me, $data['note']),
                 'suspend_user' => $this->suspend($this->responsible($target), $me, $data['note']),
+                'stop_event' => app(EventReviewController::class)->halt($target ?? abort(404, 'Page not found.'), $me, $data['note']),
             };
 
             (clone $open)->update([
@@ -153,7 +158,7 @@ class ReportController extends Controller
 
     /* ------------------------------- actions ------------------------------- */
 
-    private function dismiss(Listing|User|Message|null $target, User $me, string $note): void
+    private function dismiss(Listing|User|Message|EventPage|null $target, User $me, string $note): void
     {
         // An ad that was hidden only because of reports goes back up.
         if ($target instanceof Listing && $target->status === ListingStatus::PendingReview
@@ -189,22 +194,24 @@ class ReportController extends Controller
 
     /* ------------------------------- helpers ------------------------------- */
 
-    private function find(string $type, string $id): Listing|User|Message|null
+    private function find(string $type, string $id): Listing|User|Message|EventPage|null
     {
         return match ($type) {
             'listing' => Listing::find($id),
             'user' => User::find($id),
             'message' => ctype_digit($id) ? Message::find((int) $id) : null,
+            'event' => EventPage::find($id),
         };
     }
 
     /** Who to suspend: the person, the ad's seller, or the message's sender. */
-    private function responsible(Listing|User|Message|null $target): ?User
+    private function responsible(Listing|User|Message|EventPage|null $target): ?User
     {
         return match (true) {
             $target instanceof User => $target,
             $target instanceof Listing => User::find($target->user_id),
             $target instanceof Message => User::find($target->sender_id),
+            $target instanceof EventPage => User::find($target->user_id),
             default => null,
         };
     }
@@ -266,6 +273,22 @@ class ReportController extends Controller
                     'isReported' => $x->id === $m->id,
                     'originalBody' => $x->isUnsent() ? $x->body : null,
                 ])->values(),
+            ];
+        }
+
+        $events = EventPage::query()->with('user')->whereIn('id', $ids('event'))->get();
+        $paid = EventOrder::query()->whereIn('event_page_id', $events->pluck('id'))->where('status', EventOrder::PAID)
+            ->selectRaw('event_page_id, sum(amount) as total')->groupBy('event_page_id')->pluck('total', 'event_page_id');
+        foreach ($events as $e) {
+            $out["event:{$e->id}"] = [
+                'title' => $e->title,
+                'kind' => $e->kind,
+                'link' => rtrim((string) config('rezlify.web_url'), '/')."/e/{$e->slug}",
+                'stopped' => $e->isStopped(),
+                'description' => mb_strimwidth((string) $e->description, 0, 300, '…'),
+                'people' => (int) $e->registrations_count,
+                'collectedNaira' => intdiv((int) ($paid[$e->id] ?? 0), 100),
+                'owner' => $e->user ? $this->person($e->user) : null,
             ];
         }
 

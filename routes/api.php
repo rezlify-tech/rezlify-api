@@ -178,6 +178,7 @@ Route::middleware('throttle:api')->group(function () {
 // Anyone with the link. Many guests can share one network at a venue, so the limit is generous.
 Route::get('/signup-cards', [\App\Http\Controllers\Api\PublicEventController::class, 'cards'])->middleware('throttle:600,1,get-signup-cards');
 Route::get('/events/{slug}', [\App\Http\Controllers\Api\PublicEventController::class, 'show'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:300,1,get-events');
+Route::post('/events/{slug}/report', [\App\Http\Controllers\Api\EventReportController::class, 'store'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:120,1,post-events-report');
 Route::post('/events/{slug}/register', [\App\Http\Controllers\Api\PublicEventController::class, 'register'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:60,1,post-events-register');
 Route::get('/events/{slug}/tickets/{code}', [\App\Http\Controllers\Api\PublicEventController::class, 'showTicket'])->where(['slug' => '[a-z0-9-]{3,90}', 'code' => '[A-Za-z0-9]{10}'])->middleware('throttle:60,1,get-events-ticket');
 
