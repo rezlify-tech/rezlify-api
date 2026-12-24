@@ -28,7 +28,7 @@ class EventTicketPayouts
 
         foreach ($due()->distinct()->pluck('event_page_id') as $eventId) {
             $event = EventPage::query()->find($eventId);
-            if (! $event || $event->suspended_at !== null || ! $this->eventAllows($event)) {
+            if (! $event || $event->isStopped() || ! $this->eventAllows($event)) {
                 continue;
             }
 
@@ -53,7 +53,7 @@ class EventTicketPayouts
         EventPayout::query()->where('status', EventPayout::FAILED)->with(['event', 'organiser.defaultPayoutAccount'])
             ->chunkById(100, function ($payouts) use (&$count) {
                 foreach ($payouts as $payout) {
-                    if ($payout->event?->suspended_at === null) {
+                    if (! $payout->event?->isStopped()) {
                         $this->send($payout);
                         $count++;
                     }
@@ -74,6 +74,13 @@ class EventTicketPayouts
 
     private function send(EventPayout $payout): void
     {
+        // Ticket money only goes to someone whose ID our team has approved.
+        if (! $payout->organiser?->identityVerification()->exists()) {
+            $payout->forceFill(['failure_reason' => 'Waiting for the organiser’s ID to be approved'])->save();
+
+            return;
+        }
+
         $account = $payout->organiser?->defaultPayoutAccount;
         if (! $account) {
             // Waits here; once the organiser adds a bank account the next run pays it.

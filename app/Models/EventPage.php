@@ -73,6 +73,10 @@ class EventPage extends Model
         if ($this->closes_at?->isPast() || $this->ends_at?->isPast()) {
             return 'Registration has ended.';
         }
+        // A paid event whose day has gone takes no more money, even with no end time given.
+        if ($this->kind === 'event' && $this->ends_at === null && $this->starts_at?->copy()->endOfDay()->isPast() && $this->loadMissing('tickets')->tickets->contains(fn ($t) => $t->price_naira > 0)) {
+            return 'Registration has ended.';
+        }
         if ($this->seatsLeft() === 0) {
             return 'All places have been taken.';
         }
@@ -108,6 +112,17 @@ class EventPage extends Model
         $end = $this->ends_at ?? $this->starts_at?->copy()->endOfDay();
 
         return (bool) ($this->closes_at?->isPast() || $end?->isPast());
+    }
+
+    /** Stopped by our team, or its owner's account is: nothing on it works and no money leaves. */
+    public function isStopped(): bool
+    {
+        return $this->suspended_at !== null || ! $this->user()->where('status', \App\Enums\UserStatus::Active->value)->exists();
+    }
+
+    public function scopeLive(\Illuminate\Database\Eloquent\Builder $query): void
+    {
+        $query->whereNull('suspended_at')->whereHas('user', fn ($u) => $u->where('status', \App\Enums\UserStatus::Active->value));
     }
 
     /** What anyone with the link may see. */

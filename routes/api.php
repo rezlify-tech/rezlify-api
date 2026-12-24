@@ -540,6 +540,13 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
         Route::post('/users/{id}/reinstate', [AdminUserController::class, 'reinstate'])->where('id', '[0-9A-Za-z]{26}');
     });
 
+    // Events and forms: look, stop and bring back.
+    Route::middleware($can('users.suspend'))->group(function () {
+        Route::get('/events', [\App\Http\Controllers\Api\Admin\EventReviewController::class, 'index']);
+        Route::post('/events/{id}/stop', [\App\Http\Controllers\Api\Admin\EventReviewController::class, 'stop'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/events/{id}/restore', [\App\Http\Controllers\Api\Admin\EventReviewController::class, 'restore'])->where('id', '[0-9A-Za-z]{26}');
+    });
+
     Route::middleware($can('reports.handle'))->group(function () {
         Route::get('/reports', [AdminReportController::class, 'index']);
         Route::post('/reports/resolve', [AdminReportController::class, 'resolve']);

@@ -96,6 +96,7 @@ it('pays the organiser once, after the event', function () {
     [$user, $event] = tixEvent();
     $account = new PayoutAccount(['user_id' => $user->id, 'bank_code' => '058', 'bank_name' => 'GTBank', 'account_number' => '0123456789', 'account_name' => 'Organiser', 'is_default' => true]);
     $account->forceFill(['verified_at' => now()])->save();
+    (new \App\Models\IdentityVerification)->forceFill(['user_id' => $user->id, 'type' => 'bvn', 'provider' => 'paystack', 'provider_reference' => 'CUS_test', 'id_last4' => '1234', 'id_hash' => 'test', 'name_on_record' => 'Organiser', 'first_name' => 'Organiser', 'last_name' => 'One', 'liveness_score' => 0, 'status' => 'approved'])->save();
     tixBuy($event)->assertCreated();
     app(EventTicketPayments::class)->sync(EventOrder::firstOrFail());
 

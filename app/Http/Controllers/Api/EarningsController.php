@@ -87,6 +87,7 @@ class EarningsController extends Controller
             'on_its_way' => $website['on_its_way'] + $books['on_its_way'] + $events['on_its_way'],
             'paid_out' => $website['paid_out'] + $books['paid_out'] + $events['paid_out'],
             'has_bank_account' => $user->defaultPayoutAccount()->exists(),
+            'id_approved' => $user->identityVerification()->exists(),
             'has_website' => $siteIds->isNotEmpty(),
             'refunds_due' => SiteOrder::query()->whereIn('site_id', $siteIds)->where('payment_status', SiteOrder::REFUND_DUE)->count(),
             'release_hours' => (int) AppSettings::get('site_order_release_hours'),

@@ -74,7 +74,7 @@ class EventTicketPayments
             $others = $locked->people ?? [];
             $n = 1 + count($others);
             $full = ! $ticket
-                || $event->suspended_at !== null
+                || $event->isStopped()
                 || ($event->capacity !== null && $event->registrations_count + $n > $event->capacity)
                 || ($ticket->capacity !== null && $ticket->registrations_count + $n > $ticket->capacity);
             if ($full) {

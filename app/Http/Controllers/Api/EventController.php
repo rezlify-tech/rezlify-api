@@ -398,6 +398,16 @@ class EventController extends Controller
             throw ValidationException::withMessages(['starts_at' => 'Add the event date before selling tickets.']);
         }
 
+        // A new or changed date for a paid event has to be still to come, so money can't be taken for a day already gone.
+        $moved = fn (string $key) => array_key_exists($key, $data) && strtotime((string) $data[$key]) !== ($event?->{$key}?->getTimestamp() ?? false);
+        if ($prices && max($prices) > 0 && ($data['kind'] ?? $event?->kind ?? 'event') === 'event' && ($data['status'] ?? $event?->status) === 'open' && $starts
+            && (! $event || $event->status !== 'open' || $moved('starts_at') || $moved('ends_at'))) {
+            $until = \Illuminate\Support\Carbon::parse($ends ?: $starts);
+            if (($ends ? $until : $until->endOfDay())->isPast()) {
+                throw ValidationException::withMessages(['starts_at' => 'That date has passed. Give a date still to come before selling tickets.']);
+            }
+        }
+
         // Keep times in the app's own time zone, whatever offset the browser sent.
         foreach (['starts_at', 'ends_at', 'closes_at'] as $key) {
             if (! empty($data[$key])) {
