@@ -114,6 +114,9 @@ class SiteBuildAiController extends Controller
         Cache::put("site-built:{$site->id}", (string) ($brief['photo_search'] ?? ''), now()->addHours(2));
 
         $notes = [];
+        if ($site->sections()->where('type', 'gallery')->exists()) {
+            $notes[] = 'Add photos of your own work to the gallery, then turn it on.';
+        }
         if ($site->sections()->where('site_sections.is_visible', false)->exists()) {
             $notes[] = 'Reviews and events stay hidden until you add real ones.';
         }
