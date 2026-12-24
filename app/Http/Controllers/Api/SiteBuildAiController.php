@@ -84,6 +84,10 @@ class SiteBuildAiController extends Controller
             report($e);
         }
 
+        if (($brief['business_kind'] ?? '') === 'company') {
+            $plan->clearSamplePrices($site->fresh());
+        }
+
         $photos = $plan->photos($site->fresh(), (string) ($brief['photo_search'] ?? ''));
         $site->touch();
 

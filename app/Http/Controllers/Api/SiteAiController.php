@@ -23,7 +23,7 @@ class SiteAiController extends Controller
     {
         $site = \App\Support\OwnerSite::resolve($request);
 
-        if (! AiClient::enabled()) {
+        if (! \App\Services\Ai\SiteArchitect::available()) {
             abort(503, "Filling in with AI isn't available right now. You can write the words yourself.");
         }
 
@@ -52,6 +52,7 @@ class SiteAiController extends Controller
         try {
             $result = $writer->fill($site, $data['description'], $sectionId);
         } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Fill with AI failed: '.\Illuminate\Support\Str::limit($e->getMessage(), 300));
             if (! $e instanceof AiUnavailable) {
                 report($e);
             }

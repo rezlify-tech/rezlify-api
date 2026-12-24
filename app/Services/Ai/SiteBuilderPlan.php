@@ -28,7 +28,9 @@ class SiteBuilderPlan
     {
         $accent = $this->readable((string) ($brief['accent'] ?? ''), $site->mode);
         if ($accent !== null) {
-            $site->colors = ['accent' => $accent];
+            // Buttons take the same colour, with whichever of white or near-black reads better on it.
+            $text = $this->contrast($accent, '#FFFFFF') >= $this->contrast($accent, '#111111') ? '#FFFFFF' : '#111111';
+            $site->colors = ['accent' => $accent, 'button' => $accent, 'button_text' => $text];
         }
 
         $tagline = Str::squish((string) ($brief['tagline'] ?? ''));
@@ -252,6 +254,41 @@ class SiteBuilderPlan
         $hero->forceFill(['content' => $content])->save();
 
         return count($urls);
+    }
+
+    /** Sample prices are taken off: a company or platform rarely has a price list to fill in. */
+    public function clearSamplePrices(Site $site): void
+    {
+        foreach ($site->sections()->get() as $section) {
+            $content = $section->content;
+            $changed = false;
+            foreach ((array) ($content['items'] ?? []) as $i => $item) {
+                if (is_array($item) && is_string($item['price'] ?? null) && str_contains($item['price'], '[')) {
+                    $content['items'][$i]['price'] = '';
+                    $changed = true;
+                }
+            }
+            if ($changed) {
+                $section->content = $content;
+                $section->save();
+            }
+        }
+    }
+
+    private function contrast(string $a, string $b): float
+    {
+        $light = function (string $hex): float {
+            [$r, $g, $bl] = array_map(function ($v) {
+                $v = hexdec($v) / 255;
+
+                return $v <= 0.04045 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
+            }, str_split(substr($hex, 1), 2));
+
+            return 0.2126 * $r + 0.7152 * $g + 0.0722 * $bl;
+        };
+        [$x, $y] = [$light($a), $light($b)];
+
+        return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
     }
 
     /** The colour, made darker on a light website or lighter on a dark one until it can be read. */

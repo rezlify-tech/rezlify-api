@@ -28,7 +28,7 @@ function sabDesigns(): array
 it('builds a new draft from a description, with only what was typed', function () {
     Sanctum::actingAs($user = User::factory()->create());
     sabFake(
-        ['template_key' => 'studio', 'mode' => 'light', 'accent' => '#FFEE00', 'title' => 'Ada Hair', 'phone' => '0803 123 4567', 'email' => 'made@up.com'],
+        ['business_kind' => 'company', 'template_key' => 'mall', 'mode' => 'light', 'accent' => '#FFEE00', 'title' => 'Ada Hair', 'phone' => '0803 123 4567', 'email' => 'made@up.com'],
         ['pages' => [
             ['key' => 'home', 'sections' => [['ref' => 's1', 'look' => 'centered'], ['ref' => 's3'], ['ref' => 's6'], ['ref' => 's7', 'look' => 'nonsense']]],
             ['key' => 'prices', 'title' => 'Prices', 'sections' => [['type' => 'faq'], ['type' => 'stats']]],
@@ -44,7 +44,9 @@ it('builds a new draft from a description, with only what was typed', function (
     expect($site->title)->toBe('Ada Hair')
         ->and($site->published_at)->toBeNull()
         ->and($site->contact)->toBe(['phone' => '0803 123 4567'])
-        ->and($site->colors['accent'])->not->toBe('#FFEE00');
+        ->and($site->colors['accent'])->not->toBe('#FFEE00')
+        ->and($site->colors['button'])->toBe($site->colors['accent'])
+        ->and($site->colors['button_text'])->toBeIn(['#FFFFFF', '#111111']);
 
     $home = $site->pages()->where('key', 'home')->sole()->sections()->orderBy('position')->get();
     expect($home->pluck('type')->all())->toBe(['hero', 'pricing', 'reviews', 'booking'])
@@ -62,4 +64,26 @@ it('asks for more words, and makes nothing', function () {
 
     $this->postJson('/api/me/site/ai-build', ['description' => 'a website', 'designs' => sabDesigns()])->assertStatus(422);
     expect(Site::query()->count())->toBe(0);
+});
+
+it('writes the words with Groq, category names included', function () {
+    Sanctum::actingAs($user = User::factory()->create());
+    config(['eventai.groq_key' => 'test-key']);
+    Http::fake(['api.groq.com/*' => function ($request) {
+        preg_match_all('/^\s*(f\d+) \(/m', $request->data()['messages'][0]['content'], $ids);
+        $fields = array_map(fn ($id) => ['id' => $id, 'text' => 'Fresh words'], $ids[1]);
+
+        return Http::response(['choices' => [['message' => ['content' => json_encode(['fields' => $fields])]]]]);
+    }]);
+
+    $site = new Site(['template_key' => 'mall', 'mode' => 'light', 'title' => 'Ada Stores']);
+    $site->user_id = $user->id;
+    $site->save();
+    $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
+    \App\Support\SiteStarter::seed($site);
+
+    $this->postJson('/api/me/site/ai-fill', ['description' => 'We sell home goods and clothes in Akure.'])->assertOk();
+
+    $categories = $site->sections()->where('type', 'categories')->firstOrFail();
+    expect($categories->content['items'][0]['name'])->toBe('Fresh words');
 });
