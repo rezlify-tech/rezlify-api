@@ -24,6 +24,7 @@ function vrAdmin(): User
 }
 
 it('lists visitors with their latest page and who they are when they signed in', function () {
+    $this->travelTo(now('Africa/Lagos')->setTime(12, 0)->utc());
     vrAdmin();
     $ada = User::factory()->create(['name' => 'Ada Obi', 'email' => 'ada@example.com']);
     vrRow(['visitor_id' => 'aaaaaaaa11111111', 'host' => 'studio', 'path' => '/earnings', 'section' => 'Earnings', 'viewed_at' => now()->subMinutes(5)]);
