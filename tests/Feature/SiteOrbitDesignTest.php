@@ -25,11 +25,14 @@ it('starts Orbit with its four pages and only valid section types', function () 
         }
     }
 
-    expect(array_column($pages[1]['sections'], 1))->toBe(['intro', 'lead', 'screens', 'centered']);
+    expect(array_column($pages[1]['sections'], 1))->toBe(['intro', 'lead', 'titled', 'screens', 'centered']);
 
     expect(array_column($pages[2]['sections'], 1))->toBe(['intro', 'photos', 'centered']);
 
     expect(array_column($pages[3]['sections'], 1))->toBe(['card', 'lift', 'centered']);
+
+    // Everything the design can show is on the home page from the start.
+    expect(array_column($pages[0]['sections'], 0))->toBe(['hero', 'logos', 'services', 'about', 'text', 'about', 'cta', 'cta', 'signup']);
 
     $hero = $pages[0]['sections'][0];
     expect($hero[0])->toBe('hero')->and($hero[1])->toBe('slides');
@@ -45,5 +48,5 @@ it('seeds the Orbit pages on a new site', function () {
     SiteStarter::seed($site);
 
     expect($site->pages()->count())->toBe(4)
-        ->and($site->pages()->where('key', 'home')->first()->sections()->where('type', 'services')->value('variant'))->toBe('titled');
+        ->and($site->pages()->where('key', 'home')->first()->sections()->where('type', 'services')->value('variant'))->toBe('showcase');
 });

@@ -117,7 +117,10 @@ class SiteBuildAiController extends Controller
         if ($site->sections()->where('type', 'gallery')->exists()) {
             $notes[] = 'Add photos of your own work to the gallery, then turn it on.';
         }
-        if ($site->sections()->where('site_sections.is_visible', false)->exists()) {
+        if ($site->sections()->where('type', 'logos')->exists()) {
+            $notes[] = 'Add your client logos, then turn the logo strip on.';
+        }
+        if ($site->sections()->where('site_sections.is_visible', false)->where('type', '!=', 'logos')->exists()) {
             $notes[] = 'Reviews and events stay hidden until you add real ones.';
         }
 

@@ -19,9 +19,9 @@ it('builds a company website with Orbit, whole even when the AI leaves things ou
     $this->postJson('/api/me/site/ai-build', [
         'description' => 'Radius Tech builds websites and apps for businesses in Akure.',
         'designs' => ['orbit' => [
-            'types' => ['hero', 'about', 'services', 'steps', 'faq', 'contact', 'cta', 'text', 'signup'],
+            'types' => ['hero', 'logos', 'about', 'services', 'steps', 'faq', 'contact', 'cta', 'text', 'signup'],
             'variants' => [
-                'hero' => ['slides'], 'about' => ['feature', 'rows', 'split', 'intro', 'screens'], 'services' => ['titled'], 'steps' => ['photos'],
+                'hero' => ['slides'], 'about' => ['feature', 'rows', 'split', 'intro', 'screens'], 'services' => ['titled', 'showcase'], 'logos' => ['strip'], 'steps' => ['photos'],
                 'faq' => ['lift'], 'contact' => ['card'], 'cta' => ['photo', 'centered'], 'text' => ['statement', 'lead'], 'signup' => ['footer'],
             ],
             'new' => [],
@@ -35,5 +35,7 @@ it('builds a company website with Orbit, whole even when the AI leaves things ou
         ->and($site->sections()->where('type', 'contact')->sole()->variant)->toBe('card')
         // App screenshots are the owner's to give: that part shows photos beside words instead.
         ->and($site->sections()->where('variant', 'screens')->count())->toBe(0)
-        ->and($site->pages()->where('key', 'home')->sole()->sections()->get()->last()->type)->toBe('signup');
+        ->and($site->pages()->where('key', 'home')->sole()->sections()->get()->last()->type)->toBe('signup')
+        // No client's logo is shown that the owner did not give.
+        ->and($site->sections()->where('type', 'logos')->where('site_sections.is_visible', true)->count())->toBe(0);
 });

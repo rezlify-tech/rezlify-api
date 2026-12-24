@@ -20,12 +20,26 @@ trait OrbitStarter
         ], ['animations' => true, 'slides' => true]];
 
         $cards = ['services', 'titled', [
-            'title' => 'We help you bring a difficult idea to life, one clear step at a time',
-            'intro' => 'We plan it with you, design it, build it and stay with you after it goes live.',
+            'title' => 'What we can do for you',
+            'intro' => 'Pick the kind of work you need, or talk to us if you are not sure.',
             'items' => [
                 ['name' => '[Product or service]', 'title' => "Web\napps", 'text' => 'Tools your team and customers use in the browser, on any phone or laptop.', 'photo' => '', 'link' => ''],
                 ['name' => '[Product or service]', 'title' => "Mobile\napps", 'text' => 'Apps for Android and iPhone that stay easy to use.', 'photo' => '', 'link' => ''],
                 ['name' => '[Product or service]', 'title' => "Online\nshops", 'text' => 'Show your products, take orders and get paid.', 'photo' => '', 'link' => ''],
+            ],
+        ], $anim];
+
+        $logos = ['logos', 'strip', [
+            'title' => 'Top organisations and products',
+            'items' => array_fill(0, 4, ['name' => '', 'photo' => '']),
+        ], $anim];
+
+        $showcase = ['services', 'showcase', [
+            'title' => 'We help you bring a difficult idea to life, one clear step at a time',
+            'intro' => 'We plan it with you, design it, build it and stay with you after it goes live.',
+            'items' => [
+                ['name' => '[Your first product or project]', 'text' => 'Say what it does, who it is for and what it has changed for them.', 'photo' => '', 'shot' => '', 'link' => ''],
+                ['name' => '[Your second product or project]', 'text' => 'Say what it does, who it is for and what it has changed for them.', 'photo' => '', 'shot' => '', 'link' => ''],
             ],
         ], $anim];
 
@@ -43,14 +57,15 @@ trait OrbitStarter
         ], $anim];
 
         $rows = ['about', 'rows', ['items' => [
-            ['title' => 'Why should you redesign your website?', 'text' => 'A clear, fresh website helps people find you, trust you and get in touch.', 'photo' => '', 'label' => 'Read more', 'link' => ''],
-            ['title' => 'What can you sell online?', 'text' => 'Goods you deliver, services you book and files people download can all start on one page.', 'photo' => '', 'label' => 'Read more', 'link' => ''],
+            ['title' => 'Why should you redesign your website?', 'text' => 'A clear, fresh website helps people find you, trust you and get in touch.', 'photo' => '', 'label' => 'Read more', 'link' => '', 'pull' => 'A good website brings the right people to you, and gives them a reason to stay.'],
+            ['title' => 'What can you sell online?', 'text' => 'Goods you deliver, services you book and files people download can all start on one page.', 'photo' => '', 'label' => 'Read more', 'link' => '', 'pull' => 'Start with one thing you can sell or book today, and grow from there.'],
         ]], $anim];
 
         $band = ['cta', 'photo', [
             'title' => "Have a project in mind?\nLet’s make it brilliant together.",
             'buttonLabel' => 'Contact us',
             'photo' => '',
+            'items' => array_fill(0, 8, ['name' => '', 'photo' => '']),
         ], $anim];
 
         $talk = ['cta', 'centered', [
@@ -116,8 +131,8 @@ trait OrbitStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $cards, $feature, $statement, $rows, $band, $signup]],
-            ['key' => 'what-we-do', 'slug' => 'what-we-do', 'title' => 'What we do', 'sections' => [$opening, $lead, $screens, $talk]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $logos, $showcase, $feature, $statement, $rows, $band, $talk, $signup]],
+            ['key' => 'what-we-do', 'slug' => 'what-we-do', 'title' => 'What we do', 'sections' => [$opening, $lead, $cards, $screens, $talk]],
             ['key' => 'how-we-work', 'slug' => 'how-we-work', 'title' => 'How we work', 'sections' => [$growing, $steps, $talk]],
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact us', 'menu' => false, 'sections' => [$contact, $faq, $talk]],
         ];

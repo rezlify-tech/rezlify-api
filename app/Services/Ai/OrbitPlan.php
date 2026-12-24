@@ -22,7 +22,9 @@ class OrbitPlan
     public const ADVICE = <<<'TXT'
     This design is called Orbit: calm and photo-led, for a company or service business.
     - Keep the pages with keys "what-we-do", "how-we-work" and "contact". You may change their titles to suit the business, but not their keys.
-    - The home page: hero, then services (look titled), then 3 to 5 of: about feature, text statement, about rows, cta photo. Use cta photo once on the whole website.
+    - The home page: hero, then services (look showcase, two items), then 3 to 5 of: about feature, text statement, about rows, cta photo, and last cta centered. Use cta photo once on the whole website.
+    - what-we-do may also use services (look titled).
+    - Never use logos: the owner has not given any.
     - Every other page starts with about (look intro).
     - contact uses the look card. faq uses the look lift.
     - Never use the about look screens: it is for screenshots the owner has not given.
@@ -86,6 +88,7 @@ class OrbitPlan
         foreach ($site->pages()->with('sections')->get() as $page) {
             foreach ($page->sections as $section) {
                 self::settle($section, $page, in_array($section->id, $before, true));
+                self::noLogos($section);
             }
         }
 
@@ -144,6 +147,21 @@ class OrbitPlan
 
         $section->variant = $look;
         $section->content = $content;
+        $section->save();
+    }
+
+    /** Whose logos go on a website is the owner's to say: the strip waits, hidden, and the dark band shows none. */
+    private static function noLogos(SiteSection $section): void
+    {
+        if ($section->type === 'logos') {
+            $section->is_visible = false;
+        } elseif ($section->type === 'cta' && $section->variant === 'photo' && isset($section->content['items'])) {
+            $content = $section->content;
+            unset($content['items']);
+            $section->content = $content;
+        } else {
+            return;
+        }
         $section->save();
     }
 
@@ -250,6 +268,9 @@ class OrbitPlan
             ], [1, 2])],
             'text:lead' => ['text' => '[Two short paragraphs about this part of the business: what you do for people here and how they can start. Write it in plain words, a few sentences each.]'],
             'text:statement' => ['text' => '[One strong sentence about what the business does for the people it serves]'],
+            'services:showcase' => ['title' => $title, 'intro' => '[A line about your work]', 'items' => array_map(fn (int $n) => [
+                'name' => "[Service or project {$n}]", 'text' => "[A line about service or project {$n}]", 'photo' => '', 'shot' => '', 'link' => '',
+            ], [1, 2])],
             'services:titled' => ['title' => $title, 'intro' => '[A line about what you offer]', 'items' => $three(fn (int $n) => [
                 'name' => "[Kind of service {$n}]", 'title' => "[Service {$n} in one to three words]", 'text' => "[A line about service {$n}]", 'photo' => '', 'link' => '',
             ])],
