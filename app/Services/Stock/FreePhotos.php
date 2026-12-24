@@ -64,7 +64,7 @@ class FreePhotos
         }
 
         $out = [];
-        foreach ((array) ($body['hits'] ?? []) as $hit) {
+        foreach ($this->fitting((array) ($body['hits'] ?? []), $phrase) as $hit) {
             $source = (string) ($hit['largeImageURL'] ?? $hit['webformatURL'] ?? '');
             $host = (string) parse_url($source, PHP_URL_HOST);
             if ($host === 'pixabay.com' || str_ends_with($host, '.pixabay.com')) {
@@ -73,6 +73,38 @@ class FreePhotos
         }
 
         return $out;
+    }
+
+    /**
+     * Drops drawings of symbols and, for a search that asks for African scenes, pictures tagged as somewhere else;
+     * those tagged African come first.
+     *
+     * @param  list<array<string, mixed>>  $hits
+     * @return list<array<string, mixed>>
+     */
+    private function fitting(array $hits, string $phrase): array
+    {
+        $local = preg_match('/^(african|nigerian)\b/i', $phrase) === 1;
+        $unwanted = ['symbol', 'icon', 'paragraph', 'illustration'];
+        if ($local) {
+            $unwanted = [...$unwanted, 'asia', 'asian', 'china', 'chinese', 'japan', 'japanese', 'india', 'indian', 'korea', 'korean', 'vietnam', 'thailand'];
+        }
+        $first = [];
+        $rest = [];
+        foreach ($hits as $hit) {
+            $tags = strtolower((string) ($hit['tags'] ?? ''));
+            $words = preg_split('/[^a-z]+/', $tags, -1, PREG_SPLIT_NO_EMPTY);
+            if (array_intersect($words, $unwanted) !== []) {
+                continue;
+            }
+            if ($local && preg_match('/\bafrican?\b|\bblack (woman|man|girl|boy|people)\b/', $tags)) {
+                $first[] = $hit;
+            } else {
+                $rest[] = $hit;
+            }
+        }
+
+        return [...$first, ...$rest];
     }
 
     private function pixabayKey(): ?string

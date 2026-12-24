@@ -8,6 +8,34 @@ use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
+it('asks again for sample sentences the AI skipped on an Orbit website', function () {
+    Sanctum::actingAs($user = User::factory()->create());
+    config(['eventai.groq_key' => 'test-key', 'pexels.key' => null, 'pixabay.key' => null]);
+    $asked = [];
+    Http::fake(['api.groq.com/*' => function ($request) use (&$asked) {
+        $prompt = $request->data()['messages'][0]['content'];
+        preg_match_all('/^\s*(f\d+) \(/m', $prompt, $ids);
+        // The first answer skips every box; the second writes what is asked for again.
+        $asked[] = count($ids[1]);
+        $fields = count($asked) === 1 ? [] : array_map(fn ($id) => ['id' => $id, 'text' => 'Fresh words for this business'], $ids[1]);
+        expect($prompt)->not->toContain('We turn research into solutions');
+
+        return Http::response(['choices' => [['message' => ['content' => json_encode(['fields' => $fields])]]]]);
+    }]);
+
+    $site = new Site(['template_key' => 'orbit', 'mode' => 'light', 'title' => 'Radius']);
+    $site->user_id = $user->id;
+    $site->save();
+    $page = $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
+    $section = $page->sections()->create(['type' => 'text', 'variant' => 'statement', 'position' => 0, 'content' => ['text' => 'We turn research into solutions, and craft thoughtful websites.'], 'settings' => []]);
+    \Illuminate\Support\Facades\Cache::put("site-built:{$site->id}", 'office', 600);
+
+    $this->postJson('/api/me/site/ai-finish', ['description' => 'Radius builds websites for businesses in Akure.', 'step' => 'words'])->assertOk();
+
+    expect($asked)->toHaveCount(2)
+        ->and($section->fresh()->content['text'])->toBe('Fresh words for this business');
+});
+
 it('builds a company website with Orbit, whole even when the AI leaves things out', function () {
     Sanctum::actingAs($user = User::factory()->create());
     config(['eventai.groq_key' => 'test-key', 'pexels.key' => null, 'pixabay.key' => null]);

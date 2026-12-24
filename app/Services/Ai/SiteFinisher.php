@@ -60,7 +60,9 @@ class SiteFinisher
         while ($state['fields'] !== [] && microtime(true) - $started < self::BUDGET) {
             $chunk = array_slice($state['fields'], 0, self::PER_CALL, true);
             try {
-                $answer = $this->ask($site, $description, $chunk, $state['ask']);
+                // Pictures are chosen with the last words, when the new headings are there to go by.
+                $last = count($state['fields']) <= self::PER_CALL;
+                $answer = $this->ask($site, $description, $chunk, $last ? $this->withHeadings($site, $state['ask']) : []);
             } catch (Throwable $e) {
                 $failure = $e;
                 Log::warning('Build with AI: writing words failed. '.Str::limit($e->getMessage(), 300));
@@ -75,10 +77,13 @@ class SiteFinisher
                     $state['pictures'][$row['id']]['search'] = $row['search'];
                 }
             }
-            $state['ask'] = [];
+            if ($last) {
+                $state['ask'] = [];
+            }
             $state['tries'] = 0;
             $state['written'] += $this->apply($site, $chunk, (array) ($answer['fields'] ?? []), $description);
-            $state['fields'] = array_diff_key($state['fields'], $chunk);
+            $state['fields'] = array_diff_key($state['fields'], $chunk)
+                + $this->leftAlone($chunk, (array) ($answer['fields'] ?? []), $description);
         }
 
         if ($state['fields'] !== []) {
@@ -130,6 +135,10 @@ class SiteFinisher
                     if (! isset($index[$same])) {
                         $index[$same] = 'f'.(count($fields) + 1);
                         $fields[$index[$same]] = ['where' => "page {$page->key} · {$section->type} · {$path}", 'now' => $now, 'targets' => []];
+                        // Orbit starts with real sentences, which the AI tends to hand back. It is shown what to write instead.
+                        if ($site->template_key === OrbitPlan::KEY && $this->isSample($section->type, $path, $now)) {
+                            $fields[$index[$same]] += ['show' => $this->hint($path, $now), 'sample' => true];
+                        }
                     }
                     $fields[$index[$same]]['targets'][] = [$section->id, $path];
                 }
@@ -292,14 +301,17 @@ class SiteFinisher
     private function phrases(string $search, string $fallback): array
     {
         $clean = fn (string $s) => trim(preg_replace('/\s+/', ' ', preg_replace('/[^\pL\pN ]+/u', ' ', $s)));
-        $words = explode(' ', $clean($search));
+        $words = array_values(array_filter(explode(' ', $clean($search))));
+        $local = in_array(strtolower($words[0] ?? ''), ['african', 'nigerian'], true);
+        $near = fn (string $s) => $local && $s !== '' ? 'african '.preg_replace('/^(african|nigerian) /i', '', $s) : $s;
 
-        return array_values(array_unique(array_filter([
-            $clean($search),
-            implode(' ', array_slice($words, -2)),
-            $clean($fallback),
-            'office teamwork',
-        ])));
+        // Shorter tries drop words from the end, keeping the first ones, which say who or what.
+        $tries = [implode(' ', $words)];
+        for ($n = count($words) - 1; $n >= 2 && count($tries) < 3; $n--) {
+            $tries[] = implode(' ', array_slice($words, 0, $n));
+        }
+
+        return array_values(array_unique(array_filter([...$tries, $near($clean($fallback)), $near('business team')])));
     }
 
     private function keep(Site $site, string $source): ?string
@@ -410,7 +422,7 @@ class SiteFinisher
 
     private function ask(Site $site, string $description, array $fields, array $pictures): array
     {
-        $list = implode("\n", array_map(fn ($id, $f) => "{$id} ({$f['where']}): ".Str::limit(str_replace("\n", ' / ', $f['now']), 200), array_keys($fields), $fields));
+        $list = implode("\n", array_map(fn ($id, $f) => "{$id} ({$f['where']}): ".Str::limit(str_replace("\n", ' / ', $f['show'] ?? $f['now']), 200), array_keys($fields), $fields));
         $shots = implode("\n", array_map(fn ($id, $p) => "{$id} ({$p['where']})", array_keys($pictures), $pictures));
         $title = $site->title;
 
@@ -429,6 +441,7 @@ class SiteFinisher
 
         Rules for "fields":
         - Rewrite EVERY box so it is about this business. Do not keep sample words that belong to another kind of business.
+        - A box that only describes what goes there, in [brackets], needs new words of your own. Never skip one.
         - Write headlines, introductions, descriptions, services, steps and questions with their answers from what the owner told us.
         - Never invent facts: no prices, numbers, years, phone numbers, emails, links, addresses, people's names, customer quotes, awards or discounts. Return "" only for a box that needs such a fact.
         - Keep about the same length as the sample. Button words are 1 to 3 words that suit this business; no shop words unless it sells goods.
@@ -460,6 +473,80 @@ class SiteFinisher
         }
 
         return $this->ai->ask($prompt, 'write_site', 'The words and picture searches.', $schema, [], 6000) ?? [];
+    }
+
+    /** Whether these are a sentence of the design's own, as opposed to a button word or a short label. */
+    private function isSample(string $type, string $path, string $now): bool
+    {
+        return $type !== 'signup' && ! str_contains($now, '[')
+            && ! in_array(Str::afterLast($path, '.'), ['thanks', 'buttonLabel', 'primaryLabel', 'secondaryLabel'], true)
+            && preg_match_all('/\p{L}+/u', $now) >= 4;
+    }
+
+    /** Says what goes in a box without showing the design's sentence. */
+    private function hint(string $path, string $now): string
+    {
+        $what = [
+            'headline' => 'main headline', 'title' => 'heading', 'heading' => 'short heading', 'intro' => 'line under the heading',
+            'text' => 'one or two sentences', 'pull' => 'short line of advice to the customer', 'points' => 'short points',
+            'q' => 'question a customer would ask', 'a' => 'answer to the question before it',
+        ][Str::afterLast($path, '.')] ?? 'words';
+        $lines = count(array_filter(explode("\n", $now), fn ($line) => trim($line) !== ''));
+        if ($lines > 1) {
+            $what .= " on {$lines} lines with \" / \" between them";
+        }
+
+        return "[{$what}, about ".mb_strlen($now).' characters]';
+    }
+
+    /** Sample sentences the AI skipped or handed back as they were are asked for once more. */
+    private function leftAlone(array $chunk, array $answers, string $description): array
+    {
+        $plain = fn (string $s) => preg_replace('/[^\p{L}\p{N}]+/u', '', mb_strtolower($s));
+        $new = [];
+        foreach ($answers as $row) {
+            $id = is_array($row) ? ($row['id'] ?? null) : null;
+            if (! is_string($id) || ! isset($chunk[$id])) {
+                continue;
+            }
+            $text = $this->accept($row['text'] ?? null, $chunk[$id]['now'], $description);
+            if ($text !== null && $plain($text) !== $plain($chunk[$id]['now'])) {
+                $new[$id] = true;
+            }
+        }
+
+        $again = [];
+        foreach ($chunk as $id => $field) {
+            if (($field['sample'] ?? false) && ! isset($field['again']) && ! isset($new[$id])) {
+                $again[$id] = $field + ['again' => true];
+            }
+        }
+
+        return $again;
+    }
+
+    /** Tells the AI the heading each picture will sit beside. */
+    private function withHeadings(Site $site, array $pictures): array
+    {
+        if ($pictures === []) {
+            return [];
+        }
+        $sections = $site->sections()->get()->keyBy('id');
+        foreach ($pictures as $id => $picture) {
+            [$sectionId, $path] = $picture['targets'][0];
+            $content = $sections[$sectionId]->content ?? [];
+            $heading = preg_match('/^items\.(\d+)\./', $path, $m)
+                ? ($content['items'][$m[1]]['title'] ?? $content['items'][$m[1]]['name'] ?? '')
+                : ($content['title'] ?? $content['heading'] ?? $content['headline'] ?? '');
+            $heading = trim((string) preg_replace('/\s+/', ' ', (string) $heading));
+            // A row was listed under its first heading, which may have been rewritten since.
+            $pictures[$id]['where'] = preg_replace('/(· row \d+) .*$/u', '$1', $picture['where']);
+            if ($heading !== '' && ! str_contains($heading, '[')) {
+                $pictures[$id]['where'] .= ' · beside the heading "'.Str::limit($heading, 70, '').'"';
+            }
+        }
+
+        return $pictures;
     }
 
     /** The words to use, or null to leave the box as it is. */
