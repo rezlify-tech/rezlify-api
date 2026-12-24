@@ -119,7 +119,7 @@ class SiteBuilderPlan
             $site->contact = $contact;
         }
 
-        if (class_exists(\App\Support\SiteNav::class) && Schema::hasColumn('sites', 'nav')) {
+        if ($site->template_key !== 'orbit' && class_exists(\App\Support\SiteNav::class) && Schema::hasColumn('sites', 'nav')) {
             $nav = \App\Support\SiteNav::clean(['layout' => $brief['menu_layout'] ?? null, 'mobile' => $brief['menu_on_phone'] ?? null]);
             if ($nav !== null) {
                 $site->forceFill(['nav' => $nav]);

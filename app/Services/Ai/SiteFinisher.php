@@ -149,6 +149,8 @@ class SiteFinisher
             }
         }
 
+        $pictures = OrbitPlan::shapes($site, $pictures);
+
         return ['fields' => $fields, 'pictures' => $pictures, 'ask' => $pictures, 'written' => 0, 'tries' => 0];
     }
 
@@ -378,7 +380,7 @@ class SiteFinisher
         $boxes = [];
 
         foreach ($design['slots'][$section->type][$section->variant] ?? [] as $slot) {
-            if (! empty($content[$slot['key']]) || in_array($section->variant, self::PERSON_LOOKS, true)) {
+            if (! empty($content[$slot['key']]) || (in_array($section->variant, self::PERSON_LOOKS, true) && $section->type !== 'contact')) {
                 continue;
             }
             $many = $slot['many'];
@@ -462,6 +464,10 @@ class SiteFinisher
             return null;
         }
         $text = trim(preg_replace('/[ \t]+/', ' ', $text));
+        // Lines were shown to the AI with " / " between them.
+        if (str_contains($now, "\n")) {
+            $text = trim(preg_replace('/[ \t]*(?<![^\s])\/(?![^\s])[ \t]*/', "\n", $text));
+        }
         if (mb_strlen($text) < 2 || str_contains($text, '[') || str_contains($text, ']')) {
             return null;
         }

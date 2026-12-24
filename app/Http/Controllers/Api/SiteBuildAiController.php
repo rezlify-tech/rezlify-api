@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Site;
 use App\Services\Ai\AiUnavailable;
+use App\Services\Ai\OrbitPlan;
 use App\Services\Ai\SiteArchitect;
 use App\Services\Ai\SiteBuilderPlan;
 use App\Services\Ai\SiteFinisher;
@@ -62,6 +63,10 @@ class SiteBuildAiController extends Controller
         }
         // Only a build that got this far counts against the day.
         RateLimiter::hit($key, 86_400);
+        // An older website screen may not know Orbit yet.
+        if ($template === OrbitPlan::KEY && empty($data['designs'][$template]['types'])) {
+            $template = 'studio';
+        }
         $design = $this->design((array) ($data['designs'][$template] ?? []));
         $title = Str::squish((string) (($data['title'] ?? '') ?: ($brief['title'] ?? ''))) ?: 'My website';
 
@@ -77,17 +82,27 @@ class SiteBuildAiController extends Controller
         });
 
         $plan->brand($site, $brief, $data['description']);
+        $before = $site->sections()->pluck('site_sections.id')->all();
 
         // The website exists from here on. If arranging fails, the owner still has the chosen design.
         try {
             [$outline, $choices, $refs] = $plan->describe($site, $design);
             $pages = $plan->pagesAsked($data['description']);
-            $layout = $architect->layout($data['description'], $outline, $choices, $pages);
-            $layout = $plan->pad($layout, $design, $pages);
+            $orbit = $template === OrbitPlan::KEY;
+            $layout = $architect->layout($data['description'], $outline, $choices, $pages, $orbit ? OrbitPlan::ADVICE : '');
+            $layout = $orbit ? OrbitPlan::pad($layout, $pages) : $plan->pad($layout, $design, $pages);
             DB::transaction(fn () => $plan->arrange($site, $layout, $refs, $design));
             $plan->orderMenu($site);
         } catch (Throwable $e) {
             report($e);
+        }
+
+        if ($template === OrbitPlan::KEY) {
+            try {
+                DB::transaction(fn () => OrbitPlan::tune($site->fresh(), $before));
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
 
         if (($brief['business_kind'] ?? '') === 'company') {

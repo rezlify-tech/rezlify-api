@@ -25,7 +25,6 @@ class SiteArchitect
     public function brief(string $description): array
     {
         $designs = collect(SiteTemplates::catalogue()['templates'])
-            ->reject(fn (array $d) => $d['key'] === 'orbit')
             ->map(fn (array $d) => "- {$d['key']} ({$d['category']}, usually {$d['mode']}, colour {$d['accent']}): {$d['blurb']}")
             ->implode("\n");
 
@@ -48,7 +47,7 @@ class SiteArchitect
         - "food": a restaurant, kitchen, bakery or caterer.
         - "church": a church or ministry.
         - "service": a person or team doing a job for clients, like a salon, plumber or photographer.
-        A "company" must use a Services design. A Store design is only for a "shop".
+        A "company" must use a Services design. A Store design is only for a "shop". A "company" uses the orbit design.
 
         Rules:
         - "title" is the business name only if the owner gave one. Otherwise an empty string.
@@ -87,10 +86,10 @@ class SiteArchitect
     {
         $kind = $brief['business_kind'] ?? '';
         $category = SiteTemplates::category((string) ($brief['template_key'] ?? ''));
-        // Studio is the general design for a company; the other Services designs are made for particular trades.
-        $wrong = ($kind === 'company' && $category !== null)
-            || ($kind === 'service' && in_array($category, ['Store', 'Food & drink'], true));
-        if ($wrong) {
+        // Orbit is made for companies and tech businesses; the other Services designs are made for particular trades.
+        if ($kind === 'company') {
+            $brief['template_key'] = 'orbit';
+        } elseif (($brief['template_key'] ?? '') === 'orbit' || ($kind === 'service' && in_array($category, ['Store', 'Food & drink'], true))) {
             $brief['template_key'] = 'studio';
         }
 
@@ -101,7 +100,7 @@ class SiteArchitect
      * @param  string  $outline  the pages and sections the design starts with
      * @param  string  $choices  the kinds of section and looks that may be used
      */
-    public function layout(string $description, string $outline, string $choices, int $pages = 0): array
+    public function layout(string $description, string $outline, string $choices, int $pages = 0, string $advice = ''): array
     {
         $count = $pages > 0 ? "The owner asked for at least {$pages} pages: return at least {$pages}, each with its own purpose." : 'Keep only pages that are useful to this owner: usually 3 to 6.';
 
@@ -124,6 +123,7 @@ class SiteArchitect
         - A home page has 4 to 8 sections and starts with a hero.
         - Leave out what the owner has no use for. Add what they asked for, if there is a kind of section for it.
         - "title" is the page name in the menu, at most 20 characters.
+        {$advice}
         TXT;
 
         return $this->answer($prompt, 'plan_pages', [
