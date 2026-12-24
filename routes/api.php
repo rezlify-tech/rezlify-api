@@ -231,6 +231,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/site/undo', [\App\Http\Controllers\Api\SiteHistoryController::class, 'undo'])->middleware([\App\Http\Middleware\RecordSiteHistory::class.':move', 'throttle:120,60,post-me-site-undo']);
     Route::post('/me/site/redo', [\App\Http\Controllers\Api\SiteHistoryController::class, 'redo'])->middleware([\App\Http\Middleware\RecordSiteHistory::class.':move', 'throttle:120,60,post-me-site-redo']);
     Route::post('/me/site/ai-fill', [\App\Http\Controllers\Api\SiteAiController::class, 'fill'])->middleware('throttle:6,1,post-me-site-ai-fill')->middleware(\App\Http\Middleware\RecordSiteHistory::class);
+    Route::post('/me/site/ai-build', [\App\Http\Controllers\Api\SiteBuildAiController::class, 'build'])->middleware('throttle:6,1,post-me-site-ai-build');
     Route::post('/me/site/publish', [\App\Http\Controllers\Api\SiteBuilderController::class, 'publish'])->middleware('throttle:30,60,post-me-site-publish');
     Route::get('/me/site/preview-link', [\App\Http\Controllers\Api\SitePreviewController::class, 'current']);
     Route::post('/me/site/preview-link', [\App\Http\Controllers\Api\SitePreviewController::class, 'store'])->middleware('throttle:30,60,post-me-site-preview-link');
