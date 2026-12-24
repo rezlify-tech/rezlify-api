@@ -72,14 +72,16 @@ class StatsController extends Controller
         $bookFees = $takings(\App\Models\BookSale::class, 'rezlify_fee', true);
         $sitePublish = $takings(\App\Models\SitePublishPayment::class);
         $packs = $takings(\App\Models\SiteGalleryPurchase::class);
+        $aiTries = $takings(\App\Models\AiTopUp::class);
         $defs = array_merge($defs, [
             ['earned', 'Rezlify earnings from publishing, packs and book sales', 'naira', $money,
-                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())],
+                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())->concat($aiTries())],
             ['bookPublishing', 'Book publishing payments', 'naira', $money, $bookPublish],
             ['bookSales', 'Book sales (paid by readers)', 'naira', $money, $takings(\App\Models\BookSale::class, 'amount', true)],
             ['bookSaleFees', 'Rezlify fees from book sales', 'naira', $money, $bookFees],
             ['websitePublishing', 'Website publishing payments', 'naira', $money, $sitePublish],
             ['galleryPacks', 'Client project pack payments', 'naira', $money, $packs],
+            ['aiTopUps', 'Extra AI tries sold', 'naira', $money, $aiTries],
         ]);
 
         // Events, forms and flyers.
@@ -148,6 +150,7 @@ class StatsController extends Controller
                 $all(\App\Models\SermonBookPurchase::class)
                 + $all(\App\Models\SitePublishPayment::class)
                 + $all(\App\Models\SiteGalleryPurchase::class)
+                + $all(\App\Models\AiTopUp::class)
                 + (int) \App\Models\BookSale::query()->whereNotNull('paid_at')->whereNull('refunded_at')->sum('rezlify_fee'),
                 100,
             )];

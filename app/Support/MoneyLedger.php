@@ -19,10 +19,10 @@ class MoneyLedger
 {
     public const KINDS = ['sale', 'charge', 'payout', 'refund'];
 
-    public const SOURCES = ['website', 'book', 'event', 'marketplace', 'booking', 'publishing', 'photos', 'website_fee', 'business', 'lawyer'];
+    public const SOURCES = ['website', 'book', 'event', 'marketplace', 'booking', 'publishing', 'photos', 'website_fee', 'business', 'lawyer', 'ai'];
 
     /** What shows in Studio. The marketplace and bookings have their own pages. */
-    public const STUDIO_SOURCES = ['website', 'book', 'event', 'publishing', 'photos', 'website_fee'];
+    public const STUDIO_SOURCES = ['website', 'book', 'event', 'publishing', 'photos', 'website_fee', 'ai'];
 
     public static function query(): Builder
     {
@@ -157,6 +157,7 @@ class MoneyLedger
 
             [['sermon_book_purchases', 'sermon_books'], self::purchase('publishing', "COALESCE(sb.title, 'Book publishing')",
                 'sermon_book_purchases p LEFT JOIN sermon_books sb ON sb.id = p.sermon_book_id')],
+            [['ai_top_ups'], self::purchase('ai', "'Extra AI tries'", 'ai_top_ups p')],
             [['site_gallery_purchases'], self::purchase('photos', "'Photo gallery: ' || p.photos || ' photos'", 'site_gallery_purchases p')],
             [['site_payments', 'sites'], self::transfer('website_fee', 's.user_id', "'Website: ' || COALESCE(s.name, 'your website')",
                 "'paid'", 'site_payments t JOIN sites s ON s.id = t.site_id')],

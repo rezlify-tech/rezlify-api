@@ -55,6 +55,14 @@ class SitePaymentController extends Controller
             }
         }
 
+        // Extra AI tries.
+        if ($request->input('event') === 'charge.success') {
+            $topUp = \App\Models\AiTopUp::query()->where('reference', (string) $request->input('data.reference'))->first();
+            if ($topUp) {
+                app(\App\Services\Payments\AiTopUpPayments::class)->sync($topUp);
+            }
+        }
+
         // A payout to a business finished (or failed): ask Paystack, then update it.
         if (in_array($request->input('event'), ['transfer.success', 'transfer.failed', 'transfer.reversed'], true)) {
             $payouts->settleReference((string) $request->input('data.reference'));

@@ -52,10 +52,13 @@ class VideoMakerController extends Controller
         $day = now()->format('Y-m-d');
         $mineKey = 'videoscript:'.$request->user()->id.':'.$day;
         $allKey = 'videoscript:all:'.$day;
-        if ((int) Cache::get($mineKey, 0) >= $perPerson) {
-            throw ValidationException::withMessages(['prompt' => 'You can make '.$perPerson.' videos a day. Please come back tomorrow.']);
+        $paid = (int) Cache::get($mineKey, 0) >= $perPerson;
+        if ($paid && \App\Support\AiAllowance::left($request->user()->id, 'video') < 1) {
+            $words = 'You can make '.$perPerson.' videos a day. Please come back tomorrow.';
+            \App\Support\AiAllowance::offer('video', $words, 422, 'prompt');
+            throw ValidationException::withMessages(['prompt' => $words]);
         }
-        if ((int) Cache::get($allKey, 0) >= $everyone) {
+        if (! $paid && (int) Cache::get($allKey, 0) >= $everyone) {
             throw ValidationException::withMessages(['prompt' => 'The video maker is very busy today. Please try again tomorrow.']);
         }
 
@@ -88,6 +91,9 @@ class VideoMakerController extends Controller
         $each = max(3.0, round(($length - 3) / max(1, count($scenes)), 1));
         $scenes = array_map(fn ($s) => $s + ['seconds' => $each], $scenes);
 
+        if ($paid) {
+            \App\Support\AiAllowance::spend($request->user()->id, 'video');
+        }
         Cache::add($mineKey, 0, now()->addDay());
         Cache::increment($mineKey);
         Cache::add($allKey, 0, now()->addDay());

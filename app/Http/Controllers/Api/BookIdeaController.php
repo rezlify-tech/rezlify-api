@@ -53,10 +53,14 @@ class BookIdeaController extends Controller
         // The free writing services are limited, so each person gets a few new AI books a day, and so does the whole site.
         $since = now()->subDay();
         $mine = SermonBook::where('user_id', $userId)->whereNotNull('ai_brief')->where('created_at', '>=', $since)->count();
-        if ($mine >= $perPerson) {
-            throw ValidationException::withMessages(['idea' => 'You can start '.$perPerson.' AI '.($perPerson === 1 ? 'book' : 'books').' a day. Please come back tomorrow.']);
+        // Past the day's free books a paid one is used. Paid books are not held back by the site-wide limit.
+        $paid = $mine >= $perPerson;
+        if ($paid && \App\Support\AiAllowance::left($userId, 'book') < 1) {
+            $words = 'You can start '.$perPerson.' AI '.($perPerson === 1 ? 'book' : 'books').' a day. Please come back tomorrow.';
+            \App\Support\AiAllowance::offer('book', $words, 422, 'idea');
+            throw ValidationException::withMessages(['idea' => $words]);
         }
-        if (SermonBook::whereNotNull('ai_brief')->where('created_at', '>=', $since)->count() >= $everyone) {
+        if (! $paid && SermonBook::whereNotNull('ai_brief')->where('created_at', '>=', $since)->count() >= $everyone) {
             throw ValidationException::withMessages(['idea' => 'The AI writer is very busy today. Please try again tomorrow.']);
         }
 
@@ -82,6 +86,9 @@ class BookIdeaController extends Controller
         $book->ai_brief = json_encode($brief, JSON_UNESCAPED_UNICODE);
         $book->made_with_ai = true;
         $this->startPlan($book);
+        if ($paid) {
+            \App\Support\AiAllowance::spend($userId, 'book');
+        }
         $book->save();
 
         PlanIdeaBook::dispatchAfterResponse($book->id);

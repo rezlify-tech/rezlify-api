@@ -48,9 +48,7 @@ class SiteBuildAiController extends Controller
 
         $key = 'site-build:'.$request->user()->id;
         $limit = (int) config('rezlify.ai.site_builds_per_day', 6);
-        if (RateLimiter::tooManyAttempts($key, $limit)) {
-            abort(429, "You've built {$limit} websites with AI today. Please try again tomorrow, or pick a design yourself.");
-        }
+        \App\Support\AiAllowance::gate($request->user()->id, 'site_build', $key, $limit, "You've built {$limit} websites with AI today. Please try again tomorrow, or pick a design yourself.");
         try {
             $brief = $architect->brief($data['description']);
         } catch (Throwable $e) {
@@ -62,7 +60,7 @@ class SiteBuildAiController extends Controller
             abort(503, "We couldn't choose a design. Add a few more words about what you do and try again.");
         }
         // Only a build that got this far counts against the day.
-        RateLimiter::hit($key, 86_400);
+        \App\Support\AiAllowance::count($request->user()->id, 'site_build', $key, $limit);
         // An older website screen may not know Orbit yet.
         if ($template === OrbitPlan::KEY && empty($data['designs'][$template]['types'])) {
             $template = 'studio';
@@ -128,7 +126,7 @@ class SiteBuildAiController extends Controller
             'data' => $site->fresh()->present(),
             'design' => SiteTemplates::name($template),
             'notes' => $notes,
-            'remaining' => RateLimiter::remaining($key, $limit),
+            'remaining' => RateLimiter::remaining($key, $limit) + \App\Support\AiAllowance::left($request->user()->id, 'site_build'),
         ], 201);
     }
 

@@ -247,6 +247,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/site/gallery-packs', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'index']);
     Route::post('/me/site/galleries/{id}/packs', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'buy'])->where('id', '[0-9]+')->middleware('throttle:20,60,post-me-site-gallery-packs');
     Route::post('/me/site/gallery-packs/{reference}/check', [\App\Http\Controllers\Api\SiteGalleryPackController::class, 'check'])->where('reference', 'GP-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-gallery-pack-check');
+    Route::post('/me/ai-top-ups', [\App\Http\Controllers\Api\AiTopUpController::class, 'buy'])->middleware('throttle:20,60,post-me-ai-top-up');
+    Route::post('/me/ai-top-ups/{reference}/check', [\App\Http\Controllers\Api\AiTopUpController::class, 'check'])->where('reference', 'AI-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-ai-top-up-check');
     Route::get('/me/site/audios', [\App\Http\Controllers\Api\SiteAudioController::class, 'index']);
     Route::post('/me/site/audios/uploads', [\App\Http\Controllers\Api\SiteAudioController::class, 'start'])->middleware('throttle:30,60,post-me-site-audio-start');
     Route::put('/me/site/audios/uploads/{upload}/{index}', [\App\Http\Controllers\Api\SiteAudioController::class, 'chunk'])->where(['upload' => '[a-z0-9]{26}', 'index' => '[0-9]+'])->middleware('throttle:1500,60,put-me-site-audio-chunk');

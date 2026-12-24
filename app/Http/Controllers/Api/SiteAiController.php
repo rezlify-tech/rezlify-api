@@ -44,14 +44,16 @@ class SiteAiController extends Controller
         }
 
         $key = 'site-fill:'.$request->user()->id;
-        if (RateLimiter::tooManyAttempts($key, (int) config('rezlify.ai.site_fills_per_day', 6))) {
-            abort(429, "You've used AI fill a lot today. Please try again tomorrow, or write the words yourself.");
-        }
-        RateLimiter::hit($key, 86_400);
+        $limit = (int) config('rezlify.ai.site_fills_per_day', 6);
+        \App\Support\AiAllowance::gate($request->user()->id, 'site_fill', $key, $limit, "You've used AI fill a lot today. Please try again tomorrow, or write the words yourself.");
+        $paid = \App\Support\AiAllowance::count($request->user()->id, 'site_fill', $key, $limit);
 
         try {
             $result = $writer->fill($site, $data['description'], $sectionId);
         } catch (Throwable $e) {
+            if ($paid) {
+                \App\Support\AiAllowance::giveBack($request->user()->id, 'site_fill');
+            }
             \Illuminate\Support\Facades\Log::warning('Fill with AI failed: '.\Illuminate\Support\Str::limit($e->getMessage(), 300));
             if (! $e instanceof AiUnavailable) {
                 report($e);

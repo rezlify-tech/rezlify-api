@@ -33,9 +33,7 @@ class EventAiController extends Controller
 
         $limit = (int) config('rezlify.ai.event_fills_per_day', 5);
         $key = 'event-fill:'.$request->user()->id;
-        if (RateLimiter::tooManyAttempts($key, $limit)) {
-            abort(429, "You've used your {$limit} AI fills for today. Try again tomorrow, or fill it in yourself.");
-        }
+        \App\Support\AiAllowance::gate($request->user()->id, 'event_fill', $key, $limit, "You've used your {$limit} AI fills for today. Try again tomorrow, or fill it in yourself.");
 
         try {
             $result = $writer->draft($data['kind'], trim((string) ($data['words'] ?? '')), $request->file('flyer'));
@@ -48,8 +46,8 @@ class EventAiController extends Controller
 
         // Only an answer we can use counts towards the day's limit.
         abort_if($result === null, 422, "We couldn't read enough from that. Use a clearer flyer or add more words.");
-        RateLimiter::hit($key, 86_400);
+        \App\Support\AiAllowance::count($request->user()->id, 'event_fill', $key, $limit);
 
-        return response()->json($result + ['remaining' => RateLimiter::remaining($key, $limit)]);
+        return response()->json($result + ['remaining' => RateLimiter::remaining($key, $limit) + \App\Support\AiAllowance::left($request->user()->id, 'event_fill')]);
     }
 }

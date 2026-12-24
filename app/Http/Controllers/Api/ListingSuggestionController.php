@@ -44,10 +44,8 @@ class ListingSuggestionController extends Controller
 
         $key = 'ai-improve:'.$me->id;
         $perDay = (int) config('rezlify.ai.suggestions_per_day', 20);
-        if (RateLimiter::tooManyAttempts($key, $perDay)) {
-            abort(429, "You've used Improve a lot today. Please try again tomorrow.");
-        }
-        RateLimiter::hit($key, 86_400);
+        \App\Support\AiAllowance::gate($me->id, 'listing_improve', $key, $perDay, "You've used Improve a lot today. Please try again tomorrow.");
+        $paid = \App\Support\AiAllowance::count($me->id, 'listing_improve', $key, $perDay);
 
         $category = filled($data['category'] ?? null) ? Category::where('slug', $data['category'])->first() : null;
         $condition = (string) ($data['condition'] ?? '');
@@ -59,10 +57,18 @@ class ListingSuggestionController extends Controller
             if (! $e instanceof \App\Services\Ai\AiUnavailable) {
                 report($e); // out of credit is logged once by AiClient, not for every request
             }
+            // Nothing came of it (improve).
+            if ($paid) {
+                \App\Support\AiAllowance::giveBack($me->id, 'listing_improve');
+            }
             abort(503, "We couldn't improve your ad right now. Please try again in a moment.");
         }
 
         if (! $better) {
+            // No better ad.
+            if ($paid) {
+                \App\Support\AiAllowance::giveBack($me->id, 'listing_improve');
+            }
             return response()->json(['message' => "We couldn't improve this one. Your ad is fine as it is."], 422);
         }
 
@@ -91,10 +97,8 @@ class ListingSuggestionController extends Controller
         // A daily allowance per seller keeps the cost predictable.
         $key = 'ai-suggest:'.$me->id;
         $perDay = (int) config('rezlify.ai.suggestions_per_day', 20);
-        if (RateLimiter::tooManyAttempts($key, $perDay)) {
-            abort(429, "You've used photo fill a lot today. Please fill in the details yourself, or try again tomorrow.");
-        }
-        RateLimiter::hit($key, 86_400);
+        \App\Support\AiAllowance::gate($me->id, 'listing_photo', $key, $perDay, "You've used photo fill a lot today. Please fill in the details yourself, or try again tomorrow.");
+        $paid = \App\Support\AiAllowance::count($me->id, 'listing_photo', $key, $perDay);
 
         try {
             $draft = $suggester->suggest($request->file('photos'));
@@ -102,10 +106,18 @@ class ListingSuggestionController extends Controller
             if (! $e instanceof \App\Services\Ai\AiUnavailable) {
                 report($e); // out of credit is logged once by AiClient, not for every request
             }
+            // Nothing came of it (photo).
+            if ($paid) {
+                \App\Support\AiAllowance::giveBack($me->id, 'listing_photo');
+            }
             abort(503, "We couldn't read your photo right now. Please fill in the details yourself.");
         }
 
         if (! $draft) {
+            // Nothing seen in the photo.
+            if ($paid) {
+                \App\Support\AiAllowance::giveBack($me->id, 'listing_photo');
+            }
             return response()->json([
                 'message' => "We couldn't tell what's in this photo. Try a clear photo of just the item, or fill in the details yourself.",
             ], 422);

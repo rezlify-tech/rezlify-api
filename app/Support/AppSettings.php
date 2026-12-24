@@ -369,6 +369,20 @@ class AppSettings
                 'type' => 'integer', 'min' => 1, 'max' => 200,
                 'default' => (int) config('rezlify.galleries.free_photos', 20),
             ],
+            'ai_topup_price_naira' => [
+                'group' => 'Extra AI tries',
+                'label' => 'Price of extra AI tries (₦)',
+                'hint' => 'Offered when someone has used the day\'s free AI tries. Use at least ₦50, or 0 to sell none. A payment already started keeps the price it began with.',
+                'type' => 'integer', 'min' => 0, 'max' => 100_000,
+                'default' => 200,
+            ],
+            'ai_topup_uses' => [
+                'group' => 'Extra AI tries',
+                'label' => 'Tries that price buys',
+                'hint' => 'For the one AI feature that ran out, to use within 24 hours. This applies to website builds and writing, event and form fills, ad help, books and video scripts.',
+                'type' => 'integer', 'min' => 1, 'max' => 100,
+                'default' => 5,
+            ],
             'gallery_pack_months' => [
                 'group' => 'Gallery packs',
                 'label' => 'Months a pack lasts',
