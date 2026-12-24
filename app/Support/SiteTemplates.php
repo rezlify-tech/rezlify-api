@@ -67,6 +67,7 @@ class SiteTemplates
         ],
         'studio' => [
             'name' => 'Studio',
+            'hidden' => true,
             'category' => 'Services',
             'blurb' => 'For salons, plumbers, tutors and consultants: service list with prices, your team, reviews and a booking form that emails you.',
             'accent' => '#0F766E',
@@ -94,6 +95,7 @@ class SiteTemplates
         ],
         'volt' => [
             'name' => 'Volt',
+            'hidden' => true,
             'category' => 'Services',
             'blurb' => 'Bold and modern, for trades and repairs: a big headline with floating notes, sliding services, three steps, recent work, reviews and a quote form.',
             'accent' => '#CCFF4D',
@@ -103,6 +105,7 @@ class SiteTemplates
         ],
         'aura' => [
             'name' => 'Aura',
+            'hidden' => true,
             'category' => 'Services',
             'blurb' => 'Glassy and glowing, for trades and repairs: a headline with a pick-your-problem panel that leads to the quote form, service cards, three steps, recent work, reviews and a quote form.',
             'accent' => '#6EE7FF',
@@ -112,6 +115,7 @@ class SiteTemplates
         ],
         'lens' => [
             'name' => 'Lens',
+            'hidden' => true,
             'category' => 'Services',
             'blurb' => 'Simple and editorial, for photographers: a full-screen photo hero, words that light up as you scroll, a list of what you shoot with hover photos, a filterable gallery with a lightbox, packages, open dates and a booking form.',
             'accent' => '#5B6F60',
@@ -243,15 +247,18 @@ class SiteTemplates
     public static function catalogue(): array
     {
         $designs = [];
+        $retired = [];
         foreach (self::DESIGNS as $key => $design) {
             if ($design['hidden'] ?? false) {
+                $retired[] = ['key' => $key, 'name' => $design['name'], 'category' => $design['category']];
+
                 continue;
             }
             $designs[] = ['key' => $key] + array_diff_key($design, ['sample_title' => 1, 'sample_tagline' => 1])
                 + ['pages' => array_map(fn ($page) => ['key' => $page['key'], 'title' => $page['title']], SiteStarter::designPages($key))];
         }
 
-        return ['categories' => array_values(array_unique(array_column($designs, 'category'))), 'templates' => $designs];
+        return ['categories' => array_values(array_unique(array_column($designs, 'category'))), 'templates' => $designs, 'retired' => $retired];
     }
 
     /**

@@ -47,7 +47,7 @@ class SiteArchitect
         - "food": a restaurant, kitchen, bakery or caterer.
         - "church": a church or ministry.
         - "service": a person or team doing a job for clients, like a salon, plumber or photographer.
-        A "company" must use a Services design. A Store design is only for a "shop". A "company" uses the orbit design.
+        A "company" must use a Services design. A Store design is only for a "shop". A "company" uses the orbit design. So does a "service", unless it is a beauty or fashion business.
 
         Rules:
         - "title" is the business name only if the owner gave one. Otherwise an empty string.
@@ -86,11 +86,11 @@ class SiteArchitect
     {
         $kind = $brief['business_kind'] ?? '';
         $category = SiteTemplates::category((string) ($brief['template_key'] ?? ''));
-        // Orbit is made for companies and tech businesses; the other Services designs are made for particular trades.
-        if ($kind === 'company') {
+        // Companies and most services get Orbit. A salon or a tailor may have a beauty design; nothing gets a retired one.
+        if ($kind === 'company' || ($kind === 'service' && $category !== 'Beauty & Fashion')) {
             $brief['template_key'] = 'orbit';
-        } elseif (($brief['template_key'] ?? '') === 'orbit' || ($kind === 'service' && in_array($category, ['Store', 'Food & drink'], true))) {
-            $brief['template_key'] = 'studio';
+        } elseif (in_array($brief['template_key'] ?? '', ['orbit', 'studio', 'volt', 'aura', 'lens'], true)) {
+            $brief['template_key'] = ['shop' => 'mall', 'food' => 'feast', 'church' => 'hearth'][$kind] ?? 'orbit';
         }
 
         return $brief;

@@ -22,7 +22,8 @@ it('lists only the finished designs, with their kinds and pages', function () {
         ->assertJsonPath('data.templates.0.pages.0.key', 'home');
 
     $keys = collect($response->json('data.templates'))->pluck('key');
-    expect($keys)->toContain('studio')->toContain('feast')->toContain('muse')->toContain('volt')
+    expect($keys)->toContain('orbit')->toContain('feast')->toContain('muse')
+        ->not->toContain('studio')->not->toContain('volt')->not->toContain('aura')->not->toContain('lens')
         ->not->toContain('anchor')->not->toContain('grace')->not->toContain('shiloh')->not->toContain('haven');
 });
 

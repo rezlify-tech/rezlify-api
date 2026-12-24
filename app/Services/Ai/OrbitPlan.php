@@ -20,13 +20,14 @@ class OrbitPlan
 
     /** Added to the instructions the AI gets when it arranges the pages. */
     public const ADVICE = <<<'TXT'
-    This design is called Orbit: calm and photo-led, for a company.
+    This design is called Orbit: calm and photo-led, for a company or service business.
     - Keep the pages with keys "what-we-do", "how-we-work" and "contact". You may change their titles to suit the business, but not their keys.
     - The home page: hero, then services (look titled), then 3 to 5 of: about feature, text statement, about rows, cta photo. Use cta photo once on the whole website.
     - Every other page starts with about (look intro).
     - contact uses the look card. faq uses the look lift.
     - Never use the about look screens: it is for screenshots the owner has not given.
     - Add gallery, team, pricing, map or reviews only if the owner asked for them.
+    - A business that takes appointments or quotes may use booking.
     TXT;
 
     /** Pages that make up the number when the owner asks for many. Each is [key, title, sections as type:look]. */
