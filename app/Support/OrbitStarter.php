@@ -80,13 +80,20 @@ trait OrbitStarter
             'thanks' => 'Thank you. You are on the list.',
         ], $anim];
 
-        $steps = ['steps', 'cards', [
+        $growing = ['about', 'intro', [
+            'title' => 'We help your business grow with products people enjoy',
+            'intro' => 'Whether you are starting from nothing or growing what you have.',
+            'photo' => '',
+        ], $anim];
+
+        $steps = ['steps', 'photos', [
             'title' => 'How we work',
+            'intro' => 'Four steps we follow on every project.',
             'items' => [
-                ['icon' => 'chat', 'title' => 'Understanding', 'text' => 'We listen first. Who your customers are, what slows you down and what success looks like.'],
-                ['icon' => 'sparkle', 'title' => 'Designing', 'text' => 'You see the screens before anything is built, and we change them until they feel right.'],
-                ['icon' => 'bolt', 'title' => 'Developing', 'text' => 'We build in small pieces so you can try each one and tell us what to change.'],
-                ['icon' => 'check', 'title' => 'Launching and looking after', 'text' => 'We put it live, watch how it is used and keep improving it with you.'],
+                ['title' => 'Understanding', 'text' => 'We listen first. Who your customers are, what slows you down and what success looks like.', 'points' => "Your customers\nThe problem\nWhat others offer\nYour budget and date", 'photo' => ''],
+                ['title' => 'Designing', 'text' => 'You see the screens before anything is built, and we change them until they feel right.', 'points' => "Simple screens\nYour colours and logo\nPhone first", 'photo' => ''],
+                ['title' => 'Developing', 'text' => 'We build in small pieces so you can try each one and tell us what to change.', 'points' => "Small releases\nTested on real phones\nSafe payments", 'photo' => ''],
+                ['title' => 'Launching and looking after', 'text' => 'We put it live, watch how it is used and keep improving it with you.', 'points' => "Going live\nTraining your team\nFixes and updates", 'photo' => ''],
             ],
         ], $anim];
 
@@ -105,7 +112,7 @@ trait OrbitStarter
         return [
             ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $cards, $feature, $statement, $rows, $band, $signup]],
             ['key' => 'what-we-do', 'slug' => 'what-we-do', 'title' => 'What we do', 'sections' => [$opening, $lead, $screens, $talk]],
-            ['key' => 'how-we-work', 'slug' => 'how-we-work', 'title' => 'How we work', 'sections' => [$steps, $faq, $talk]],
+            ['key' => 'how-we-work', 'slug' => 'how-we-work', 'title' => 'How we work', 'sections' => [$growing, $steps, $talk]],
             ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact us', 'menu' => false, 'sections' => [$contact, $faq]],
         ];
     }
