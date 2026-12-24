@@ -97,7 +97,7 @@ trait OrbitStarter
             ],
         ], $anim];
 
-        $faq = ['faq', 'list', [
+        $faq = ['faq', 'lift', [
             'title' => 'Frequently asked questions',
             'items' => [
                 ['q' => 'What do you build?', 'a' => 'Websites, online shops and web and mobile apps.'],
@@ -107,13 +107,19 @@ trait OrbitStarter
             ],
         ], $anim];
 
-        $contact = ['contact', 'form', ['title' => 'Get in touch', 'note' => 'Tell us what you want to build.'], $anim];
+        $contact = ['contact', 'card', [
+            'title' => 'Get in touch',
+            'text' => 'Tell us what you want to build.',
+            'buttonLabel' => 'Send message',
+            'thanks' => 'Thank you. We will get back to you soon.',
+            'photo' => '',
+        ], $anim];
 
         return [
             ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $cards, $feature, $statement, $rows, $band, $signup]],
             ['key' => 'what-we-do', 'slug' => 'what-we-do', 'title' => 'What we do', 'sections' => [$opening, $lead, $screens, $talk]],
             ['key' => 'how-we-work', 'slug' => 'how-we-work', 'title' => 'How we work', 'sections' => [$growing, $steps, $talk]],
-            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact us', 'menu' => false, 'sections' => [$contact, $faq]],
+            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact us', 'menu' => false, 'sections' => [$contact, $faq, $talk]],
         ];
     }
 }

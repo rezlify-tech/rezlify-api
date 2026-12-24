@@ -29,6 +29,8 @@ it('starts Orbit with its four pages and only valid section types', function () 
 
     expect(array_column($pages[2]['sections'], 1))->toBe(['intro', 'photos', 'centered']);
 
+    expect(array_column($pages[3]['sections'], 1))->toBe(['card', 'lift', 'centered']);
+
     $hero = $pages[0]['sections'][0];
     expect($hero[0])->toBe('hero')->and($hero[1])->toBe('slides');
 });
