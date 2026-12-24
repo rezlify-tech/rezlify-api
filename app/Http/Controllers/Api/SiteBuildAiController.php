@@ -145,7 +145,7 @@ class SiteBuildAiController extends Controller
         abort_unless(Cache::has("site-built:{$site->id}"), 409, 'This website was built a while ago. Edit it in the builder.');
 
         if ($data['step'] === 'pictures') {
-            $result = $finisher->pictures($site, (string) Cache::get("site-built:{$site->id}"));
+            $result = $finisher->pictures($site, (string) Cache::get("site-built:{$site->id}"), $data['description']);
             if (! $result['more']) {
                 Cache::forget("site-built:{$site->id}");
             }

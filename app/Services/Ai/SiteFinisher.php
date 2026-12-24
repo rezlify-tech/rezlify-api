@@ -222,7 +222,7 @@ class SiteFinisher
      *
      * @return array{filled: int, more: bool}
      */
-    public function pictures(Site $site, string $fallback): array
+    public function pictures(Site $site, string $fallback, string $about = ''): array
     {
         $key = "site-pictures:{$site->id}";
         $state = Cache::get($key);
@@ -244,7 +244,7 @@ class SiteFinisher
             try {
                 $wanted = count($state['urls']) >= self::MAX_PHOTOS ? 0 : $box['count'];
                 foreach ($this->phrases($box['search'], $fallback) as $phrase) {
-                    foreach ($this->photos->search($phrase, $box['wide']) as $photo) {
+                    foreach ($this->photos->search($phrase, $box['wide'], $site->title.' '.$about) as $photo) {
                         if (count($urls) >= $wanted) {
                             break;
                         }

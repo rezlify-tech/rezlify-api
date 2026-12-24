@@ -12,15 +12,30 @@ use Throwable;
  */
 class FreePhotos
 {
-    /** Tags that mean a picture of an animal or the wild. Left out unless the search asks for them. */
-    private const ANIMALS = [
-        'animal', 'animals', 'wildlife', 'safari', 'zoo', 'mammal', 'bird', 'birds', 'parrot', 'elephant', 'elephants', 'lion', 'lions',
-        'giraffe', 'zebra', 'monkey', 'ape', 'gorilla', 'mongoose', 'meerkat', 'reptile', 'insect', 'butterfly', 'savanna', 'savannah',
-        'rhino', 'hippo', 'cheetah', 'leopard', 'buffalo', 'antelope', 'crocodile', 'snake', 'lizard', 'penguin',
+    /** Tags of wild animals and the wild. Left out unless the search names one, or the business is about wildlife. */
+    private const WILD = [
+        'wildlife', 'safari', 'zoo', 'elephant', 'elephants', 'lion', 'lions', 'giraffe', 'zebra', 'monkey', 'ape', 'gorilla',
+        'mongoose', 'meerkat', 'parrot', 'reptile', 'savanna', 'savannah', 'rhino', 'hippo', 'cheetah', 'leopard', 'buffalo',
+        'antelope', 'crocodile', 'snake', 'lizard', 'penguin',
     ];
 
-    /** Words in a search that mean animals are wanted: a vet, a farm, a pet shop. */
-    private const ANIMAL_SEARCHES = ['pet', 'pets', 'vet', 'veterinary', 'farm', 'farming', 'poultry', 'livestock', 'fish', 'dog', 'dogs', 'cat', 'cats', 'chicken'];
+    /**
+     * Tags of a live animal of any kind, farm animals and pets among them. Left out unless the search names an animal,
+     * or the business is about farming or pets. Food is not caught: a plate of chicken is not tagged as an animal.
+     */
+    private const LIVE = ['animal', 'animals', 'mammal', 'bird', 'birds', 'livestock', 'cattle', 'cows', 'goats', 'sheep', 'pigs'];
+
+    /** Animals a search may name. */
+    private const NAMED = [
+        'cow', 'goat', 'pig', 'ram', 'horse', 'rabbit', 'snail', 'snails', 'grasscutter', 'chicken', 'chickens', 'hen', 'duck', 'fish',
+        'catfish', 'bee', 'bees', 'dog', 'dogs', 'cat', 'cats', 'puppy', 'kitten',
+    ];
+
+    /** Words of a business that keeps, feeds or treats animals, or farms at all. */
+    private const FARMING = '/\b(agri\w*|agro\w*|farm\w*|ranch\w*|livestock|poultry|dairy|piggery|fisher(y|ies)|hatchery|veterinar\w*|vets?|pets?|apiary)\b/i';
+
+    /** Words of a business about wild animals. */
+    private const WILDLIFE = '/\b(safari\w*|wildlife|zoo|game reserve)\b/i';
 
     /** Tags that mean there is a person in the picture. */
     private const PEOPLE = [
@@ -35,10 +50,13 @@ class FreePhotos
         return $this->pixabayKey() !== null || $this->pexels->enabled();
     }
 
-    /** @return list<array{id: string, source: string|null}> */
-    public function search(string $phrase, bool $wide): array
+    /**
+     * @param  string  $about  what the business is, so an agric or pet business keeps its animals
+     * @return list<array{id: string, source: string|null}>
+     */
+    public function search(string $phrase, bool $wide, string $about = ''): array
     {
-        $pixabay = $this->pixabayKey() === null ? [] : $this->pixabay($phrase, $wide);
+        $pixabay = $this->pixabayKey() === null ? [] : $this->pixabay($phrase, $wide, $about);
         $pexels = [];
         if ($this->pexels->enabled()) {
             $found = $this->pexels->search($phrase, 1, 12, $wide ? 'landscape' : 'portrait');
@@ -58,7 +76,7 @@ class FreePhotos
         return $this->pexels->find($photo['id'])['source'] ?? null;
     }
 
-    private function pixabay(string $phrase, bool $wide): array
+    private function pixabay(string $phrase, bool $wide, string $about): array
     {
         $params = ['image_type' => 'photo', 'safesearch' => 'true', 'per_page' => 20, 'page' => 1, 'q' => mb_substr($phrase, 0, 100), 'orientation' => $wide ? 'horizontal' : 'vertical'];
         $cacheKey = 'pixabay:'.md5(json_encode($params));
@@ -80,7 +98,7 @@ class FreePhotos
         }
 
         $out = [];
-        foreach ($this->fitting((array) ($body['hits'] ?? []), $phrase) as $hit) {
+        foreach ($this->fitting((array) ($body['hits'] ?? []), $phrase, $about) as $hit) {
             $source = (string) ($hit['largeImageURL'] ?? $hit['webformatURL'] ?? '');
             $host = (string) parse_url($source, PHP_URL_HOST);
             if ($host === 'pixabay.com' || str_ends_with($host, '.pixabay.com')) {
@@ -92,13 +110,13 @@ class FreePhotos
     }
 
     /**
-     * Drops drawings of symbols, animals the search did not ask for and, for a search that asks for African scenes,
+     * Drops drawings of symbols, animals that do not belong on this website and, for a search that asks for African scenes,
      * pictures tagged as somewhere else; pictures of people tagged African come first.
      *
      * @param  list<array<string, mixed>>  $hits
      * @return list<array<string, mixed>>
      */
-    private function fitting(array $hits, string $phrase): array
+    private function fitting(array $hits, string $phrase, string $about = ''): array
     {
         $local = preg_match('/^(african|nigerian)\b/i', $phrase) === 1;
         $unwanted = ['symbol', 'icon', 'paragraph', 'illustration'];
@@ -106,9 +124,14 @@ class FreePhotos
             $unwanted = [...$unwanted, 'asia', 'asian', 'china', 'chinese', 'japan', 'japanese', 'india', 'indian', 'korea', 'korean', 'vietnam', 'thailand'];
         }
         $asked = preg_split('/[^a-z]+/', strtolower($phrase), -1, PREG_SPLIT_NO_EMPTY);
-        $wantsAnimals = array_intersect($asked, [...self::ANIMALS, ...self::ANIMAL_SEARCHES]) !== [];
-        if (! $wantsAnimals) {
-            $unwanted = [...$unwanted, ...self::ANIMALS];
+        $askedWild = array_intersect($asked, self::WILD) !== [];
+        $askedAnimal = $askedWild || array_intersect($asked, [...self::LIVE, ...self::NAMED]) !== [];
+        $wild = $askedWild || preg_match(self::WILDLIFE, $phrase.' '.$about) === 1;
+        if (! $wild) {
+            $unwanted = [...$unwanted, ...self::WILD];
+        }
+        if (! $wild && ! $askedAnimal && preg_match(self::FARMING, $phrase.' '.$about) !== 1) {
+            $unwanted = [...$unwanted, ...self::LIVE];
         }
         $first = [];
         $rest = [];
@@ -121,7 +144,8 @@ class FreePhotos
             // "Africa" alone is also how a landscape is tagged, so only a picture of people moves to the front.
             $person = preg_match('/\bblack (woman|man|girl|boy|people)\b/', $tags) === 1
                 || (preg_match('/\bafrican?\b/', $tags) === 1 && array_intersect($words, self::PEOPLE) !== []);
-            if ($local && $person) {
+            // A search for an animal is happy with any picture tagged African.
+            if ($local && ($person || ($askedAnimal && preg_match('/\bafrican?\b/', $tags) === 1))) {
                 $first[] = $hit;
             } else {
                 $rest[] = $hit;

@@ -36,3 +36,20 @@ it('keeps animals when the search asks for them', function () {
 
     expect($ids)->toBe(['pb-9']);
 });
+
+it('keeps farm animals for an agric business but not wild ones', function () {
+    Cache::flush();
+    config(['pixabay.key' => 'test-key', 'pexels.key' => null]);
+    Http::preventStrayRequests();
+
+    $hit = fn (int $id, string $tags) => ['id' => $id, 'tags' => $tags, 'largeImageURL' => "https://pixabay.com/get/{$id}.jpg"];
+    Http::fake(['pixabay.com/api*' => Http::response(['hits' => [
+        $hit(1, 'african grey parrot, bird, africa'),
+        $hit(2, 'goat, animal, mammal'),
+        $hit(3, 'african, woman, farmer'),
+    ]])]);
+
+    $ids = array_column(app(FreePhotos::class)->search('african business team', true, 'We are an agric company in Akure.'), 'id');
+
+    expect($ids)->toBe(['pb-3', 'pb-2']);
+});
