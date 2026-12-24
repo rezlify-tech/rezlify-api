@@ -4,15 +4,11 @@ namespace App\Services\Ai;
 
 use App\Models\Site;
 use App\Models\SiteSection;
-use App\Support\ImageStore;
 use App\Support\SiteLinks;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteStarter;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Throwable;
 
 /** Turns the AI's two answers into a real draft website. Nothing the AI says is used without being checked here. */
 class SiteBuilderPlan
@@ -22,6 +18,69 @@ class SiteBuilderPlan
 
     /** Kinds that may be added to a page. Anything holding claims about the business is left out on purpose. */
     private const ADDABLE = ['about', 'services', 'gallery', 'faq', 'contact', 'cta', 'text', 'map', 'steps', 'booking', 'products', 'categories', 'pricing', 'team', 'menu', 'social', 'signup', 'albums'];
+
+    /** Pages a company or service website commonly has, used to make up the number the owner asked for. */
+    private const MORE_PAGES = [
+        ['services', 'Services', ['pricing', 'cta']],
+        ['about', 'About', ['about', 'steps']],
+        ['portfolio', 'Portfolio', ['gallery', 'cta']],
+        ['process', 'How we work', ['steps', 'faq', 'cta']],
+        ['solutions', 'Solutions', ['pricing', 'cta']],
+        ['why-us', 'Why us', ['about', 'steps', 'cta']],
+        ['industries', 'Industries', ['pricing', 'faq']],
+        ['faq', 'FAQ', ['faq', 'cta']],
+        ['quote', 'Get a quote', ['booking', 'faq']],
+        ['support', 'Support', ['faq', 'contact']],
+        ['careers', 'Careers', ['text', 'booking']],
+        ['contact', 'Contact', ['contact', 'booking']],
+    ];
+
+    /** "at least 10 pages" → 10. Zero when the owner gave no number. */
+    public function pagesAsked(string $description): int
+    {
+        $words = ['six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9, 'ten' => 10, 'eleven' => 11, 'twelve' => 12];
+        if (! preg_match('/\b(\d{1,2}|'.implode('|', array_keys($words)).')\s*\+?\s*pages?\b/i', $description, $m)) {
+            return 0;
+        }
+
+        return min(SiteSectionTypes::MAX_PAGES, $words[Str::lower($m[1])] ?? (int) $m[1]);
+    }
+
+    /** Adds ordinary pages to the AI's plan until there are as many as the owner asked for. */
+    public function pad(array $plan, array $design, int $want): array
+    {
+        // No pages named after things a new website has none of yet: they would open with nothing on them.
+        $pages = array_values(array_filter((array) ($plan['pages'] ?? []), fn ($p) => is_array($p) && ! empty($p['sections'])
+            && ! in_array(Str::slug((string) ($p['key'] ?? '')), ['reviews', 'testimonials', 'team'], true)));
+        $have = array_map(fn ($p) => Str::slug((string) ($p['key'] ?? '')), $pages);
+
+        foreach (self::MORE_PAGES as [$key, $title, $types]) {
+            if (count($have) >= $want) {
+                break;
+            }
+            $types = array_values(array_intersect($types, $design['types']));
+            if ($types === [] || in_array($key, $have, true)) {
+                continue;
+            }
+            $pages[] = ['key' => $key, 'title' => $title, 'sections' => array_map(fn (string $type) => ['type' => $type], $types)];
+            $have[] = $key;
+        }
+
+        return ['pages' => $pages];
+    }
+
+    /** The main pages come first in the menu, because a long menu shows only the first few and puts the rest under "More". */
+    public function orderMenu(Site $site): void
+    {
+        $first = ['home', 'services', 'about', 'portfolio', 'gallery', 'contact'];
+        $pages = $site->pages()->orderBy('position')->get();
+        $next = count($first);
+
+        foreach ($pages as $page) {
+            $at = array_search($page->key, $first, true);
+            $page->forceFill(['position' => $at === false ? $next++ : $at])->save();
+        }
+    }
 
     /** Colours, light or dark, the menu and contact details. */
     public function brand(Site $site, array $brief, string $description): void
@@ -199,68 +258,6 @@ class SiteBuilderPlan
         }
 
         return $content;
-    }
-
-    /**
-     * Stock photos for the opening section, when it has none. The owner is told to put their own.
-     * Work galleries and team pictures are never filled: they would pass off someone else's work as theirs.
-     */
-    public function photos(Site $site, string $search): int
-    {
-        $key = (string) config('pexels.key');
-        $search = Str::limit(preg_replace('/[^\pL\pN ]+/u', ' ', $search), 60, '');
-        if ($key === '' || trim($search) === '') {
-            return 0;
-        }
-
-        $hero = $site->pages()->where('key', 'home')->first()?->sections()->where('type', 'hero')->first();
-        if (! $hero) {
-            return 0;
-        }
-
-        try {
-            $found = Http::withHeaders(['Authorization' => $key])->timeout(8)->acceptJson()
-                ->get(rtrim((string) config('pexels.base_url'), '/').'/search', ['query' => $search, 'per_page' => 4, 'orientation' => 'portrait']);
-            $urls = [];
-            foreach (array_slice((array) $found->json('photos', []), 0, 3) as $photo) {
-                $source = (string) ($photo['src']['large'] ?? '');
-                if (parse_url($source, PHP_URL_HOST) !== 'images.pexels.com') {
-                    continue;
-                }
-                $image = Http::timeout(8)->get($source);
-                if (! $image->successful() || strlen($image->body()) > 8 * 1024 * 1024) {
-                    continue;
-                }
-                $tmp = tempnam(sys_get_temp_dir(), 'px');
-                file_put_contents($tmp, $image->body());
-                try {
-                    if (@getimagesize($tmp) !== false) {
-                        $saved = ImageStore::store(new UploadedFile($tmp, 'stock.jpg', null, null, true), "sites/{$site->id}/sections");
-                        $urls[] = ImageStore::url($saved['path']);
-                    }
-                } finally {
-                    @unlink($tmp);
-                }
-            }
-        } catch (Throwable $e) {
-            report($e);
-
-            return 0;
-        }
-
-        if ($urls === []) {
-            return 0;
-        }
-
-        $content = $hero->content;
-        if (($content['photo'] ?? '') !== '' || array_filter((array) ($content['photos'] ?? [])) !== []) {
-            return 0;
-        }
-        $content['photo'] = $urls[0];
-        $content['photos'] = array_map(fn ($i) => $urls[$i % count($urls)], [0, 1, 2]);
-        $hero->forceFill(['content' => $content])->save();
-
-        return count($urls);
     }
 
     /** Sample prices are taken off: a company or platform rarely has a price list to fill in. */

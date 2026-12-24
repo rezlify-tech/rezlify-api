@@ -4,6 +4,7 @@ namespace App\Services\Ai;
 
 use App\Models\Site;
 use App\Models\SiteSection;
+use App\Services\Stock\FreePhotos;
 use App\Support\ImageStore;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -33,18 +34,74 @@ class SiteFinisher
 
     private const PER_CALL = 45;
 
-    private const MAX_PICTURES = 18;
+    /** Seconds one request may spend; the website asks again for the rest. */
+    private const BUDGET = 30;
 
-    public function __construct(private AiClient $ai) {}
+    /** Picture boxes that get their own search, and photos saved before later boxes reuse them. */
+    private const MAX_PICTURES = 40;
+
+    private const MAX_PHOTOS = 36;
+
+    public function __construct(private AiClient $ai, private FreePhotos $photos) {}
 
     /**
+     * Writes as many boxes as fit in one request. While "more" is true, call it again.
+     *
      * @param  array{slots: array, rows: array}  $design
-     * @return array{written: int, pictures: int}
+     * @return array{written: int, more: bool}
      */
     public function words(Site $site, string $description, array $design): array
     {
         $started = microtime(true);
-        $sections = [];
+        $key = "site-words:{$site->id}";
+        $state = Cache::get($key) ?? $this->collect($site, $design);
+        $failure = null;
+
+        while ($state['fields'] !== [] && microtime(true) - $started < self::BUDGET) {
+            $chunk = array_slice($state['fields'], 0, self::PER_CALL, true);
+            try {
+                $answer = $this->ask($site, $description, $chunk, $state['ask']);
+            } catch (Throwable $e) {
+                $failure = $e;
+                Log::warning('Build with AI: writing words failed. '.Str::limit($e->getMessage(), 300));
+                if (++$state['tries'] >= 3) {
+                    $state['fields'] = array_diff_key($state['fields'], $chunk);
+                    $state['tries'] = 0;
+                }
+                break;
+            }
+            foreach ((array) ($answer['pictures'] ?? []) as $row) {
+                if (is_array($row) && is_string($row['id'] ?? null) && is_string($row['search'] ?? null) && isset($state['pictures'][$row['id']])) {
+                    $state['pictures'][$row['id']]['search'] = $row['search'];
+                }
+            }
+            $state['ask'] = [];
+            $state['tries'] = 0;
+            $state['written'] += $this->apply($site, $chunk, (array) ($answer['fields'] ?? []), $description);
+            $state['fields'] = array_diff_key($state['fields'], $chunk);
+        }
+
+        if ($state['fields'] !== []) {
+            Cache::put($key, $state, now()->addHour());
+
+            return ['written' => $state['written'], 'more' => true];
+        }
+        Cache::forget($key);
+
+        // Nothing came back at all: leave the website as it was, so the owner can try again.
+        if ($state['written'] === 0 && $failure) {
+            throw $failure;
+        }
+
+        $this->finish($site, $description);
+        Cache::put("site-pictures:{$site->id}", ['boxes' => array_values($state['pictures']), 'used' => [], 'urls' => []], now()->addHour());
+
+        return ['written' => $state['written'], 'more' => false];
+    }
+
+    /** Lists every box to write and every picture to find. */
+    private function collect(Site $site, array $design): array
+    {
         $fields = [];
         $pictures = [];
         $index = [];
@@ -64,143 +121,145 @@ class SiteFinisher
                     continue;
                 }
                 $section->content = $this->rows($section, $design);
-                $sections[$section->id] = $section;
+                $section->save();
 
                 foreach ($this->texts($section->content, $section->type) as $path => $now) {
-                    $key = $section->type.'|'.preg_replace('/\.\d+\./', '.#.', $path).'|'.$now;
-                    if (! isset($index[$key])) {
-                        $index[$key] = 'f'.(count($fields) + 1);
-                        $fields[$index[$key]] = ['where' => "page {$page->key} · {$section->type} · {$path}", 'now' => $now, 'targets' => []];
+                    // A list (like the services) reads the same wherever it appears. Headings and stories suit their own page.
+                    $where = str_starts_with($path, 'items.') ? '' : $page->key.'|';
+                    $same = $where.$section->type.'|'.$path.'|'.$now;
+                    if (! isset($index[$same])) {
+                        $index[$same] = 'f'.(count($fields) + 1);
+                        $fields[$index[$same]] = ['where' => "page {$page->key} · {$section->type} · {$path}", 'now' => $now, 'targets' => []];
                     }
-                    $fields[$index[$key]]['targets'][] = [$section->id, $path];
+                    $fields[$index[$same]]['targets'][] = [$section->id, $path];
                 }
 
                 foreach ($this->pictureBoxes($section, $design) as $box) {
                     // The same kind of box with the same words shows the same picture on every page.
-                    $key = 'p|'.$section->type.'|'.$box['path'].'|'.$box['about'];
-                    if (! isset($index[$key])) {
+                    $same = 'p|'.$section->type.'|'.$box['path'].'|'.$box['about'];
+                    if (! isset($index[$same])) {
                         if (count($pictures) >= self::MAX_PICTURES) {
                             continue;
                         }
-                        $index[$key] = 'p'.(count($pictures) + 1);
-                        $pictures[$index[$key]] = ['where' => "page {$page->key} · {$section->type} · {$box['about']}", 'count' => $box['count'], 'wide' => $box['wide'], 'targets' => []];
+                        $index[$same] = 'p'.(count($pictures) + 1);
+                        $pictures[$index[$same]] = ['where' => "page {$page->key} · {$section->type} · {$box['about']}", 'search' => '', 'count' => $box['count'], 'wide' => $box['wide'], 'targets' => []];
                     }
-                    $pictures[$index[$key]]['targets'][] = [$section->id, $box['path']];
+                    $pictures[$index[$same]]['targets'][] = [$section->id, $box['path']];
                 }
             }
         }
 
-        $written = 0;
-        $queries = [];
-        $failure = null;
-        $ask = $pictures;
-        foreach (array_chunk($fields, self::PER_CALL, true) as $chunk) {
-            if (microtime(true) - $started > 45) {
-                break;
-            }
-            try {
-                $answer = $this->ask($site, $description, $chunk, $ask);
-            } catch (Throwable $e) {
-                $failure = $e;
-                Log::warning('Build with AI: writing words failed. '.Str::limit($e->getMessage(), 300));
+        return ['fields' => $fields, 'pictures' => $pictures, 'ask' => $pictures, 'written' => 0, 'tries' => 0];
+    }
 
+    private function apply(Site $site, array $chunk, array $answers, string $description): int
+    {
+        $changes = [];
+        $written = 0;
+        foreach ($answers as $row) {
+            $id = is_array($row) ? ($row['id'] ?? null) : null;
+            if (! is_string($id) || ! isset($chunk[$id])) {
                 continue;
             }
-            foreach ((array) ($answer['pictures'] ?? []) as $row) {
-                if (is_array($row) && is_string($row['id'] ?? null) && is_string($row['search'] ?? null) && isset($pictures[$row['id']])) {
-                    $queries[$row['id']] = $row['search'];
-                }
+            $text = $this->accept($row['text'] ?? null, $chunk[$id]['now'], $description);
+            if ($text === null) {
+                continue;
             }
-            $ask = [];
-            foreach ((array) ($answer['fields'] ?? []) as $row) {
-                $id = is_array($row) ? ($row['id'] ?? null) : null;
-                if (! is_string($id) || ! isset($chunk[$id])) {
-                    continue;
-                }
-                $text = $this->accept($row['text'] ?? null, $chunk[$id]['now'], $description);
-                if ($text === null) {
-                    continue;
-                }
-                foreach ($chunk[$id]['targets'] as [$sectionId, $path]) {
-                    $content = $sections[$sectionId]->content;
-                    Arr::set($content, $path, $text);
-                    $sections[$sectionId]->content = $content;
-                    $written++;
-                }
+            foreach ($chunk[$id]['targets'] as [$sectionId, $path]) {
+                $changes[$sectionId][$path] = $text;
+                $written++;
             }
         }
 
-        // Nothing came back at all: leave the website as it was, so the owner can try again.
-        if ($written === 0 && $failure) {
-            throw $failure;
-        }
-
-        foreach ($sections as $section) {
-            $this->tidy($section, $description);
+        foreach ($site->sections()->get() as $section) {
+            if (! isset($changes[$section->id])) {
+                continue;
+            }
+            $content = $section->content;
+            foreach ($changes[$section->id] as $path => $text) {
+                Arr::set($content, $path, $text);
+            }
+            $section->content = $content;
             $section->save();
+        }
+
+        return $written;
+    }
+
+    private function finish(Site $site, string $description): void
+    {
+        foreach ($site->pages()->with('sections')->get() as $page) {
+            foreach ($page->sections as $section) {
+                if ($page->is_visible && $section->is_visible && ! in_array($section->type, self::FACTS, true)) {
+                    $this->tidy($section, $description);
+                    $section->save();
+                }
+            }
         }
         foreach ($site->pages()->with('sections')->get() as $page) {
             if ($page->key !== 'home' && $page->sections->isNotEmpty() && $page->sections->every(fn (SiteSection $s) => ! $s->is_visible)) {
                 $page->forceFill(['is_visible' => false, 'show_in_menu' => false])->save();
             }
         }
-
-        $plan = [];
-        foreach ($pictures as $id => $picture) {
-            $plan[] = ['search' => $queries[$id] ?? '', 'count' => $picture['count'], 'wide' => $picture['wide'], 'targets' => $picture['targets']];
-        }
-        Cache::put("site-pictures:{$site->id}", $plan, now()->addHour());
         $site->touch();
-
-        return ['written' => $written, 'pictures' => count($plan)];
     }
 
-    /** Fills the picture boxes planned by words() with stock photos. @return int how many boxes got one */
-    public function pictures(Site $site, string $fallback): int
+    /**
+     * Fills picture boxes with free photos, as many as fit in one request. While "more" is true, call it again.
+     *
+     * @return array{filled: int, more: bool}
+     */
+    public function pictures(Site $site, string $fallback): array
     {
-        $plan = (array) Cache::pull("site-pictures:{$site->id}", []);
-        $key = (string) config('pexels.key');
-        if ($key === '' || $plan === []) {
-            return 0;
+        $key = "site-pictures:{$site->id}";
+        $state = Cache::get($key);
+        if (! $state || $state['boxes'] === []) {
+            return ['filled' => 0, 'more' => false];
+        }
+        if (! $this->photos->enabled()) {
+            Log::warning('Build with AI: no photo library has a key, so no pictures were added.');
+
+            return ['filled' => 0, 'more' => false];
         }
 
         $started = microtime(true);
-        $used = [];
-        $found = [];
         $filled = 0;
 
-        foreach ($plan as $box) {
-            if (microtime(true) - $started > 40) {
-                break;
-            }
-            $search = trim(Str::limit(preg_replace('/[^\pL\pN ]+/u', ' ', $box['search'] ?: $fallback), 60, ''));
-            if ($search === '') {
-                continue;
-            }
+        while ($state['boxes'] !== [] && microtime(true) - $started < self::BUDGET) {
+            $box = array_shift($state['boxes']);
             $urls = [];
             try {
-                $orientation = $box['wide'] ? 'landscape' : 'portrait';
-                $found["{$orientation}|{$search}"] ??= (array) Http::withHeaders(['Authorization' => $key])->timeout(8)->acceptJson()
-                    ->get(rtrim((string) config('pexels.base_url'), '/').'/search', ['query' => $search, 'per_page' => 15, 'orientation' => $orientation])
-                    ->json('photos', []);
-                foreach ($found["{$orientation}|{$search}"] as $photo) {
-                    if (count($urls) >= $box['count']) {
+                $wanted = count($state['urls']) >= self::MAX_PHOTOS ? 0 : $box['count'];
+                foreach ($this->phrases($box['search'], $fallback) as $phrase) {
+                    foreach ($this->photos->search($phrase, $box['wide']) as $photo) {
+                        if (count($urls) >= $wanted) {
+                            break;
+                        }
+                        if (isset($state['used'][$photo['id']])) {
+                            continue;
+                        }
+                        $state['used'][$photo['id']] = true;
+                        $source = $this->photos->source($photo);
+                        $url = $source === null ? null : $this->keep($site, $source);
+                        if ($url !== null) {
+                            $urls[] = $url;
+                            $state['urls'][] = $url;
+                        }
+                    }
+                    if (count($urls) >= $wanted) {
                         break;
-                    }
-                    $source = (string) ($photo['src']['large'] ?? '');
-                    if (isset($used[$photo['id'] ?? '']) || parse_url($source, PHP_URL_HOST) !== 'images.pexels.com') {
-                        continue;
-                    }
-                    $used[$photo['id']] = true;
-                    $url = $this->keep($site, $source);
-                    if ($url !== null) {
-                        $urls[] = $url;
                     }
                 }
             } catch (Throwable $e) {
                 report($e);
             }
+            // Enough photos saved already, or nothing found: show one of this website's own again.
+            if ($urls === [] && $state['urls'] !== []) {
+                $urls = [$state['urls'][array_rand($state['urls'])]];
+            }
             if ($urls === []) {
+                Log::warning('Build with AI: no photo found for "'.Str::limit($box['search'], 60).'".');
+
                 continue;
             }
 
@@ -220,17 +279,32 @@ class SiteFinisher
             $filled++;
         }
         $site->touch();
+        Cache::put($key, $state, now()->addHour());
 
-        return $filled;
+        return ['filled' => $filled, 'more' => $state['boxes'] !== []];
+    }
+
+    /** The search words, then simpler ones: free libraries often have nothing for a long phrase. @return list<string> */
+    private function phrases(string $search, string $fallback): array
+    {
+        $clean = fn (string $s) => trim(preg_replace('/\s+/', ' ', preg_replace('/[^\pL\pN ]+/u', ' ', $s)));
+        $words = explode(' ', $clean($search));
+
+        return array_values(array_unique(array_filter([
+            $clean($search),
+            implode(' ', array_slice($words, -2)),
+            $clean($fallback),
+            'office teamwork',
+        ])));
     }
 
     private function keep(Site $site, string $source): ?string
     {
         $image = Http::timeout(8)->get($source);
-        if (! $image->successful() || strlen($image->body()) > 8 * 1024 * 1024) {
+        if (! $image->successful() || strlen($image->body()) > 10 * 1024 * 1024) {
             return null;
         }
-        $tmp = tempnam(sys_get_temp_dir(), 'px');
+        $tmp = tempnam(sys_get_temp_dir(), 'pb');
         file_put_contents($tmp, $image->body());
         try {
             if (@getimagesize($tmp) === false) {
@@ -353,7 +427,8 @@ class SiteFinisher
         - Rewrite EVERY box so it is about this business. Do not keep sample words that belong to another kind of business.
         - Write headlines, introductions, descriptions, services, steps and questions with their answers from what the owner told us.
         - Never invent facts: no prices, numbers, years, phone numbers, emails, links, addresses, people's names, customer quotes, awards or discounts. Return "" only for a box that needs such a fact.
-        - Keep about the same length as the sample. Button words are 1 to 3 words and keep the same action.
+        - Keep about the same length as the sample. Button words are 1 to 3 words that suit this business; no shop words unless it sells goods.
+        - Each page needs its own wording: never give two boxes the same sentence, and rows in one list must each describe their own item.
         - Plain, warm, simple English. No emojis, no hashtags, never use [brackets].
         - Rows numbered 1, 2, 3 must each say something different.
 
@@ -397,8 +472,13 @@ class SiteFinisher
                 return null;
             }
         }
+        $text = Str::limit($text, (int) max(80, min(700, mb_strlen($now) * 2 + 60)), '');
 
-        return Str::limit($text, (int) max(80, min(700, mb_strlen($now) * 2 + 60)), '');
+        // Some boxes sit beside other words ("We care about " …): keep the space they had.
+        preg_match('/^\s*/', $now, $before);
+        preg_match('/\s*$/', $now, $after);
+
+        return $before[0].$text.$after[0];
     }
 
     /** Takes out what is still a hint, and rows or sections that are empty without it. */

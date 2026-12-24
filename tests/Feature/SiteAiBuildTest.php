@@ -10,7 +10,7 @@ uses(RefreshDatabase::class);
 
 function sabFake(array $brief, array $layout): void
 {
-    config(['eventai.groq_key' => 'test-key', 'pexels.key' => null]);
+    config(['eventai.groq_key' => 'test-key', 'pexels.key' => null, 'pixabay.key' => null]);
     Http::fake(['api.groq.com/*' => Http::sequence()
         ->push(['choices' => [['message' => ['content' => json_encode($brief)]]]])
         ->push(['choices' => [['message' => ['content' => json_encode($layout)]]]])]);
@@ -90,7 +90,7 @@ it('writes the words with Groq, category names included', function () {
 
 it('finishes a new website: words written, hints gone', function () {
     Sanctum::actingAs($user = User::factory()->create());
-    config(['eventai.groq_key' => 'test-key', 'pexels.key' => null]);
+    config(['eventai.groq_key' => 'test-key', 'pexels.key' => null, 'pixabay.key' => null]);
     Http::fake(['api.groq.com/*' => function ($request) {
         preg_match_all('/^\\s*(f\\d+) \\(/m', $request->data()['messages'][0]['content'], $ids);
         $fields = array_map(fn ($id) => ['id' => $id, 'text' => 'Fresh words'], $ids[1]);
@@ -114,4 +114,44 @@ it('finishes a new website: words written, hints gone', function () {
             expect(json_encode($section->content))->not->toMatch('/\\[[A-Za-z@5]/');
         }
     }
+});
+
+it('adds pages until there are as many as asked for', function () {
+    $plan = app(\App\Services\Ai\SiteBuilderPlan::class);
+    expect($plan->pagesAsked('A tech company website with at least 10 pages.'))->toBe(10)
+        ->and($plan->pagesAsked('A website for my salon.'))->toBe(0);
+
+    $design = ['types' => ['hero', 'pricing', 'about', 'gallery', 'steps', 'faq', 'booking', 'contact', 'cta', 'text']];
+    $pages = $plan->pad(['pages' => [['key' => 'home', 'sections' => [['ref' => 's1']]]]], $design, 10)['pages'];
+
+    expect($pages)->toHaveCount(10);
+});
+
+it('puts Pixabay photos in the picture boxes', function () {
+    Sanctum::actingAs($user = User::factory()->create());
+    \Illuminate\Support\Facades\Storage::fake('public');
+    config(['pixabay.key' => 'test-key', 'pexels.key' => null]);
+
+    $image = imagecreatetruecolor(40, 30);
+    ob_start();
+    imagejpeg($image);
+    $jpeg = (string) ob_get_clean();
+    Http::fake([
+        'pixabay.com/api*' => Http::response(['totalHits' => 1, 'hits' => [['id' => 7, 'largeImageURL' => 'https://pixabay.com/get/a.jpg']]]),
+        'pixabay.com/get/*' => Http::response($jpeg),
+    ]);
+
+    $site = new Site(['template_key' => 'studio', 'mode' => 'light', 'title' => 'Radius']);
+    $site->user_id = $user->id;
+    $site->save();
+    $page = $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
+    $section = $page->sections()->create(['type' => 'about', 'variant' => 'split', 'position' => 0, 'content' => ['title' => 'About', 'photo' => ''], 'settings' => []]);
+
+    \Illuminate\Support\Facades\Cache::put("site-built:{$site->id}", 'office', 600);
+    \Illuminate\Support\Facades\Cache::put("site-pictures:{$site->id}", ['boxes' => [['search' => 'office', 'count' => 1, 'wide' => true, 'targets' => [[$section->id, 'photo']]]], 'used' => [], 'urls' => []], 600);
+
+    $this->postJson('/api/me/site/ai-finish', ['description' => 'Radius builds software for businesses.', 'step' => 'pictures'])
+        ->assertOk()->assertJsonPath('count', 1)->assertJsonPath('more', false);
+
+    expect($section->fresh()->content['photo'])->toContain('sites/');
 });

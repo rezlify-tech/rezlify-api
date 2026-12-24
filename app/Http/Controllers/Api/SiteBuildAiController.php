@@ -81,8 +81,11 @@ class SiteBuildAiController extends Controller
         // The website exists from here on. If arranging fails, the owner still has the chosen design.
         try {
             [$outline, $choices, $refs] = $plan->describe($site, $design);
-            $layout = $architect->layout($data['description'], $outline, $choices);
+            $pages = $plan->pagesAsked($data['description']);
+            $layout = $architect->layout($data['description'], $outline, $choices, $pages);
+            $layout = $plan->pad($layout, $design, $pages);
             DB::transaction(fn () => $plan->arrange($site, $layout, $refs, $design));
+            $plan->orderMenu($site);
         } catch (Throwable $e) {
             report($e);
         }
@@ -123,10 +126,12 @@ class SiteBuildAiController extends Controller
         abort_unless(Cache::has("site-built:{$site->id}"), 409, 'This website was built a while ago. Edit it in the builder.');
 
         if ($data['step'] === 'pictures') {
-            $count = $finisher->pictures($site, (string) Cache::get("site-built:{$site->id}"));
-            Cache::forget("site-built:{$site->id}");
+            $result = $finisher->pictures($site, (string) Cache::get("site-built:{$site->id}"));
+            if (! $result['more']) {
+                Cache::forget("site-built:{$site->id}");
+            }
 
-            return response()->json(['data' => $site->fresh()->present(), 'count' => $count]);
+            return response()->json(['data' => $site->fresh()->present(), 'count' => $result['filled'], 'more' => $result['more']]);
         }
 
         try {
@@ -136,7 +141,7 @@ class SiteBuildAiController extends Controller
             abort(503, "We couldn't write the words just now. Use \"Fill with AI\" in the builder in a few minutes.");
         }
 
-        return response()->json(['data' => $site->fresh()->present(), 'count' => $result['written']]);
+        return response()->json(['data' => $site->fresh()->present(), 'count' => $result['written'], 'more' => $result['more']]);
     }
 
     /** Where the pictures and rows of each look are, as the builder knows them. Only simple, small values are kept. */

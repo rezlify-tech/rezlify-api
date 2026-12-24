@@ -86,7 +86,8 @@ class SiteArchitect
     {
         $kind = $brief['business_kind'] ?? '';
         $category = SiteTemplates::category((string) ($brief['template_key'] ?? ''));
-        $wrong = ($kind === 'company' && $category !== null && $category !== 'Services')
+        // Studio is the general design for a company; the other Services designs are made for particular trades.
+        $wrong = ($kind === 'company' && $category !== null)
             || ($kind === 'service' && in_array($category, ['Store', 'Food & drink'], true));
         if ($wrong) {
             $brief['template_key'] = 'studio';
@@ -99,8 +100,10 @@ class SiteArchitect
      * @param  string  $outline  the pages and sections the design starts with
      * @param  string  $choices  the kinds of section and looks that may be used
      */
-    public function layout(string $description, string $outline, string $choices): array
+    public function layout(string $description, string $outline, string $choices, int $pages = 0): array
     {
+        $count = $pages > 0 ? "The owner asked for at least {$pages} pages: return at least {$pages}, each with its own purpose." : 'Keep only pages that are useful to this owner: usually 3 to 6.';
+
         $prompt = <<<TXT
         You arrange the pages of a website in a website builder, for this owner:
         {$description}
@@ -114,7 +117,7 @@ class SiteArchitect
         Return the pages the website should have, in menu order, each with its sections from top to bottom.
 
         Rules:
-        - Keep "home" first. Keep only pages that are useful to this owner: usually 3 to 6.
+        - Keep "home" first. {$count}
         - To keep a section give its "ref" (like s4). To add one, give its "type" and no ref.
         - Choose the "look" of each section from the list for its type. Vary the looks so this website does not feel like every other one.
         - A home page has 4 to 8 sections and starts with a hero.
