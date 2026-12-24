@@ -12,6 +12,22 @@ use Throwable;
  */
 class FreePhotos
 {
+    /** Tags that mean a picture of an animal or the wild. Left out unless the search asks for them. */
+    private const ANIMALS = [
+        'animal', 'animals', 'wildlife', 'safari', 'zoo', 'mammal', 'bird', 'birds', 'parrot', 'elephant', 'elephants', 'lion', 'lions',
+        'giraffe', 'zebra', 'monkey', 'ape', 'gorilla', 'mongoose', 'meerkat', 'reptile', 'insect', 'butterfly', 'savanna', 'savannah',
+        'rhino', 'hippo', 'cheetah', 'leopard', 'buffalo', 'antelope', 'crocodile', 'snake', 'lizard', 'penguin',
+    ];
+
+    /** Words in a search that mean animals are wanted: a vet, a farm, a pet shop. */
+    private const ANIMAL_SEARCHES = ['pet', 'pets', 'vet', 'veterinary', 'farm', 'farming', 'poultry', 'livestock', 'fish', 'dog', 'dogs', 'cat', 'cats', 'chicken'];
+
+    /** Tags that mean there is a person in the picture. */
+    private const PEOPLE = [
+        'woman', 'women', 'man', 'men', 'girl', 'boy', 'people', 'person', 'businessman', 'businesswoman', 'child', 'children', 'family',
+        'lady', 'guy', 'student', 'students', 'team', 'female', 'male', 'portrait', 'model', 'face',
+    ];
+
     public function __construct(private PexelsPhotos $pexels) {}
 
     public function enabled(): bool
@@ -76,8 +92,8 @@ class FreePhotos
     }
 
     /**
-     * Drops drawings of symbols and, for a search that asks for African scenes, pictures tagged as somewhere else;
-     * those tagged African come first.
+     * Drops drawings of symbols, animals the search did not ask for and, for a search that asks for African scenes,
+     * pictures tagged as somewhere else; pictures of people tagged African come first.
      *
      * @param  list<array<string, mixed>>  $hits
      * @return list<array<string, mixed>>
@@ -89,6 +105,11 @@ class FreePhotos
         if ($local) {
             $unwanted = [...$unwanted, 'asia', 'asian', 'china', 'chinese', 'japan', 'japanese', 'india', 'indian', 'korea', 'korean', 'vietnam', 'thailand'];
         }
+        $asked = preg_split('/[^a-z]+/', strtolower($phrase), -1, PREG_SPLIT_NO_EMPTY);
+        $wantsAnimals = array_intersect($asked, [...self::ANIMALS, ...self::ANIMAL_SEARCHES]) !== [];
+        if (! $wantsAnimals) {
+            $unwanted = [...$unwanted, ...self::ANIMALS];
+        }
         $first = [];
         $rest = [];
         foreach ($hits as $hit) {
@@ -97,7 +118,10 @@ class FreePhotos
             if (array_intersect($words, $unwanted) !== []) {
                 continue;
             }
-            if ($local && preg_match('/\bafrican?\b|\bblack (woman|man|girl|boy|people)\b/', $tags)) {
+            // "Africa" alone is also how a landscape is tagged, so only a picture of people moves to the front.
+            $person = preg_match('/\bblack (woman|man|girl|boy|people)\b/', $tags) === 1
+                || (preg_match('/\bafrican?\b/', $tags) === 1 && array_intersect($words, self::PEOPLE) !== []);
+            if ($local && $person) {
                 $first[] = $hit;
             } else {
                 $rest[] = $hit;
