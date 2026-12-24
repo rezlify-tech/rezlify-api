@@ -28,6 +28,21 @@ class PublicEventController extends Controller
         return response()->json(['slug' => $event->slug]);
     }
 
+    /** GET /api/signup-cards?slugs=a,b  The events and forms a website shows, in the order asked for, while they still take people. */
+    public function cards(Request $request): JsonResponse
+    {
+        $asked = is_string($request->query('slugs')) ? $request->query('slugs') : '';
+        $slugs = array_slice(array_values(array_unique(array_filter(explode(',', $asked), fn (string $s) => preg_match('/^[a-z0-9-]{3,90}$/', $s) === 1))), 0, 12);
+        if ($slugs === []) {
+            return response()->json(['data' => []]);
+        }
+
+        $found = EventPage::query()->with('tickets')->whereIn('slug', $slugs)->where('status', 'open')->where('kind', '!=', 'flyer')->whereNull('suspended_at')->get()->keyBy('slug');
+        $cards = collect($slugs)->map(fn (string $s) => $found->get($s))->filter(fn (?EventPage $e) => $e !== null && ! $e->isOver())->map(fn (EventPage $e) => $e->publicData())->values();
+
+        return response()->json(['data' => $cards])->header('Cache-Control', 'public, max-age=60');
+    }
+
     public function show(string $slug): JsonResponse
     {
         return response()->json(['data' => $this->find($slug)->publicData()]);

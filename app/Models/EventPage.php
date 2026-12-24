@@ -102,6 +102,14 @@ class EventPage extends Model
         })->exists();
     }
 
+    /** Past its day, or closed to new people for good: a website stops showing it. A full event is not over. */
+    public function isOver(): bool
+    {
+        $end = $this->ends_at ?? $this->starts_at?->copy()->endOfDay();
+
+        return (bool) ($this->closes_at?->isPast() || $end?->isPast());
+    }
+
     /** What anyone with the link may see. */
     public function publicData(): array
     {

@@ -10,6 +10,7 @@ class SiteSectionTypes
         'team', 'pricing', 'stats', 'logos', 'steps', 'cta', 'text', 'map', 'sermons', 'ministries',
         'listings', 'menu', 'footer', 'booking',
         'categories', 'promos', 'sale', 'books', 'albums', 'social', 'signup',
+        'rsvp', 'form',
     ];
 
     /**

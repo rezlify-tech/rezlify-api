@@ -18,7 +18,7 @@ class SiteCarryOver
     /** Kinds of section every design can show, whether or not its starter pages use them. */
     private const SHOWABLE = [
         'hero', 'about', 'services', 'products', 'gallery', 'reviews', 'team', 'pricing', 'stats', 'steps',
-        'events', 'give', 'faq', 'contact', 'map', 'cta', 'text', 'booking', 'menu',
+        'events', 'give', 'faq', 'contact', 'map', 'cta', 'text', 'booking', 'menu', 'rsvp', 'form',
     ];
 
     /**
