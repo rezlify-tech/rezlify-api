@@ -19,7 +19,7 @@ class SiteSectionTypes
      */
     public const RESERVED_NAMES = [
         // Our own addresses and apps
-        'www', 'api', 'app', 'apps', 'admin', 'staff', 'meet', 'studio', 'hub', 'dashboard', 'portal', 'console', 'rezlify', 'static', 'cdn', 'assets', 'img', 'images', 'files', 'media',
+        'www', 'api', 'app', 'apps', 'admin', 'staff', 'meet', 'studio', 'events', 'hub', 'dashboard', 'portal', 'console', 'rezlify', 'static', 'cdn', 'assets', 'img', 'images', 'files', 'media',
         // Pages and services on the marketplace
         'account', 'login', 'signin', 'signup', 'register', 'auth', 'billing', 'pay', 'payments', 'checkout', 'shop', 'store', 'shops', 'help', 'support', 'blog', 'docs', 'status', 'security', 'safety', 'verify', 'about', 'contact', 'terms', 'privacy', 'pricing',
         // Mail and server names

@@ -671,3 +671,12 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,short-check'])->get('/me/shor
 
 // Fill with AI: a draft event or form from a flyer and a few words.
 Route::middleware(['auth:sanctum', 'throttle:5,1,event-ai-fill'])->post('/me/event-ai-fill', [\App\Http\Controllers\Api\EventAiController::class, 'fill']);
+
+// Anyone can check a ticket code. Door staff use their link's secret instead of a sign-in.
+Route::get('/tickets/{code}/check', [\App\Http\Controllers\Api\TicketCheckController::class, 'show'])->where('code', '[A-Za-z0-9]{10}')->middleware('throttle:600,1,get-tickets-check');
+Route::get('/door/list', [\App\Http\Controllers\Api\DoorController::class, 'list'])->middleware('throttle:1200,1,get-door-list');
+Route::post('/door/scans', [\App\Http\Controllers\Api\DoorController::class, 'scans'])->middleware('throttle:1200,1,post-door-scans');
+Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+    Route::post('/me/events/{id}/door', [\App\Http\Controllers\Api\DoorController::class, 'store'])->where('id', '[0-9A-Za-z]{26}');
+    Route::delete('/me/events/{id}/door', [\App\Http\Controllers\Api\DoorController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
+});

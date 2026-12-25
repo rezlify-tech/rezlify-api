@@ -187,6 +187,7 @@ class EventPage extends Model
             'sender_name' => $this->sender_name,
             'reply_to' => $this->reply_to,
             'thanks_message' => $this->thanks_message,
+            'door_token' => $this->door_token,
             'redirect_url' => $this->redirect_url,
             'redirect_label' => $this->redirect_label,
             'money' => [

@@ -92,7 +92,7 @@ class EventController extends Controller
         abort_if(EventPage::query()->where('user_id', $request->user()->id)->count() >= self::PER_PERSON, 422, 'You have reached 100 forms and events. Delete an old draft first.');
 
         $copy = DB::transaction(function () use ($old) {
-            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at', 'refunded_all_at', 'flyers_made', 'short_code', 'flyer_clean_at']);
+            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at', 'refunded_all_at', 'door_token', 'flyers_made', 'short_code', 'flyer_clean_at']);
             $copy->slug = $this->newSlug($old->title);
             $copy->status = 'draft';
             $copy->registrations_count = 0;
