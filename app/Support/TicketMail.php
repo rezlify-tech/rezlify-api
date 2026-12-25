@@ -12,7 +12,11 @@ class TicketMail
 {
     public static function send(EventPage $event, EventRegistration $registration, string $text, \Closure $address, bool $paid = false): void
     {
-        $html = view('emails.ticket', self::data($event, $registration, $paid))->render();
+        $data = self::data($event, $registration, $paid);
+        if ($data['refundBy']) {
+            $text .= "\nYou can ask for a refund until {$data['refundBy']}: {$data['link']}\n";
+        }
+        $html = view('emails.ticket', $data)->render();
 
         Mail::send(['html' => new HtmlString($html), 'raw' => $text], [], $address);
     }
@@ -38,12 +42,15 @@ class TicketMail
         $when = $event->starts_at?->copy()->timezone('Africa/Lagos')->format('D j M Y, g:i A');
         $where = $event->is_online ? 'Online' : collect([$event->venue, $event->city])->filter()->implode(', ');
 
+        $order = $paid ? \App\Models\EventOrder::query()->where('event_registration_id', $registration->id)->where('status', \App\Models\EventOrder::PAID)->first() : null;
+
         $others = $form ? collect() : EventRegistration::query()->where('booked_with', $registration->id)->orderBy('id')->get()
             ->map(fn ($o) => ['name' => $o->name, 'code' => $o->code, 'link' => "{$page}?t={$o->code}"]);
 
         return [
             'form' => $form,
             'paid' => $paid,
+            'refundBy' => $order && $order->refundOpen($event) ? $order->refundDeadline($event)->copy()->timezone('Africa/Lagos')->format('D j M Y, g:i A') : null,
             'accent' => $accent,
             'onAccent' => $onAccent,
             'ink' => $ink,

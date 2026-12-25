@@ -11,7 +11,7 @@ class EventRegistration extends Model
 
     protected function casts(): array
     {
-        return ['answers' => 'array', 'wants_updates' => 'boolean', 'checked_in_at' => 'datetime'];
+        return ['answers' => 'array', 'wants_updates' => 'boolean', 'checked_in_at' => 'datetime', 'cancelled_at' => 'datetime'];
     }
 
     public function event(): BelongsTo

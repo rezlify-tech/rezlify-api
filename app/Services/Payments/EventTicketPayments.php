@@ -75,6 +75,7 @@ class EventTicketPayments
             $n = 1 + count($others);
             $full = ! $ticket
                 || $event->isStopped()
+                || ($event->refunded_all_at !== null && $locked->created_at->lte($event->refunded_all_at))
                 || ($event->capacity !== null && $event->registrations_count + $n > $event->capacity)
                 || ($ticket->capacity !== null && $ticket->registrations_count + $n > $ticket->capacity);
             if ($full) {
@@ -109,7 +110,7 @@ class EventTicketPayments
                 'status' => EventOrder::PAID,
                 'paid_at' => now(),
                 'event_registration_id' => $registration->id,
-                'release_at' => $this->releaseAt($event),
+                'release_at' => $this->holdForRefunds($locked, $event, $this->releaseAt($event)),
             ] + EventOrder::split($locked->amount, $fees));
 
             return $registration;
@@ -122,6 +123,19 @@ class EventTicketPayments
                 \App\Services\EventConfirmation::sendToOthers($event, $registration);
             }
         }
+    }
+
+    /** Money a buyer may still ask for is never sent to the organiser. */
+    private function holdForRefunds(EventOrder $order, EventPage $event, $release)
+    {
+        if ($order->refund_days === null) {
+            return $release;
+        }
+        $until = $event->kind === 'event' && $event->starts_at
+            ? $event->starts_at->copy()->subDays($order->refund_days)
+            : now()->addDays($order->refund_days);
+
+        return $until->gt($release) ? $until : $release;
     }
 
     private function releaseAt(EventPage $event)
@@ -164,7 +178,7 @@ class EventTicketPayments
             \App\Support\TicketMail::send(
                 $event,
                 $registration,
-                "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event.\n".\App\Services\EventConfirmation::others($event, $registration),
+                "Hello {$registration->name},\n\nYour payment is confirmed. You're going to {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event. You may be asked for a valid ID before you are let in.\n".\App\Services\EventConfirmation::others($event, $registration),
                 fn ($message) => \App\Services\EventConfirmation::dress($message->to($registration->email)->subject("Your ticket: {$title}"), $event),
                 true,
             );

@@ -24,7 +24,8 @@ class EventTicketPayouts
         $this->settleProcessing();
 
         $due = fn () => EventOrder::query()->where('status', EventOrder::PAID)->whereNull('event_payout_id')
-            ->where('organiser_amount', '>', 0)->where('release_at', '<=', now());
+            ->where('organiser_amount', '>', 0)->where('release_at', '<=', now())
+            ->where(fn ($q) => $q->whereNull('refund_requested_at')->orWhereNotNull('refund_declined_at'));
 
         foreach ($due()->distinct()->pluck('event_page_id') as $eventId) {
             $event = EventPage::query()->find($eventId);
@@ -34,7 +35,8 @@ class EventTicketPayouts
 
             // Gather the sales and tie them to one payout together, so none is ever paid twice.
             DB::transaction(function () use ($due, $event) {
-                $orders = $due()->where('event_page_id', $event->id)->lockForUpdate()->get();
+                $orders = $due()->where('event_page_id', $event->id)->lockForUpdate()->get()
+                    ->reject(fn (EventOrder $o) => $o->refundOpen($event));
                 if ($orders->isEmpty()) {
                     return;
                 }
@@ -91,7 +93,13 @@ class EventTicketPayouts
 
         $reference = 'rzev-'.$payout->id.'-'.now()->format('ymdHis');
         $reason = 'Rezlify event tickets';
-        $payout->forceFill(['payout_account_id' => $account->id, 'status' => EventPayout::PROCESSING, 'provider_reference' => $reference, 'failure_reason' => null])->save();
+        // Claimed only if a refund hasn't changed the sum since it was read.
+        $claimed = EventPayout::query()->whereKey($payout->id)->where('status', EventPayout::FAILED)->where('amount', $payout->amount)
+            ->update(['payout_account_id' => $account->id, 'status' => EventPayout::PROCESSING, 'provider_reference' => $reference, 'failure_reason' => null]);
+        if ($claimed !== 1) {
+            return;
+        }
+        $payout->refresh();
 
         try {
             $result = $this->viaPaystack()

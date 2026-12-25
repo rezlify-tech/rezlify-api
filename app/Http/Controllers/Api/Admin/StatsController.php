@@ -175,7 +175,7 @@ class StatsController extends Controller
             $unpaid = (int) \App\Models\EventOrder::query()->where('status', \App\Models\EventOrder::PAID)
                 ->where(fn ($q) => $q->whereNull('event_payout_id')->orWhereHas('payout', fn ($p) => $p->where('status', '!=', \App\Models\EventPayout::SUCCESSFUL)))
                 ->sum('organiser_amount');
-            $due = (int) \App\Models\EventOrder::query()->where('status', \App\Models\EventOrder::REFUND_DUE)->sum('amount');
+            $due = (int) \App\Models\EventOrder::query()->where('status', \App\Models\EventOrder::REFUND_DUE)->sum(\Illuminate\Support\Facades\DB::raw('coalesce(refund_amount, amount)'));
             $current[] = ['key' => 'eventsHeld', 'label' => 'Ticket and form money not yet paid out', 'unit' => 'naira', 'value' => intdiv($unpaid + $due, 100)];
         }
 

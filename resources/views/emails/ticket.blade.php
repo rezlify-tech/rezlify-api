@@ -30,13 +30,18 @@
 <tr><td align="center" style="padding:20px 22px 22px;">
 <img src="{{ $qr }}" alt="QR code for ticket {{ $code }}" width="180" height="180" style="display:block;width:180px;height:180px;margin:0 auto;border:0;">
 <div style="font-size:18px;font-weight:bold;letter-spacing:3px;margin-top:8px;">{{ $code }}</div>
-<div style="font-size:13px;color:#5d6b64;margin:2px 0 16px;">Show this at the entrance</div>
+<div style="font-size:13px;color:#5d6b64;margin:2px 0 16px;">Show this at the entrance. You may be asked for a valid ID.</div>
 <a href="{{ $link }}" style="display:block;background:{{ $accent }};color:{{ $onAccent }};text-decoration:none;font-weight:bold;font-size:15px;border-radius:10px;padding:14px;">Open and save your ticket</a>
 @if ($join)<a href="{{ $join }}" style="display:block;color:{{ $ink }};font-weight:bold;font-size:14px;margin-top:14px;">Join online</a>@endif
 </td></tr>
 @endunless
 </table>
 </td></tr>
+@if ($refundBy)
+<tr><td align="center" style="padding:14px 10px 0;font-size:13px;line-height:1.6;color:#5d6b64;">
+You can <a href="{{ $link }}" style="color:{{ $ink }};font-weight:bold;">ask for a refund</a> until {{ $refundBy }}.
+</td></tr>
+@endif
 @if ($others->isNotEmpty())
 <tr><td style="padding:14px 0 0;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #d9dedb;border-radius:14px;">

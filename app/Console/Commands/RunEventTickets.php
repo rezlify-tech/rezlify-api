@@ -24,7 +24,7 @@ class RunEventTickets extends Command
 
             foreach (EventOrder::query()->where('status', EventOrder::REFUND_DUE)->limit(50)->get() as $order) {
                 try {
-                    $paystack->refund($order->reference, $order->amount);
+                    $paystack->refund($order->reference, $order->refund_amount ?? $order->amount);
                     $order->update(['status' => EventOrder::REFUNDED, 'refunded_at' => now()]);
                 } catch (PaymentUnavailable $e) {
                     report($e);

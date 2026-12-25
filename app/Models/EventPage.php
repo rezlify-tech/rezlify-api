@@ -19,10 +19,10 @@ class EventPage extends Model
 
     protected $fillable = [
         'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'sender_name', 'reply_to', 'short_code', 'group_fields', 'max_per_booking', 'contact_phone', 'subtitle', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
-        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email', 'one_per_person',
+        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email', 'one_per_person', 'refunds', 'refund_days',
     ];
 
-    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0, 'send_email' => true, 'one_per_person' => false];
+    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0, 'send_email' => true, 'one_per_person' => false, 'refunds' => false, 'refund_days' => 3];
 
     protected function casts(): array
     {
@@ -33,6 +33,9 @@ class EventPage extends Model
             'flyer_on' => 'boolean',
             'send_email' => 'boolean',
             'one_per_person' => 'boolean',
+            'refunds' => 'boolean',
+            'refund_days' => 'integer',
+            'refunded_all_at' => 'datetime',
             'is_online' => 'boolean',
             'flyer_config' => 'array',
             'flyers_made' => 'integer',
@@ -96,7 +99,7 @@ class EventPage extends Model
             return false;
         }
 
-        return $this->registrations()->where(function ($q) use ($email, $phone) {
+        return $this->registrations()->whereNull('cancelled_at')->where(function ($q) use ($email, $phone) {
             if ($email) {
                 $q->orWhere('email', $email);
             }
@@ -161,6 +164,7 @@ class EventPage extends Model
             'flyer_when' => $this->flyer_when,
             'send_email' => $this->send_email,
             'one_per_person' => $this->one_per_person,
+            'refunds' => $this->refunds ? ['days' => (int) $this->refund_days] : null,
         ];
     }
 
@@ -186,6 +190,9 @@ class EventPage extends Model
             'redirect_url' => $this->redirect_url,
             'redirect_label' => $this->redirect_label,
             'money' => [
+                'refunds_waiting' => (int) EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)->whereNotNull('refund_requested_at')->whereNull('refund_declined_at')->count(),
+                'refundable' => (int) EventOrder::query()->where('event_page_id', $this->id)->where('status', EventOrder::PAID)
+                    ->where(fn ($q) => $q->whereNull('event_payout_id')->orWhereHas('payout', fn ($p) => $p->where('status', EventPayout::FAILED)))->count(),
                 'fee_percent' => (float) AppSettings::get('event_ticket_fee_percent'),
                 'fee_payer' => AppSettings::get('event_ticket_fee_payer'),
                 'release_when' => AppSettings::get('event_release_when'),

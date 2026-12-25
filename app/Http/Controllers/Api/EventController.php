@@ -92,7 +92,7 @@ class EventController extends Controller
         abort_if(EventPage::query()->where('user_id', $request->user()->id)->count() >= self::PER_PERSON, 422, 'You have reached 100 forms and events. Delete an old draft first.');
 
         $copy = DB::transaction(function () use ($old) {
-            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at', 'flyers_made', 'short_code', 'flyer_clean_at']);
+            $copy = $old->replicate(['slug', 'starts_at', 'ends_at', 'closes_at', 'status', 'registrations_count', 'suspended_at', 'refunded_all_at', 'flyers_made', 'short_code', 'flyer_clean_at']);
             $copy->slug = $this->newSlug($old->title);
             $copy->status = 'draft';
             $copy->registrations_count = 0;
@@ -179,8 +179,11 @@ class EventController extends Controller
             })
             ->orderByDesc('id')->paginate(50);
 
+        $orders = EventOrder::query()->whereIn('event_registration_id', collect($page->items())->pluck('id'))
+            ->whereIn('status', [EventOrder::PAID, EventOrder::REFUND_DUE, EventOrder::REFUNDED])->with('payout')->get()->keyBy('event_registration_id');
+
         return response()->json([
-            'data' => collect($page->items())->map(fn (EventRegistration $r) => $this->row($r)),
+            'data' => collect($page->items())->map(fn (EventRegistration $r) => $this->row($r) + ['payment' => $this->payment($orders->get($r->id))]),
             'total' => $page->total(),
             'page' => $page->currentPage(),
             'last_page' => $page->lastPage(),
@@ -197,7 +200,7 @@ class EventController extends Controller
         return response()->streamDownload(function () use ($event, $questions) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            $head = array_merge(['Name', 'Email', 'Phone', 'Ticket', 'Code', 'Registered', 'Checked in', 'Wants updates'], array_column($questions, 'label'));
+            $head = array_merge(['Name', 'Email', 'Phone', 'Ticket', 'Code', 'Registered', 'Checked in', 'Wants updates', 'Refunded'], array_column($questions, 'label'));
             fputcsv($out, array_map([$this, 'cell'], $head));
 
             $event->registrations()->with('ticket')->chunkById(500, function ($rows) use ($out, $questions) {
@@ -205,7 +208,7 @@ class EventController extends Controller
                     $line = [$r->name, $r->email, $r->phone, $r->ticket?->name, $r->code,
                         $r->created_at?->timezone('Africa/Lagos')->format('Y-m-d H:i'),
                         $r->checked_in_at?->timezone('Africa/Lagos')->format('Y-m-d H:i'),
-                        $r->wants_updates ? 'Yes' : 'No'];
+                        $r->wants_updates ? 'Yes' : 'No', $r->cancelled_at ? 'Yes' : 'No'];
                     foreach ($questions as $q) {
                         $answer = $r->answers[$q['id']] ?? '';
                         $line[] = is_array($answer) ? implode('; ', $answer) : $answer;
@@ -225,9 +228,10 @@ class EventController extends Controller
 
         $registration = $event->registrations()->with('ticket')->where('code', Str::upper(trim($data['code'])))->first();
         abort_if($registration === null, 404, 'That ticket is not for this event.');
+        abort_if($registration->cancelled_at !== null, 422, 'This ticket was refunded. Do not let them in.');
 
         // Only one of two phones scanning the same ticket gets "welcome".
-        $first = EventRegistration::query()->whereKey($registration->id)->whereNull('checked_in_at')->update(['checked_in_at' => now()]) === 1;
+        $first = EventRegistration::query()->whereKey($registration->id)->whereNull('checked_in_at')->whereNull('cancelled_at')->update(['checked_in_at' => now()]) === 1;
 
         return response()->json(['first_time' => $first, 'data' => $this->row($registration->refresh())]);
     }
@@ -251,7 +255,25 @@ class EventController extends Controller
             'answers' => (object) ($r->answers ?? []),
             'code' => $r->code,
             'checked_in_at' => $r->checked_in_at?->toIso8601String(),
+            'refunded' => $r->cancelled_at !== null,
             'created_at' => $r->created_at?->toIso8601String(),
+        ];
+    }
+
+    /** What the organiser can see and do about one person's payment. */
+    private function payment(?EventOrder $order): ?array
+    {
+        if (! $order) {
+            return null;
+        }
+        $paid = $order->status === EventOrder::PAID;
+
+        return [
+            'id' => $order->id,
+            'paid_naira' => (int) $order->amount / 100,
+            'refund_naira' => ($order->refund_amount ?? \App\Services\Payments\EventRefunds::amount($order)) / 100,
+            'refundable' => $paid && (! $order->event_payout_id || $order->payout?->status === \App\Models\EventPayout::FAILED),
+            'state' => ! $paid ? 'refunded' : ($order->refund_declined_at ? 'declined' : ($order->refund_requested_at ? 'waiting' : 'paid')),
         ];
     }
 
@@ -348,6 +370,8 @@ class EventController extends Controller
             'flyer_on' => ['sometimes', 'boolean'],
             'send_email' => ['sometimes', 'boolean'],
             'one_per_person' => ['sometimes', 'boolean'],
+            'refunds' => ['sometimes', 'boolean'],
+            'refund_days' => ['sometimes', Rule::in([1, 3, 7])],
             'flyer_when' => ['sometimes', Rule::in(['after', 'both'])],
             'flyer_config' => ['sometimes', 'nullable', 'array'],
             'flyer_config.photo.x' => ['required_with:flyer_config', 'numeric', 'between:0,1'],

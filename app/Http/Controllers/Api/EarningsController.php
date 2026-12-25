@@ -47,8 +47,10 @@ class EarningsController extends Controller
         $ticketPayouts = fn () => \App\Models\EventPayout::query()->where('user_id', $user->id);
         $notSent = fn () => $ticketSales()->whereDoesntHave('payout', fn ($p) => $p->where('status', 'successful'));
         $events = [
-            'waiting' => (int) $notSent()->where('release_at', '>', now())->sum('organiser_amount'),
-            'on_its_way' => (int) $notSent()->where('release_at', '<=', now())->sum('organiser_amount'),
+            'waiting' => (int) $notSent()->where(fn ($q) => $q->where('release_at', '>', now())
+                ->orWhere(fn ($w) => $w->whereNotNull('refund_requested_at')->whereNull('refund_declined_at')))->sum('organiser_amount'),
+            'on_its_way' => (int) $notSent()->where('release_at', '<=', now())
+                ->where(fn ($q) => $q->whereNull('refund_requested_at')->orWhereNotNull('refund_declined_at'))->sum('organiser_amount'),
             'paid_out' => (int) $ticketPayouts()->where('status', 'successful')->sum('amount'),
         ];
 

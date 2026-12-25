@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\AppSettings;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -25,6 +26,7 @@ class EventOrder extends Model
     protected $fillable = [
         'event_page_id', 'event_ticket_type_id', 'event_registration_id', 'event_payout_id', 'name', 'email', 'phone', 'answers', 'wants_updates',
         'reference', 'quantity', 'people', 'amount', 'provider_fee', 'rezlify_fee', 'organiser_amount', 'status', 'paid_at', 'release_at', 'refunded_at',
+        'refund_days', 'refund_requested_at', 'refund_reason', 'refund_declined_at', 'refund_amount',
     ];
 
     protected function casts(): array
@@ -32,6 +34,7 @@ class EventOrder extends Model
         return [
             'answers' => 'array', 'people' => 'array', 'quantity' => 'integer', 'wants_updates' => 'boolean', 'amount' => 'integer', 'provider_fee' => 'integer', 'rezlify_fee' => 'integer',
             'organiser_amount' => 'integer', 'paid_at' => 'datetime', 'release_at' => 'datetime', 'refunded_at' => 'datetime',
+            'refund_days' => 'integer', 'refund_requested_at' => 'datetime', 'refund_declined_at' => 'datetime', 'refund_amount' => 'integer',
         ];
     }
 
@@ -48,6 +51,23 @@ class EventOrder extends Model
     public function registration(): BelongsTo
     {
         return $this->belongsTo(EventRegistration::class, 'event_registration_id');
+    }
+
+    /** The last moment the buyer may ask for money back. Empty when they were never offered it. */
+    public function refundDeadline(EventPage $event): ?CarbonInterface
+    {
+        if ($this->refund_days === null || ! $this->paid_at) {
+            return null;
+        }
+
+        return $event->kind === 'event' && $event->starts_at
+            ? $event->starts_at->copy()->subDays($this->refund_days)
+            : $this->paid_at->copy()->addDays($this->refund_days);
+    }
+
+    public function refundOpen(EventPage $event): bool
+    {
+        return $this->refundDeadline($event)?->isFuture() ?? false;
     }
 
     /** Seats people are paying for right now. */

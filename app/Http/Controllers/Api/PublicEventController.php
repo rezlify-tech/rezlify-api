@@ -257,6 +257,7 @@ class PublicEventController extends Controller
                 'amount' => $ticket->price_naira * 100 * (1 + $more),
                 'quantity' => 1 + $more,
                 'people' => $data['others'],
+                'refund_days' => $locked->refunds ? $locked->refund_days : null,
                 'status' => EventOrder::PENDING,
             ]);
         });
@@ -359,6 +360,8 @@ class PublicEventController extends Controller
             // What this person actually paid, whatever the price is now.
             'paid_naira' => $order ? intdiv((int) $order->amount, 100 * max(1, (int) $order->quantity)) : 0,
             'checked_in' => $r->checked_in_at !== null,
+            'cancelled' => $r->cancelled_at !== null,
+            'refund' => $r->event ? \App\Services\Payments\EventRefunds::forBuyer($r, $r->event) : null,
             'join_url' => $r->event?->is_online ? $r->event->join_url : null,
             'after' => [
                 'message' => $r->event?->thanks_message,

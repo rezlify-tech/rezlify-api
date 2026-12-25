@@ -71,7 +71,7 @@ class EventConfirmation
             $link = rtrim((string) config('rezlify.web_url'), '/').'/e/'.$event->slug.'?t='.$registration->code;
             $join = $event->is_online && $event->join_url ? "Join online: {$event->join_url}\n" : '';
             $subject = "Your ticket: {$title}";
-            $body = "{$hello}\n\nYou're registered for {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event.\n";
+            $body = "{$hello}\n\nYou're registered for {$title}.\n\nTicket code: {$registration->code}\nOpen your ticket: {$link}\n{$join}\nKeep this ticket for the event. You may be asked for a valid ID before you are let in.\n";
             $body .= self::others($event, $registration);
         }
 

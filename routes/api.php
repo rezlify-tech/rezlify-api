@@ -180,6 +180,7 @@ Route::get('/signup-cards', [\App\Http\Controllers\Api\PublicEventController::cl
 Route::get('/events/{slug}', [\App\Http\Controllers\Api\PublicEventController::class, 'show'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:300,1,get-events');
 Route::post('/events/{slug}/report', [\App\Http\Controllers\Api\EventReportController::class, 'store'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:120,1,post-events-report');
 Route::post('/events/{slug}/register', [\App\Http\Controllers\Api\PublicEventController::class, 'register'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:60,1,post-events-register');
+Route::post('/events/{slug}/tickets/{code}/refund', [\App\Http\Controllers\Api\EventRefundController::class, 'ask'])->where(['slug' => '[a-z0-9-]{3,90}', 'code' => '[A-Za-z0-9]{10}'])->middleware('throttle:60,1,post-events-refund');
 Route::get('/events/{slug}/tickets/{code}', [\App\Http\Controllers\Api\PublicEventController::class, 'showTicket'])->where(['slug' => '[a-z0-9-]{3,90}', 'code' => '[A-Za-z0-9]{10}'])->middleware('throttle:60,1,get-events-ticket');
 
 Route::post('/events/{slug}/flyer-made', [\App\Http\Controllers\Api\PublicEventController::class, 'flyerMade'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:120,1,post-events-flyer');
@@ -204,6 +205,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(
     Route::get('/{id}/registrations', [$events, 'registrations'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/{id}/registrations.csv', [$events, 'export'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/{id}/checkin', [$events, 'checkIn'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:300,1,post-me-events-checkin');
+    $refunds = \App\Http\Controllers\Api\EventRefundController::class;
+    Route::get('/{id}/refunds', [$refunds, 'index'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/{id}/refunds/all', [$refunds, 'all'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:10,60,post-me-events-refund-all');
+    Route::post('/{id}/refunds/{order}/approve', [$refunds, 'approve'])->where(['id' => '[0-9A-Za-z]{26}', 'order' => '[0-9]{1,18}']);
+    Route::post('/{id}/refunds/{order}/decline', [$refunds, 'decline'])->where(['id' => '[0-9A-Za-z]{26}', 'order' => '[0-9]{1,18}']);
 });
 
 /* ------------------------------ signed in only ----------------------------- */
