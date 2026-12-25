@@ -41,13 +41,14 @@ it('says whether a ticket is real without showing who holds it', function () {
     test()->getJson('/api/tickets/AAAAAAAAAA/check')->assertNotFound();
 });
 
-it('gives door staff a list with no codes, emails or phone numbers', function () {
-    [$event, $code, $headers] = drEvent();
+it('tells door staff how many are in, and sends their phones no guest list', function () {
+    [, $code, $headers] = drEvent();
 
-    $body = test()->getJson('/api/door/list', $headers)->assertOk()->assertJsonPath('tickets.0.n', 'Ada Obi Bello')->getContent();
+    $body = test()->getJson('/api/door/list', $headers)->assertOk()->assertJsonPath('total', 1)->assertJsonPath('in', 0)->getContent();
+    expect($body)->not->toContain($code)->not->toContain('Ada')->not->toContain('ada@example.com');
 
-    expect($body)->not->toContain($code)->not->toContain('ada@example.com')->not->toContain('0803')
-        ->toContain(hash('sha256', $event['id'].':'.$code));
+    drScan($headers, $code, 'one')->assertOk();
+    test()->getJson('/api/door/list', $headers)->assertJsonPath('in', 1);
 });
 
 it('lets a ticket in once, however many phones scan it', function () {

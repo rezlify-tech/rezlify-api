@@ -11,8 +11,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
- * Door staff scan tickets from a link, without the organiser's password. The phone keeps a list so it can go on
- * without a network. The list holds no ticket codes, phone numbers or email addresses, only a hash of each code.
+ * Door staff scan tickets from a link, without the organiser's password. Nobody is let in without the server
+ * saying so, so a ticket gets in once however many phones scan it. No guest list is sent to the phones.
  */
 class DoorController extends Controller
 {
@@ -34,31 +34,16 @@ class DoorController extends Controller
         return response()->json(['data' => ['token' => null]]);
     }
 
-    /** GET /api/door/list?since= : all tickets, or those that changed. */
+    /** GET /api/door/list : the event's name and how many are in. */
     public function list(Request $request): JsonResponse
     {
         $event = $this->door($request);
-        $now = now();
-        $since = strtotime((string) $request->query('since'));
-        $names = $event->tickets()->pluck('name', 'id');
-
-        $rows = $event->registrations()->toBase()
-            ->when($since, fn ($q) => $q->where('updated_at', '>=', Carbon::createFromTimestamp($since - 60)->setTimezone(config('app.timezone'))))
-            ->orderBy('id')
-            ->get(['code', 'name', 'event_ticket_type_id', 'checked_in_at', 'checked_in_gate', 'cancelled_at']);
+        $coming = fn () => $event->registrations()->whereNull('cancelled_at');
 
         return response()->json([
-            'event' => ['title' => $event->title, 'slug' => $event->slug, 'starts_at' => $event->starts_at?->toIso8601String(), 'venue' => $event->venue],
-            'salt' => $event->id,
-            'now' => $now->toIso8601String(),
-            'tickets' => $rows->map(fn ($r) => [
-                'h' => hash('sha256', $event->id.':'.$r->code),
-                'n' => $r->name,
-                't' => $names[$r->event_ticket_type_id] ?? null,
-                'in' => $r->checked_in_at ? Carbon::parse($r->checked_in_at, config('app.timezone'))->toIso8601String() : null,
-                'g' => $r->checked_in_gate,
-                'x' => $r->cancelled_at !== null,
-            ])->values(),
+            'event' => ['title' => $event->title, 'slug' => $event->slug],
+            'in' => $coming()->whereNotNull('checked_in_at')->count(),
+            'total' => $coming()->count(),
         ]);
     }
 
@@ -118,7 +103,7 @@ class DoorController extends Controller
     {
         $token = (string) $request->header('X-Door-Token');
         $event = strlen($token) === 40 ? EventPage::query()->where('door_token', $token)->live()->first() : null;
-        // 410, not 404: a phone throws away its guest list only when we are sure the link has ended.
+        // 410, not 404: a phone shows that the link has ended only when we are sure of it.
         abort_if($event === null, 410, 'This door link has been turned off. Ask the organiser for a new one.');
         $end = $event->ends_at ?? $event->starts_at;
         abort_if($end !== null && $end->copy()->addDays(3)->isPast(), 410, 'This event is over, so the door link has ended.');
