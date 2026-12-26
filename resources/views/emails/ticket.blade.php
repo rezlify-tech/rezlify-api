@@ -29,12 +29,19 @@
 </td></tr>
 @unless ($form)
 <tr><td align="center" style="padding:20px 22px 22px;">
+@if ($live)
+<div style="font-size:17px;font-weight:bold;margin-bottom:6px;">Live ticket</div>
+<div style="font-size:14px;line-height:1.6;color:#5d6b64;margin-bottom:16px;">Open it on your phone at the entrance. A screenshot or printout will not work. You may be asked for a valid ID.</div>
+<a href="{{ $link }}" style="display:block;background:{{ $accent }};color:{{ $onAccent }};text-decoration:none;font-weight:bold;font-size:15px;border-radius:10px;padding:14px;">Open your live ticket</a>
+@if ($join)<a href="{{ $join }}" style="display:block;color:{{ $ink }};font-weight:bold;font-size:14px;margin-top:14px;">Join online</a>@endif
+@else
 <img src="{{ $qr }}" alt="QR code for ticket {{ $code }}" width="180" height="180" style="display:block;width:180px;height:180px;margin:0 auto;border:0;">
 <div style="font-size:18px;font-weight:bold;letter-spacing:3px;margin-top:8px;">{{ $code }}</div>
 <div style="font-size:13px;color:#5d6b64;margin:2px 0 16px;">Show this at the entrance. You may be asked for a valid ID.</div>
 <div style="font-size:12px;color:#5d6b64;margin:-10px 0 16px;">Anyone can check this code is real at events.rezlify.com/check</div>
 <a href="{{ $link }}" style="display:block;background:{{ $accent }};color:{{ $onAccent }};text-decoration:none;font-weight:bold;font-size:15px;border-radius:10px;padding:14px;">Open and save your ticket</a>
 @if ($join)<a href="{{ $join }}" style="display:block;color:{{ $ink }};font-weight:bold;font-size:14px;margin-top:14px;">Join online</a>@endif
+@endif
 </td></tr>
 @endunless
 </table>
@@ -50,7 +57,7 @@ You can <a href="{{ $link }}" style="color:{{ $ink }};font-weight:bold;">ask for
 <tr><td style="padding:18px 22px;font-size:14px;line-height:1.6;">
 <strong>Tickets for the others.</strong> Send each person theirs.
 @foreach ($others as $other)
-<div style="border-top:1px solid #e8ece9;margin-top:10px;padding-top:10px;"><a href="{{ $other['link'] }}" style="color:{{ $ink }};font-weight:bold;">{{ $other['name'] }}</a><br><span style="color:#5d6b64;font-size:13px;">Code {{ $other['code'] }}@if ($other['seat']) · {{ $other['seat'] }}@endif</span></div>
+<div style="border-top:1px solid #e8ece9;margin-top:10px;padding-top:10px;"><a href="{{ $other['link'] }}" style="color:{{ $ink }};font-weight:bold;">{{ $other['name'] }}</a><br><span style="color:#5d6b64;font-size:13px;">@unless ($live)Code {{ $other['code'] }}@if ($other['seat']) · @endif @endunless{{ $other['seat'] }}</span></div>
 @endforeach
 <div style="color:#5d6b64;font-size:12px;margin-top:12px;">Each person may be asked for a means of identification matching the name on their ticket, at the venue or when joining online.</div>
 </td></tr>

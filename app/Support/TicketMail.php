@@ -13,6 +13,9 @@ class TicketMail
     public static function send(EventPage $event, EventRegistration $registration, string $text, \Closure $address, bool $paid = false): void
     {
         $data = self::data($event, $registration, $paid);
+        if ($data['live']) {
+            $text = self::liveText($data);
+        }
         if ($data['refundBy']) {
             $text .= "\nYou can ask for a refund until {$data['refundBy']}: {$data['link']}\n";
         }
@@ -22,6 +25,20 @@ class TicketMail
         $html = view('emails.ticket', $data)->render();
 
         Mail::send(['html' => new HtmlString($html), 'raw' => $text], [], $address);
+    }
+
+    /** A live ticket's email sends people to their page, with no code to copy. */
+    private static function liveText(array $data): string
+    {
+        $text = "Hello {$data['name']},\n\nYou're registered for {$data['title']}.\n\nThis is a live ticket. Open it on your phone at the entrance. A screenshot or printout will not work.\n{$data['link']}\n";
+        if ($data['join']) {
+            $text .= "\nJoin online: {$data['join']}\n";
+        }
+        foreach ($data['others'] as $other) {
+            $text .= "\n{$other['name']}: {$other['link']}";
+        }
+
+        return $text."\nBring a valid ID. You may be asked for it before you are let in.\n";
     }
 
     public static function data(EventPage $event, EventRegistration $registration, bool $paid): array
@@ -52,6 +69,7 @@ class TicketMail
 
         return [
             'form' => $form,
+            'live' => ! $form && $event->live_tickets,
             'paid' => $paid,
             'refundBy' => $order && $order->refundOpen($event) ? $order->refundDeadline($event)->copy()->timezone('Africa/Lagos')->format('D j M Y, g:i A') : null,
             'accent' => $accent,

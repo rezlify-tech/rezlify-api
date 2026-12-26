@@ -19,10 +19,10 @@ class EventPage extends Model
 
     protected $fillable = [
         'is_online', 'join_url', 'thanks_message', 'redirect_url', 'redirect_label', 'kind', 'title', 'sender_name', 'reply_to', 'short_code', 'group_fields', 'max_per_booking', 'contact_phone', 'subtitle', 'description', 'venue', 'city', 'starts_at', 'ends_at', 'closes_at',
-        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email', 'one_per_person', 'refunds', 'refund_days',
+        'capacity', 'design', 'theme', 'questions', 'status', 'flyer_on', 'flyer_when', 'flyer_config', 'send_email', 'one_per_person', 'refunds', 'refund_days', 'live_tickets',
     ];
 
-    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0, 'send_email' => true, 'one_per_person' => false, 'refunds' => false, 'refund_days' => 3];
+    protected $attributes = ['kind' => 'event', 'design' => 'photo', 'status' => 'draft', 'registrations_count' => 0, 'flyer_on' => false, 'flyer_when' => 'after', 'flyers_made' => 0, 'send_email' => true, 'one_per_person' => false, 'refunds' => false, 'refund_days' => 3, 'live_tickets' => false];
 
     protected function casts(): array
     {
@@ -34,6 +34,7 @@ class EventPage extends Model
             'send_email' => 'boolean',
             'one_per_person' => 'boolean',
             'refunds' => 'boolean',
+            'live_tickets' => 'boolean',
             'refund_days' => 'integer',
             'refunded_all_at' => 'datetime',
             'is_online' => 'boolean',
@@ -167,6 +168,7 @@ class EventPage extends Model
             'send_email' => $this->send_email,
             'one_per_person' => $this->one_per_person,
             'refunds' => $this->refunds ? ['days' => (int) $this->refund_days] : null,
+            'live_tickets' => (bool) $this->live_tickets,
         ];
     }
 

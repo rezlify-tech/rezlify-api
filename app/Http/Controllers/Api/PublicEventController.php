@@ -365,6 +365,8 @@ class PublicEventController extends Controller
         return [
             'others' => $others->map(fn ($o) => ['name' => $o->name, 'code' => $o->code, 'seat' => $o->seat_label])->all(),
             'seat' => $r->seat_label,
+            // The secret the phone makes its changing code with.
+            'live' => $r->event?->live_tickets ? ['id' => $r->id, 'secret' => \App\Support\LiveCode::secret($r), 'every' => \App\Support\LiveCode::EVERY, 'now' => now()->getTimestamp()] : null,
             'table_guest' => $order !== null && $r->booked_with !== null && (bool) $r->ticket?->wholeTable(),
             'group' => $r->booked_with !== null || $others->isNotEmpty(),
             'code' => $r->code,

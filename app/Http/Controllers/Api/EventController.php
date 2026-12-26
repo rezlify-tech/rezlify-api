@@ -50,6 +50,10 @@ class EventController extends Controller
             if ($event->kind === 'flyer') {
                 $event->flyer_on = true;
             }
+            // Only events have a door.
+            if ($event->kind !== 'event') {
+                $event->live_tickets = false;
+            }
             $event->user_id = $request->user()->id;
             $event->slug = $this->newSlug($data['title']);
             $event->save();
@@ -65,6 +69,14 @@ class EventController extends Controller
     {
         $event = $this->mine($request, $id);
         $data = $this->validated($request, $event);
+        if ($event->kind !== 'event') {
+            unset($data['live_tickets']);
+        }
+        // Pictures already saved would be turned away at the door.
+        if (! empty($data['live_tickets']) && ! $event->live_tickets && ($event->registrations()->whereNull('cancelled_at')->exists()
+            || EventOrder::query()->where('event_page_id', $event->id)->where('status', EventOrder::PENDING)->where('created_at', '>', now()->subMinutes(EventOrder::HOLD_MINUTES))->exists())) {
+            throw ValidationException::withMessages(['live_tickets' => 'People already hold tickets, so live tickets can’t be turned on for this event now.']);
+        }
 
         DB::transaction(function () use ($event, $data) {
             $event->fill(collect($data)->except('tickets')->all())->save();
@@ -371,6 +383,7 @@ class EventController extends Controller
             'questions' => ['sometimes', 'nullable', 'array', 'max:30'],
             'flyer_on' => ['sometimes', 'boolean'],
             'send_email' => ['sometimes', 'boolean'],
+            'live_tickets' => ['sometimes', 'boolean'],
             'one_per_person' => ['sometimes', 'boolean'],
             'refunds' => ['sometimes', 'boolean'],
             'refund_days' => ['sometimes', Rule::in([1, 3, 7])],

@@ -37,6 +37,7 @@ class TicketCheckController extends Controller
             'name' => self::masked($ticket->name),
             'ticket' => $ticket->ticket?->name,
             'seat' => $ticket->seat_label,
+            'live' => (bool) $event->live_tickets,
             'used_at' => $status === 'used' ? $ticket->checked_in_at->toIso8601String() : null,
             'event' => [
                 'title' => $event->title,

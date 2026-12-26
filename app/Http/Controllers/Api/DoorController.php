@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\EventPage;
 use App\Models\EventRegistration;
+use App\Support\LiveCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -54,17 +55,28 @@ class DoorController extends Controller
         $data = $request->validate([
             'gate' => ['required', 'string', 'max:60'],
             'scans' => ['required', 'array', 'max:200'],
-            'scans.*.code' => ['required', 'string', 'max:20'],
+            'scans.*.code' => ['required', 'string', 'max:60'],
+            'scans.*.override' => ['sometimes', 'boolean'],
             'scans.*.at' => ['required', 'date'],
             'scans.*.ref' => ['required', 'string', 'max:40'],
         ]);
         $names = $event->tickets()->pluck('name', 'id');
 
         $results = array_map(function (array $scan) use ($event, $data, $names) {
-            $code = Str::upper(trim($scan['code']));
-            $ticket = $event->registrations()->where('code', $code)->first();
+            $live = LiveCode::read(trim($scan['code']));
+            $code = $live ? trim($scan['code']) : Str::upper(trim($scan['code']));
+            $ticket = $live ? $event->registrations()->whereKey($live['id'])->first() : $event->registrations()->where('code', $code)->first();
+            if ($ticket && $live && ! LiveCode::genuine($ticket, $live)) {
+                $ticket = null;
+            }
             if (! $ticket) {
                 return ['ref' => $scan['ref'], 'code' => $code, 'result' => 'unknown', 'name' => null, 'ticket' => null, 'at' => null, 'gate' => null];
+            }
+
+            // A live ticket gets in with the code on its screen now, or after staff have seen ID.
+            if ($event->live_tickets && $ticket->checked_in_at === null && $ticket->cancelled_at === null
+                && ! ($live && LiveCode::fresh($live['window'])) && ! ($scan['override'] ?? false)) {
+                return ['ref' => $scan['ref'], 'code' => $code, 'result' => 'not_live', 'name' => $ticket->name, 'ticket' => $names[$ticket->event_ticket_type_id] ?? null, 'seat' => $ticket->seat_label, 'at' => null, 'gate' => null];
             }
 
             // A phone's clock may be wrong: keep its time only if it is believable.
@@ -97,6 +109,18 @@ class DoorController extends Controller
         }, array_values($data['scans']));
 
         return response()->json(['results' => $results]);
+    }
+
+    /** POST /api/door/undo { ref } : the person just let in was the wrong one. Only the phone that let them in knows the number. */
+    public function undo(Request $request): JsonResponse
+    {
+        $event = $this->door($request);
+        $data = $request->validate(['ref' => ['required', 'string', 'max:40']]);
+        $undone = $event->registrations()->where('checked_in_ref', $data['ref'])
+            ->update(['checked_in_at' => null, 'checked_in_gate' => null, 'checked_in_ref' => null]);
+        abort_if($undone === 0, 422, 'That ticket was not let in from this phone.');
+
+        return response()->json(['ok' => true]);
     }
 
     /** The event a door link opens. It stops three days after the event. */
