@@ -110,7 +110,7 @@ class EventRefunds
 
             $gone = self::people($locked)->filter(fn (EventRegistration $r) => $r->cancelled_at === null);
             if ($gone->isNotEmpty()) {
-                EventRegistration::query()->whereIn('id', $gone->pluck('id'))->update(['cancelled_at' => now()]);
+                EventRegistration::query()->whereIn('id', $gone->pluck('id'))->update(['cancelled_at' => now(), 'seat_no' => null]);
                 // Their places can be taken by someone else.
                 $event->decrement('registrations_count', min($gone->count(), (int) $event->registrations_count));
                 $ticket = EventTicketType::query()->lockForUpdate()->find($locked->event_ticket_type_id);

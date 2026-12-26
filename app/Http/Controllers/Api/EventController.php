@@ -8,6 +8,7 @@ use App\Models\EventPage;
 use App\Models\EventRegistration;
 use App\Support\EventQuestions;
 use App\Support\ImageStore;
+use App\Support\Seating;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -101,7 +102,7 @@ class EventController extends Controller
             $copy->suspended_at = $old->suspended_at;
             $copy->save();
             foreach ($old->tickets as $ticket) {
-                $copy->tickets()->create($ticket->only(['name', 'price_naira', 'capacity', 'position']));
+                $copy->tickets()->create($ticket->only(['name', 'price_naira', 'capacity', 'position', 'seating', 'seat_plan']));
             }
 
             return $copy;
@@ -200,12 +201,12 @@ class EventController extends Controller
         return response()->streamDownload(function () use ($event, $questions) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            $head = array_merge(['Name', 'Email', 'Phone', 'Ticket', 'Code', 'Registered', 'Checked in', 'Wants updates', 'Refunded'], array_column($questions, 'label'));
+            $head = array_merge(['Name', 'Email', 'Phone', 'Ticket', 'Seat', 'Code', 'Registered', 'Checked in', 'Wants updates', 'Refunded'], array_column($questions, 'label'));
             fputcsv($out, array_map([$this, 'cell'], $head));
 
             $event->registrations()->with('ticket')->chunkById(500, function ($rows) use ($out, $questions) {
                 foreach ($rows as $r) {
-                    $line = [$r->name, $r->email, $r->phone, $r->ticket?->name, $r->code,
+                    $line = [$r->name, $r->email, $r->phone, $r->ticket?->name, $r->seat_label, $r->code,
                         $r->created_at?->timezone('Africa/Lagos')->format('Y-m-d H:i'),
                         $r->checked_in_at?->timezone('Africa/Lagos')->format('Y-m-d H:i'),
                         $r->wants_updates ? 'Yes' : 'No', $r->cancelled_at ? 'Yes' : 'No'];
@@ -252,6 +253,7 @@ class EventController extends Controller
             'email' => $r->email,
             'phone' => $r->phone,
             'ticket' => $r->ticket?->name,
+            'seat' => $r->seat_label,
             'answers' => (object) ($r->answers ?? []),
             'code' => $r->code,
             'checked_in_at' => $r->checked_in_at?->toIso8601String(),
@@ -389,10 +391,19 @@ class EventController extends Controller
             'tickets' => ['sometimes', 'nullable', 'array', 'max:10'],
             'tickets.*.id' => ['nullable', 'integer'],
             'tickets.*.name' => ['required', 'string', 'max:60'],
-            'tickets.*.price_naira' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'tickets.*.price_naira' => ['nullable', 'integer', 'min:0', 'max:5000000'],
+            'tickets.*.seating' => ['nullable', Rule::in(['open', 'seats', 'tables'])],
+            'tickets.*.seat_plan' => ['nullable', 'array'],
+            'tickets.*.seat_plan.section' => ['nullable', 'string', 'max:20'],
+            'tickets.*.seat_plan.rows' => ['nullable', 'integer'],
+            'tickets.*.seat_plan.per_row' => ['nullable', 'integer'],
+            'tickets.*.seat_plan.tables' => ['nullable', 'integer'],
+            'tickets.*.seat_plan.per_table' => ['nullable', 'integer'],
+            'tickets.*.seat_plan.first' => ['nullable', 'integer'],
+            'tickets.*.seat_plan.whole' => ['nullable', 'boolean'],
             'tickets.*.capacity' => ['nullable', 'integer', 'min:1', 'max:1000000'],
         ], [
-            'tickets.*.price_naira.max' => 'A ticket can cost at most ₦1,000,000.',
+            'tickets.*.price_naira.max' => 'A whole table can cost at most ₦5,000,000.',
         ]);
 
         // An empty ticket list means "remove them all"; validation drops it otherwise.
@@ -472,6 +483,24 @@ class EventController extends Controller
                 'position' => $position,
             ];
             $ticket = isset($row['id']) ? $existing->get((int) $row['id']) : null;
+            // Seating is only touched when the screen sends it.
+            $sent = array_key_exists('seating', $row);
+            $mode = $sent ? ($row['seating'] === 'open' ? null : $row['seating']) : $ticket?->seating;
+            $plan = $sent ? Seating::plan($mode, $row['seat_plan'] ?? null, $values['name']) : $ticket?->seat_plan;
+            // Only events have seats.
+            if ($event->kind !== 'event') {
+                $mode = $plan = null;
+            }
+            if ($ticket) {
+                Seating::keepsNumbers($ticket, $mode, $plan);
+            }
+            if ($mode) {
+                $values['capacity'] = Seating::capacity($mode, $plan);
+            }
+            $values += ['seating' => $mode, 'seat_plan' => $plan];
+            if ($values['price_naira'] > 1_000_000 && ! ($mode === 'tables' && $plan['whole'])) {
+                throw ValidationException::withMessages(['tickets' => 'A ticket can cost at most ₦1,000,000. A whole table can cost up to ₦5,000,000.']);
+            }
             if ($ticket) {
                 $ticket->update($values);
             } else {

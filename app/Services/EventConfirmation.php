@@ -20,7 +20,7 @@ class EventConfirmation
             return '';
         }
         $base = rtrim((string) config('rezlify.web_url'), '/').'/e/'.$event->slug.'?t=';
-        $lines = $others->map(fn ($o) => "{$o->name}: {$base}{$o->code} (code {$o->code})")->implode("\n");
+        $lines = $others->map(fn ($o) => "{$o->name}: {$base}{$o->code} (code {$o->code})".($o->seat_label ? ", {$o->seat_label}" : ''))->implode("\n");
 
         return "\nTickets for the others. Send each person theirs:\n{$lines}\n\nEach person may be asked for a means of identification matching the name on their ticket, at the venue or when joining online.\n";
     }

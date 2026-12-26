@@ -105,6 +105,7 @@ class EventTicketPayments
             }
             $event->increment('registrations_count', $n);
             $ticket->increment('registrations_count', $n);
+            \App\Support\Seating::give($ticket, $registration);
 
             $locked->update([
                 'status' => EventOrder::PAID,

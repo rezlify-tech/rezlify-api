@@ -90,6 +90,7 @@ class DoorController extends Controller
                 'result' => $result,
                 'name' => $ticket->name,
                 'ticket' => $names[$ticket->event_ticket_type_id] ?? null,
+                'seat' => $ticket->seat_label,
                 'at' => $ticket->checked_in_at?->toIso8601String(),
                 'gate' => $ticket->checked_in_gate,
             ];

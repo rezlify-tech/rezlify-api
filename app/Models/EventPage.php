@@ -156,6 +156,8 @@ class EventPage extends Model
                 'name' => $t->name,
                 'price_naira' => $t->price_naira,
                 'sold_out' => $t->capacity !== null && $t->registrations_count >= $t->capacity,
+                'seating' => $t->seating,
+                'table_size' => $t->wholeTable() ? (int) $t->seat_plan['per_table'] : null,
             ])->values()->all(),
             'registered' => $this->registrations_count,
             'seats_left' => $this->seatsLeft(),
@@ -206,7 +208,7 @@ class EventPage extends Model
             'flyer_on' => $this->flyer_on,
             'flyers_made' => $this->flyers_made,
             'flyer_mark_price' => \App\Services\Payments\FlyerMarkPayments::price(),
-            'tickets' => $this->tickets->map(fn (EventTicketType $t) => $t->only(['id', 'name', 'price_naira', 'capacity', 'registrations_count']))->values()->all(),
+            'tickets' => $this->tickets->map(fn (EventTicketType $t) => $t->only(['id', 'name', 'price_naira', 'capacity', 'registrations_count', 'seating', 'seat_plan']))->values()->all(),
             'created_at' => $this->created_at?->toIso8601String(),
         ]);
     }

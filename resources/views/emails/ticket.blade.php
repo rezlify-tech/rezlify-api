@@ -22,6 +22,7 @@
 <div style="font-size:13px;font-weight:bold;color:{{ $ink }};">{{ $form ? ($paid ? 'Payment received' : 'Response sent') : 'Admit one'.($ticket ? ' · '.$ticket : '') }}</div>
 <div style="font-size:21px;line-height:1.3;font-weight:bold;margin:6px 0 12px;">{{ $title }}</div>
 @if ($name)<div style="font-size:16px;">{{ $name }}</div>@endif
+@if ($seat)<div style="font-size:16px;font-weight:bold;margin:2px 0 4px;">{{ $seat }}</div>@endif
 @if (! $form && ($when || $where))<div style="font-size:14px;line-height:1.6;color:#5d6b64;">{{ $when }}@if ($when && $where)<br>@endif{{ $where }}</div>@endif
 @if ($paid && ! $form)<div style="font-size:14px;color:#5d6b64;margin-top:6px;">Payment confirmed</div>@endif
 @if ($form)<div style="font-size:14px;color:#5d6b64;margin-top:10px;">Reference: <strong style="color:#14201b;">{{ $code }}</strong></div>@endif
@@ -49,7 +50,7 @@ You can <a href="{{ $link }}" style="color:{{ $ink }};font-weight:bold;">ask for
 <tr><td style="padding:18px 22px;font-size:14px;line-height:1.6;">
 <strong>Tickets for the others.</strong> Send each person theirs.
 @foreach ($others as $other)
-<div style="border-top:1px solid #e8ece9;margin-top:10px;padding-top:10px;"><a href="{{ $other['link'] }}" style="color:{{ $ink }};font-weight:bold;">{{ $other['name'] }}</a><br><span style="color:#5d6b64;font-size:13px;">Code {{ $other['code'] }}</span></div>
+<div style="border-top:1px solid #e8ece9;margin-top:10px;padding-top:10px;"><a href="{{ $other['link'] }}" style="color:{{ $ink }};font-weight:bold;">{{ $other['name'] }}</a><br><span style="color:#5d6b64;font-size:13px;">Code {{ $other['code'] }}@if ($other['seat']) · {{ $other['seat'] }}@endif</span></div>
 @endforeach
 <div style="color:#5d6b64;font-size:12px;margin-top:12px;">Each person may be asked for a means of identification matching the name on their ticket, at the venue or when joining online.</div>
 </td></tr>

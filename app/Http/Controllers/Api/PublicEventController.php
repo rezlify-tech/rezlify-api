@@ -12,6 +12,7 @@ use App\Services\Payments\PaymentUnavailable;
 use App\Services\Payments\Paystack;
 use App\Support\EventQuestions;
 use App\Support\Phone;
+use App\Support\Seating;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -65,6 +66,8 @@ class PublicEventController extends Controller
             'answers' => ['nullable', 'array', 'max:30'],
             'wants_updates' => ['nullable', 'boolean'],
             'website' => ['nullable', 'string', 'max:200'],
+            'table_guests' => ['nullable', 'array', 'max:49'],
+            'table_guests.*' => ['nullable', 'string', 'max:80', 'not_regex:~://|www\\.~i'],
             'others' => ['nullable', 'array', 'max:19'],
             'others.*.name' => ['required', 'string', 'min:2', 'max:80', 'not_regex:~://|www\\.~i'],
             'others.*.email' => ['nullable', 'email', 'max:160'],
@@ -123,6 +126,11 @@ class PublicEventController extends Controller
         $data['others'] = $others;
 
         $chosen = $event->tickets->firstWhere('id', (int) ($data['ticket_id'] ?? 0));
+        // A whole table: one payment, a ticket for every seat.
+        if ($chosen?->wholeTable()) {
+            $others = Seating::guests((string) ($data['name'] ?? ''), (int) $chosen->seat_plan['per_table'], array_values($data['table_guests'] ?? []));
+            $data['others'] = $others;
+        }
         if ($chosen && $chosen->price_naira > 0) {
             return $this->buy($event, $chosen->id, $data, $email, $phone, $answers);
         }
@@ -172,6 +180,9 @@ class PublicEventController extends Controller
 
             $locked->increment('registrations_count', 1 + count($others));
             $ticket?->increment('registrations_count', 1 + count($others));
+            if ($ticket) {
+                Seating::give($ticket, $registration);
+            }
 
             return $registration;
         });
@@ -254,7 +265,7 @@ class PublicEventController extends Controller
                 'answers' => $answers,
                 'wants_updates' => (bool) ($data['wants_updates'] ?? false),
                 'reference' => 'EV-'.Str::upper(Str::random(12)),
-                'amount' => $ticket->price_naira * 100 * (1 + $more),
+                'amount' => $ticket->price_naira * 100 * ($ticket->wholeTable() ? 1 : 1 + $more),
                 'quantity' => 1 + $more,
                 'people' => $data['others'],
                 'refund_days' => $locked->refunds ? $locked->refund_days : null,
@@ -349,16 +360,20 @@ class PublicEventController extends Controller
         // What was paid for the whole booking, shared between its people.
         $order = EventOrder::query()->where('event_registration_id', $r->booked_with ?? $r->id)->where('status', EventOrder::PAID)->first();
         // Only the person who booked sees the others' tickets.
-        $others = $r->booked_with ? collect() : EventRegistration::query()->where('booked_with', $r->id)->orderBy('id')->get(['name', 'code']);
+        $others = $r->booked_with ? collect() : EventRegistration::query()->where('booked_with', $r->id)->orderBy('id')->get(['name', 'code', 'seat_label']);
 
         return [
-            'others' => $others->map(fn ($o) => ['name' => $o->name, 'code' => $o->code])->all(),
+            'others' => $others->map(fn ($o) => ['name' => $o->name, 'code' => $o->code, 'seat' => $o->seat_label])->all(),
+            'seat' => $r->seat_label,
+            'table_guest' => $order !== null && $r->booked_with !== null && (bool) $r->ticket?->wholeTable(),
             'group' => $r->booked_with !== null || $others->isNotEmpty(),
             'code' => $r->code,
             'name' => $r->name,
             'ticket' => $r->ticket?->name,
             // What this person actually paid, whatever the price is now.
-            'paid_naira' => $order ? intdiv((int) $order->amount, 100 * max(1, (int) $order->quantity)) : 0,
+            'paid_naira' => ! $order ? 0 : ($r->ticket?->wholeTable()
+                ? ($r->booked_with ? 0 : intdiv((int) $order->amount, 100))
+                : intdiv((int) $order->amount, 100 * max(1, (int) $order->quantity))),
             'checked_in' => $r->checked_in_at !== null,
             'cancelled' => $r->cancelled_at !== null,
             'refund' => $r->event ? \App\Services\Payments\EventRefunds::forBuyer($r, $r->event) : null,

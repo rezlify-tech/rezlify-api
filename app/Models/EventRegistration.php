@@ -9,9 +9,11 @@ class EventRegistration extends Model
 {
     protected $fillable = ['event_ticket_type_id', 'name', 'email', 'phone', 'answers', 'wants_updates'];
 
+    protected $attributes = ['seat_no' => null, 'seat_label' => null];
+
     protected function casts(): array
     {
-        return ['answers' => 'array', 'wants_updates' => 'boolean', 'checked_in_at' => 'datetime', 'cancelled_at' => 'datetime'];
+        return ['answers' => 'array', 'wants_updates' => 'boolean', 'checked_in_at' => 'datetime', 'cancelled_at' => 'datetime', 'seat_no' => 'integer'];
     }
 
     public function event(): BelongsTo

@@ -16,6 +16,9 @@ class TicketMail
         if ($data['refundBy']) {
             $text .= "\nYou can ask for a refund until {$data['refundBy']}: {$data['link']}\n";
         }
+        if ($data['seat']) {
+            $text .= "\nYour seat: {$data['seat']}\n";
+        }
         $html = view('emails.ticket', $data)->render();
 
         Mail::send(['html' => new HtmlString($html), 'raw' => $text], [], $address);
@@ -45,7 +48,7 @@ class TicketMail
         $order = $paid ? \App\Models\EventOrder::query()->where('event_registration_id', $registration->id)->where('status', \App\Models\EventOrder::PAID)->first() : null;
 
         $others = $form ? collect() : EventRegistration::query()->where('booked_with', $registration->id)->orderBy('id')->get()
-            ->map(fn ($o) => ['name' => $o->name, 'code' => $o->code, 'link' => "{$page}?t={$o->code}"]);
+            ->map(fn ($o) => ['name' => $o->name, 'code' => $o->code, 'seat' => $o->seat_label, 'link' => "{$page}?t={$o->code}"]);
 
         return [
             'form' => $form,
@@ -60,6 +63,7 @@ class TicketMail
             'title' => $event->title,
             'name' => $registration->name,
             'ticket' => $form ? null : $registration->ticket?->name,
+            'seat' => $form ? null : $registration->seat_label,
             'code' => $registration->code,
             'when' => $when,
             'where' => $where,
