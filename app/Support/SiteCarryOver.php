@@ -29,7 +29,11 @@ class SiteCarryOver
     public static function apply(Site $site, array $backup): array
     {
         $oldStarter = collect(SiteStarter::pages($backup['template_key']))->keyBy('key');
-        $showable = array_unique(array_merge(self::SHOWABLE, self::startingTypes($site->template_key)));
+        // Every design on offer draws every kind of section. A retired design keeps its own shorter list.
+        $retired = array_column(SiteTemplates::catalogue()['retired'], 'key');
+        $showable = in_array($site->template_key, $retired, true)
+            ? array_unique(array_merge(self::SHOWABLE, self::startingTypes($site->template_key)))
+            : array_diff(SiteSectionTypes::TYPES, ['listings', 'footer']);
         $kept = 0;
         $left = 0;
 

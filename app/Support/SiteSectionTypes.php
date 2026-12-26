@@ -11,6 +11,7 @@ class SiteSectionTypes
         'listings', 'menu', 'footer', 'booking',
         'categories', 'promos', 'sale', 'books', 'albums', 'social', 'signup',
         'rsvp', 'form',
+        'video', 'hours', 'branches',
     ];
 
     /**
