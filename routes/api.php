@@ -311,6 +311,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/site/publish-payments', [\App\Http\Controllers\Api\SitePublishingController::class, 'pay'])->middleware('throttle:20,60,post-me-site-publish-payments');
     Route::post('/me/site/publish-payments/{reference}/check', [\App\Http\Controllers\Api\SitePublishingController::class, 'check'])->where('reference', 'PB-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-site-publish-payment-check');
     Route::post('/me/site/photos', [\App\Http\Controllers\Api\SiteBuilderController::class, 'photo'])->middleware('throttle:60,60,post-me-site-photos');
+    Route::post('/me/site/files', [\App\Http\Controllers\Api\SiteFileController::class, 'store'])->middleware('throttle:30,60,post-me-site-files');
     Route::get('/me/site/stock-photos', [\App\Http\Controllers\Api\SiteStockPhotoController::class, 'search'])->middleware('throttle:120,1,get-me-site-stock-photos');
     Route::post('/me/site/stock-photos/use', [\App\Http\Controllers\Api\SiteStockPhotoController::class, 'use'])->middleware('throttle:60,60,post-me-site-stock-photos');
     Route::post('/me/site/pages', [\App\Http\Controllers\Api\SiteBuilderController::class, 'storePage'])->middleware('throttle:60,60,post-me-site-pages')->middleware(\App\Http\Middleware\RecordSiteHistory::class);

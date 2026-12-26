@@ -14,6 +14,7 @@ class SiteSectionTypes
         'video', 'hours', 'branches',
         'news', 'projects', 'policy',
         'timeline', 'beforeafter',
+        'audio', 'downloads', 'countdown',
     ];
 
     /**
