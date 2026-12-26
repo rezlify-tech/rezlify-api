@@ -33,7 +33,7 @@ class SiteCarryOver
         $retired = array_column(SiteTemplates::catalogue()['retired'], 'key');
         $showable = in_array($site->template_key, $retired, true)
             ? array_unique(array_merge(self::SHOWABLE, self::startingTypes($site->template_key)))
-            : array_diff(SiteSectionTypes::TYPES, ['listings', 'footer']);
+            : array_diff(SiteSectionTypes::TYPES, ['footer']);
         $kept = 0;
         $left = 0;
 

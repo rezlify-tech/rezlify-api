@@ -13,6 +13,7 @@ class SiteSectionTypes
         'rsvp', 'form',
         'video', 'hours', 'branches',
         'news', 'projects', 'policy',
+        'timeline', 'beforeafter',
     ];
 
     /**
