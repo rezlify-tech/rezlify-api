@@ -15,6 +15,7 @@ class SiteSectionTypes
         'news', 'projects', 'policy',
         'timeline', 'beforeafter',
         'audio', 'downloads', 'countdown',
+        'announcement', 'careers',
     ];
 
     /**
