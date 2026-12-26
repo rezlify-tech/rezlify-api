@@ -131,6 +131,10 @@ class PublicEventController extends Controller
             $others = Seating::guests((string) ($data['name'] ?? ''), (int) $chosen->seat_plan['per_table'], array_values($data['table_guests'] ?? []));
             $data['others'] = $others;
         }
+        // A busy sale: wait for your turn.
+        if ($wait = \App\Support\Line::guard($request, $event->slug)) {
+            return $wait;
+        }
         if ($chosen && $chosen->price_naira > 0) {
             return $this->buy($event, $chosen->id, $data, $email, $phone, $answers);
         }

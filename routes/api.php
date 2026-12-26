@@ -177,15 +177,16 @@ Route::middleware('throttle:api')->group(function () {
 
 // Anyone with the link. Many guests can share one network at a venue, so the limit is generous.
 Route::get('/signup-cards', [\App\Http\Controllers\Api\PublicEventController::class, 'cards'])->middleware('throttle:600,1,get-signup-cards');
-Route::get('/events/{slug}', [\App\Http\Controllers\Api\PublicEventController::class, 'show'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:300,1,get-events');
+Route::get('/events/{slug}', [\App\Http\Controllers\Api\PublicEventController::class, 'show'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:event-view');
+Route::post('/events/{slug}/line', [\App\Http\Controllers\Api\EventLineController::class, 'join'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:event-line');
 Route::post('/events/{slug}/report', [\App\Http\Controllers\Api\EventReportController::class, 'store'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:120,1,post-events-report');
-Route::post('/events/{slug}/register', [\App\Http\Controllers\Api\PublicEventController::class, 'register'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:60,1,post-events-register');
+Route::post('/events/{slug}/register', [\App\Http\Controllers\Api\PublicEventController::class, 'register'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:event-book');
 Route::post('/events/{slug}/tickets/{code}/refund', [\App\Http\Controllers\Api\EventRefundController::class, 'ask'])->where(['slug' => '[a-z0-9-]{3,90}', 'code' => '[A-Za-z0-9]{10}'])->middleware('throttle:60,1,post-events-refund');
-Route::get('/events/{slug}/tickets/{code}', [\App\Http\Controllers\Api\PublicEventController::class, 'showTicket'])->where(['slug' => '[a-z0-9-]{3,90}', 'code' => '[A-Za-z0-9]{10}'])->middleware('throttle:60,1,get-events-ticket');
+Route::get('/events/{slug}/tickets/{code}', [\App\Http\Controllers\Api\PublicEventController::class, 'showTicket'])->where(['slug' => '[a-z0-9-]{3,90}', 'code' => '[A-Za-z0-9]{10}'])->middleware('throttle:event-ticket');
 
 Route::post('/events/{slug}/flyer-made', [\App\Http\Controllers\Api\PublicEventController::class, 'flyerMade'])->where('slug', '[a-z0-9-]{3,90}')->middleware('throttle:120,1,post-events-flyer');
 
-Route::post('/events/{slug}/orders/{reference}/check', [\App\Http\Controllers\Api\PublicEventController::class, 'checkOrder'])->where(['slug' => '[a-z0-9-]{3,90}', 'reference' => 'EV-[A-Z0-9]{12}'])->middleware('throttle:60,10,post-events-order-check');
+Route::post('/events/{slug}/orders/{reference}/check', [\App\Http\Controllers\Api\PublicEventController::class, 'checkOrder'])->where(['slug' => '[a-z0-9-]{3,90}', 'reference' => 'EV-[A-Z0-9]{12}'])->middleware('throttle:event-paid');
 
 // The organiser.
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(function () {

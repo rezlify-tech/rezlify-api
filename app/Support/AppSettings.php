@@ -222,6 +222,13 @@ class AppSettings
                 ],
                 'default' => 'after_event',
             ],
+            'event_line_per_minute' => [
+                'group' => 'Event tickets',
+                'label' => 'Waiting line: bookings let in per minute',
+                'hint' => 'Counted across all events. When more arrive, they wait their turn. Set it from a load test. 0 turns the line off.',
+                'type' => 'integer', 'min' => 0, 'max' => 6000,
+                'default' => 120,
+            ],
             'event_release_hours' => [
                 'group' => 'Event tickets',
                 'label' => 'Waiting time before paying (hours)',

@@ -115,5 +115,13 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: ClientIp::from($request)));
+
+        // Event pages and booking are counted for each visitor, not for the website's server that passes them on.
+        // Mobile networks put many people behind one address, so these are roomy: the waiting line holds the pace.
+        RateLimiter::for('event-view', fn (Request $request) => Limit::perMinute(600)->by(ClientIp::from($request)));
+        RateLimiter::for('event-line', fn (Request $request) => Limit::perMinute(300)->by(ClientIp::from($request)));
+        RateLimiter::for('event-book', fn (Request $request) => Limit::perMinute(120)->by(ClientIp::from($request)));
+        RateLimiter::for('event-ticket', fn (Request $request) => Limit::perMinute(120)->by(ClientIp::from($request)));
+        RateLimiter::for('event-paid', fn (Request $request) => Limit::perMinutes(10, 300)->by(ClientIp::from($request)));
     }
 }
