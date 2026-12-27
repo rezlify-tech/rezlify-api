@@ -170,6 +170,22 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 30,
                 'default' => 7,
             ],
+            'bookings_paystack' => [
+                'group' => 'Bookings (artisans)',
+                'label' => 'Take booking and package payments on Paystack',
+                'hint' => 'Customers pay on Paystack, Rezlify holds the money, and artisans are paid by Paystack transfer.',
+                'type' => 'choice',
+                'options' => ['off' => 'Off', 'on' => 'On'],
+                'default' => 'off',
+            ],
+            'bookings_fee_payer' => [
+                'group' => 'Bookings (artisans)',
+                'label' => 'Who pays Paystack\'s charge',
+                'hint' => 'Paystack charges about 1.5% plus ₦100 on each payment, and does not return it on a refund.',
+                'type' => 'choice',
+                'options' => ['artisan' => 'The artisan (taken from the payout)', 'rezlify' => 'Rezlify'],
+                'default' => 'artisan',
+            ],
             'booking_fee_naira' => [
                 'group' => 'Bookings (artisans)',
                 'label' => 'Rezlify fee per job (₦)',

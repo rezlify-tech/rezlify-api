@@ -14,6 +14,7 @@ class ReleaseDueBookings extends Command
 
     public function handle(BookingMoney $money): int
     {
+        app(\App\Services\Payments\BookingPayments::class)->tidy();
         $count = $money->releaseDue();
         $this->info("Released {$count} booking(s).");
 

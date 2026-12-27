@@ -151,7 +151,7 @@ class MoneyLedger
             [['payouts', 'orders', 'listings'], self::payout('marketplace', 'x', 'l.title', 'payouts x JOIN orders o ON o.id = x.order_id JOIN listings l ON l.id = o.listing_id')],
 
             [['bookings', 'shops'], self::row('booking', 'sale', 'h.user_id', "'Booking ' || k.reference", 'u.name', 'k.reference',
-                'COALESCE(k.charge_amount, 0)', 'COALESCE(k.fee_amount, 0)', '0', 'COALESCE(k.artisan_amount, 0)',
+                'COALESCE(k.charge_amount, 0)', 'COALESCE(k.fee_amount, 0)', 'k.processor_fee', 'COALESCE(k.artisan_amount, 0)',
                 "CASE k.status WHEN 'refunded' THEN 'refunded' ELSE 'paid' END", 'k.paid_at', "{$bookings} WHERE k.paid_at IS NOT NULL")],
             [['booking_payouts', 'bookings'], self::payout('booking', 'x', "'Booking ' || k.reference", 'booking_payouts x JOIN bookings k ON k.id = x.booking_id')],
 

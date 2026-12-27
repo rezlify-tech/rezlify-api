@@ -10,7 +10,12 @@ use App\Models\LedgerEntry;
 use App\Models\User;
 use App\Services\Artisans\Rankings;
 use App\Services\Payments\IncomingPayment;
+use App\Services\Payments\BookingPayments;
 use App\Services\Payments\PaymentProvider;
+use App\Services\Payments\Paystack;
+use App\Services\Payments\PaystackTransfers;
+use App\Services\Payments\TransferResult;
+use App\Support\BookingPay;
 use App\Services\Payments\PaymentUnavailable;
 use App\Support\AppSettings;
 use App\Support\Emails;
@@ -43,7 +48,7 @@ class BookingMoney
         // A new request can be quoted straight away: sending the quote answers it.
         $waiting = $booking->status === Booking::REQUESTED && ! $booking->expires_at?->isPast();
         $this->require($waiting || in_array($booking->status, [Booking::ACCEPTED, Booking::QUOTED], true), 'You can only send a quote for a booking that isn\'t paid or closed.', 409);
-        $this->require(\App\Support\BankPayments::on(), "Paying for bookings through Rezlify isn't open yet, so invoices can't be sent.", 422);
+        $this->require(BookingPay::open(), "Paying for bookings through Rezlify isn't open yet, so invoices can't be sent.", 422);
         $this->require($artisan->canReceivePayments(), 'Verify your ID and add your bank account before sending invoices, so we can pay you.', 422);
 
         $total = array_sum(array_column($items, 'amount'));
@@ -53,7 +58,9 @@ class BookingMoney
         $fee = min((int) AppSettings::get('booking_fee_naira') * 100, $total);
         $charge = (int) AppSettings::get('booking_charge_naira') * 100;
 
-        DB::transaction(function () use ($booking, $items, $note, $total, $fee, $charge, $terms) {
+        $processor = BookingPay::processorFee($total + $charge, $total - $fee);
+
+        DB::transaction(function () use ($booking, $items, $note, $total, $fee, $charge, $terms, $processor) {
             // A new invoice replaces any payment account made for the old one.
             $booking->payments()->where('status', BookingPayment::PENDING)->update(['status' => BookingPayment::EXPIRED]);
             $booking->forceFill([
@@ -63,7 +70,8 @@ class BookingMoney
                 'invoice_total' => $total,
                 'fee_amount' => $fee,
                 'charge_amount' => $charge,
-                'artisan_amount' => $total - $fee,
+                'artisan_amount' => $total - $fee - $processor,
+                'processor_fee' => $processor,
                 'invoiced_at' => now(),
                 'responded_at' => $booking->responded_at ?? now(),
                 // The terms go with the quote; a new quote replaces them and needs agreeing again.
@@ -85,7 +93,7 @@ class BookingMoney
     {
         $this->require($booking->customer_id === $customer->id, 'Only the customer can pay.', 403);
         $this->require($booking->status === Booking::QUOTED, 'There\'s no invoice waiting to be paid.', 409);
-        $this->require(\App\Support\BankPayments::on(), "Paying for bookings through Rezlify isn't open yet.", 422);
+        $this->require(BookingPay::open(), "Paying for bookings through Rezlify isn't open yet.", 422);
 
         // Paying agrees to the terms on the quote, so the customer must tick that they agree.
         if ($booking->terms) {
@@ -96,10 +104,27 @@ class BookingMoney
         }
 
         $open = $booking->payments()->where('status', BookingPayment::PENDING)->latest('id')->first();
-        if ($open?->isUsable() && $open->amount === $booking->customerTotal()) {
+        // An earlier try may already have gone through.
+        if ($open?->provider === BookingPayments::PROVIDER) {
+            app(BookingPayments::class)->sync($open);
+            if ($booking->refresh()->status !== Booking::QUOTED) {
+                return $open->refresh();
+            }
+            $open->refresh();
+        }
+        if ($open?->isUsable() && $open->amount === $booking->customerTotal() && ($open->provider === BookingPayments::PROVIDER) === BookingPay::viaPaystack()) {
             return $open;
         }
         $open?->forceFill(['status' => BookingPayment::EXPIRED])->save();
+
+        if (BookingPay::viaPaystack()) {
+            try {
+                return app(BookingPayments::class)->open($booking);
+            } catch (PaymentUnavailable $e) {
+                report($e);
+                throw new HttpException(503, "We can't take payments right now. Please try again shortly.");
+            }
+        }
 
         $minutes = (int) AppSettings::get('payment_expires_minutes');
         try {
@@ -146,6 +171,13 @@ class BookingMoney
 
             $payment->forceFill(['status' => BookingPayment::SUCCESSFUL, 'paid_at' => now(), 'payload' => $payload])->save();
             $this->ledger($booking, 'escrow', 'credit', $incoming->amount, 'Payment for booking');
+
+            // On Paystack, money for anything but the quote as it stands is flagged and sent straight back.
+            if ($payment->provider === BookingPayments::PROVIDER && ($booking->status !== Booking::QUOTED || $payment->amount !== $booking->customerTotal())) {
+                $payment->forceFill(['payload' => $payload + ['stale' => true]])->save();
+
+                return null;
+            }
 
             if ($booking->status !== Booking::QUOTED) {
                 // Paid for an old invoice, or after cancelling: held for a refund by support.
@@ -255,7 +287,7 @@ class BookingMoney
     public function resolve(Booking $booking, User $staff, string $outcome, int $refund, string $note): Booking
     {
         $this->require($booking->status === Booking::DISPUTED, 'This booking has no open dispute.', 409);
-        $max = (int) $booking->invoice_total - (int) $booking->fee_amount;
+        $max = (int) $booking->invoice_total - (int) $booking->fee_amount - (int) $booking->processor_fee;
         if ($outcome === 'split') {
             $this->require($refund > 0 && $refund < $max, 'For a split, refund more than ₦0 and less than ₦'.number_format($max / 100).'.', 422);
         }
@@ -295,6 +327,7 @@ class BookingMoney
             if ($booking->charge_amount) {
                 $this->ledger($booking, 'payment_charges', 'credit', (int) $booking->charge_amount, 'Payment charge');
             }
+            $this->ledger($booking, 'processor_fees', 'credit', (int) $booking->processor_fee, 'Paystack charge');
             $this->ledger($booking, 'artisan_payable', 'credit', (int) $booking->artisan_amount, 'Owed to artisan');
             $booking->forceFill(['status' => Booking::COMPLETED, 'completed_at' => now(), 'release_at' => null])->save();
             // The work handed over is now accepted.
@@ -313,7 +346,7 @@ class BookingMoney
     private function split(Booking $booking, int $refund): Booking
     {
         $this->sendRefund($booking, $refund, 'Part refund after a dispute');
-        $toArtisan = (int) $booking->invoice_total - $refund - (int) $booking->fee_amount;
+        $toArtisan = max(0, (int) $booking->invoice_total - $refund - (int) $booking->fee_amount - (int) $booking->processor_fee);
 
         DB::transaction(function () use ($booking, $toArtisan, $refund) {
             $this->ledger($booking, 'escrow', 'debit', $booking->customerTotal() - $refund, 'Released from escrow');
@@ -321,6 +354,7 @@ class BookingMoney
             if ($booking->charge_amount) {
                 $this->ledger($booking, 'payment_charges', 'credit', (int) $booking->charge_amount, 'Payment charge');
             }
+            $this->ledger($booking, 'processor_fees', 'credit', (int) $booking->processor_fee, 'Paystack charge');
             $this->ledger($booking, 'artisan_payable', 'credit', $toArtisan, 'Owed to artisan');
             $booking->forceFill([
                 'status' => Booking::COMPLETED,
@@ -363,12 +397,18 @@ class BookingMoney
 
     private function sendRefund(Booking $booking, int $amount, string $why): void
     {
-        $payment = $booking->payments()->where('status', BookingPayment::SUCCESSFUL)->latest('id')->first();
+        // Not money for an old quote, which goes back by itself.
+        $payment = $booking->payments()->where('status', BookingPayment::SUCCESSFUL)->whereNull('payload->stale')->latest('id')->first();
         $this->require($payment !== null, 'No payment found to refund.', 409);
 
         $reference = "{$booking->reference}-R";
         try {
-            $result = $this->payments->refundCollection((string) $payment->provider_reference, $amount, $reference);
+            if ($payment->provider === BookingPayments::PROVIDER) {
+                app(Paystack::class)->refund((string) $payment->provider_reference, $amount);
+                $result = new TransferResult('successful', $reference);
+            } else {
+                $result = $this->payments->refundCollection((string) $payment->provider_reference, $amount, $reference);
+            }
         } catch (PaymentUnavailable $e) {
             report($e);
             throw new HttpException(503, "We couldn't send the refund right now. Please try again shortly.");
@@ -399,8 +439,23 @@ class BookingMoney
             return;
         }
 
+        $viaPaystack = $booking->payments()->where('provider', BookingPayments::PROVIDER)->where('status', BookingPayment::SUCCESSFUL)->whereNull('payload->stale')->exists();
+
+        // An earlier try may have gone through although we never heard: never send again without asking.
+        if ($viaPaystack && str_starts_with((string) $payout->provider_reference, 'rzb-')) {
+            $earlier = app(PaystackTransfers::class)->lookup((string) $payout->provider_reference);
+            if ($earlier === 'successful') {
+                $this->completePayout($booking, $payout, (string) $payout->provider_reference);
+
+                return;
+            }
+            if ($earlier === 'processing' || $earlier === null) {
+                return;
+            }
+        }
+
         // A fresh reference per attempt, so a retry is never mistaken for the failed one.
-        $reference = "{$booking->reference}-P".now()->format('ymdHis');
+        $reference = $viaPaystack ? 'rzb-'.strtolower($booking->reference).'-'.now()->format('ymdHis') : "{$booking->reference}-P".now()->format('ymdHis');
         $payout->forceFill([
             'payout_account_id' => $account->id,
             'amount' => (int) $booking->artisan_amount,
@@ -410,7 +465,9 @@ class BookingMoney
         ])->save();
 
         try {
-            $result = $this->payments->transfer($account, (int) $booking->artisan_amount, $reference, "Rezlify {$booking->reference}");
+            $result = $viaPaystack
+                ? app(PaystackTransfers::class)->send($account, (int) $booking->artisan_amount, $reference, "Rezlify {$booking->reference}")
+                : $this->payments->transfer($account, (int) $booking->artisan_amount, $reference, "Rezlify {$booking->reference}");
         } catch (PaymentUnavailable $e) {
             report($e);
             $payout->forceFill(['status' => BookingPayout::FAILED, 'failure_reason' => 'Payment provider unavailable'])->save();
@@ -426,8 +483,17 @@ class BookingMoney
             return; // still processing
         }
 
-        DB::transaction(function () use ($booking, $payout, $result) {
-            $payout->forceFill(['status' => BookingPayout::SUCCESSFUL, 'provider_reference' => $result->providerReference ?? $payout->provider_reference, 'sent_at' => now()])->save();
+        $this->completePayout($booking, $payout, $result->providerReference ?? $reference);
+    }
+
+    /** The money reached the artisan. Safe to call more than once. */
+    public function completePayout(Booking $booking, BookingPayout $payout, string $providerReference): void
+    {
+        DB::transaction(function () use ($booking, $payout, $providerReference) {
+            if (BookingPayout::query()->whereKey($payout->id)->lockForUpdate()->value('status') === BookingPayout::SUCCESSFUL) {
+                return;
+            }
+            $payout->forceFill(['status' => BookingPayout::SUCCESSFUL, 'provider_reference' => $providerReference, 'sent_at' => now(), 'failure_reason' => null])->save();
             $this->ledger($booking, 'artisan_payable', 'debit', (int) $booking->artisan_amount, 'Paid out to artisan');
         });
     }

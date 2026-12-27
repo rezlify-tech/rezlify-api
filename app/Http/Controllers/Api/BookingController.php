@@ -195,8 +195,18 @@ class BookingController extends Controller
     public function show(Request $request, string $id): JsonResponse
     {
         $me = $request->user();
+        $booking = $this->findFor($me, $id);
 
-        return response()->json(['data' => $this->present($this->findFor($me, $id), $me)]);
+        // Just back from Paystack? Ask now (at most every few seconds), rather than wait for the notice.
+        if ($booking->status === Booking::QUOTED) {
+            $payment = $booking->payments()->where('status', \App\Models\BookingPayment::PENDING)->latest('id')->first();
+            if ($payment?->provider === 'paystack' && \Illuminate\Support\Facades\Cache::add("booking-ask:{$payment->id}", 1, 5)) {
+                app(\App\Services\Payments\BookingPayments::class)->sync($payment);
+                $booking = $this->findFor($me, $id);
+            }
+        }
+
+        return response()->json(['data' => $this->present($booking, $me)]);
     }
 
     public function accept(Request $request, string $id): JsonResponse
@@ -351,6 +361,7 @@ class BookingController extends Controller
                 // Only the artisan sees what they receive after the fee.
                 'fee' => $isArtisan ? intdiv((int) $b->fee_amount, 100) : null,
                 'artisanAmount' => $isArtisan ? intdiv((int) $b->artisan_amount, 100) : null,
+                'processorFee' => $isArtisan ? (int) $b->processor_fee / 100 : null,
                 'sentAt' => $b->invoiced_at?->toIso8601String(),
             ] : null,
             // What the quote covers, by when (a contract once the customer agrees by paying).
@@ -377,6 +388,8 @@ class BookingController extends Controller
             'changes' => ['used' => $changesUsed, 'allowed' => $b->revisionsAllowed()],
             // Where the customer transfers to (while the invoice is waiting to be paid).
             'payment' => ! $isArtisan && $b->status === Booking::QUOTED && ($p = $b->payments->where('status', \App\Models\BookingPayment::PENDING)->sortByDesc('id')->first()) && $p->isUsable() ? [
+                'method' => $p->provider === 'paystack' ? 'paystack' : 'transfer',
+                'payUrl' => $p->provider === 'paystack' ? ($p->payload['pay_url'] ?? null) : null,
                 'accountNumber' => $p->account_number,
                 'bankName' => $p->bank_name,
                 'accountName' => $p->account_name,

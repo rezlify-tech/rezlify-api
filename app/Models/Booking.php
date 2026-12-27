@@ -82,6 +82,7 @@ class Booking extends Model
             'fee_amount' => 'integer',
             'charge_amount' => 'integer',
             'artisan_amount' => 'integer',
+            'processor_fee' => 'integer',
             'refunded_amount' => 'integer',
             'invoiced_at' => 'datetime',
             'paid_at' => 'datetime',

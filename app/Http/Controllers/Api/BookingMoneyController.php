@@ -65,7 +65,7 @@ class BookingMoneyController extends Controller
         $booking = $this->find($request, $id);
         $this->money->startPayment($booking, $request->user(), $request->boolean('accept_terms'));
 
-        return $this->respond($request, $booking, 'Transfer the exact amount to the account below.');
+        return $this->respond($request, $booking, \App\Support\BookingPay::viaPaystack() ? 'Pay on Paystack to confirm your booking.' : 'Transfer the exact amount to the account below.');
     }
 
     /** Local testing only (fake provider, never in production): pretend the customer paid. */
@@ -75,6 +75,7 @@ class BookingMoneyController extends Controller
 
         $booking = $this->find($request, $id);
         $payment = $booking->payments()->where('status', BookingPayment::PENDING)->latest('id')->firstOrFail();
+        abort_if($payment->provider !== 'fake', 404);
         FakePaymentProvider::pay((string) $payment->provider_reference, (int) $payment->amount);
         $this->money->markPaid($payment, app(PaymentProvider::class)->confirm((string) $payment->provider_reference));
 
@@ -135,6 +136,7 @@ class BookingMoneyController extends Controller
             'paid' => $naira($b->customerTotal()),
             'fee' => $isArtisan ? $naira((int) $b->fee_amount) : null,
             'artisanAmount' => $isArtisan ? $naira((int) $b->artisan_amount) : null,
+            'processorFee' => $isArtisan ? (int) $b->processor_fee / 100 : null,
             'refunded' => $naira($b->refunded_amount),
             'paidAt' => $b->paid_at?->toIso8601String(),
             'completedAt' => $b->completed_at?->toIso8601String(),
@@ -176,6 +178,7 @@ class BookingMoneyController extends Controller
             'customerTotal' => $naira($b->customerTotal()),
             'fee' => $isArtisan ? $naira((int) $b->fee_amount) : null,
             'providerAmount' => $isArtisan ? $naira((int) $b->artisan_amount) : null,
+            'processorFee' => $isArtisan ? (int) $b->processor_fee / 100 : null,
             'quotedAt' => $b->invoiced_at?->toIso8601String(),
             'acceptedAt' => $b->terms_accepted_at->toIso8601String(),
             'paidAt' => $b->paid_at?->toIso8601String(),

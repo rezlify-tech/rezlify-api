@@ -100,6 +100,17 @@ class SitePaymentController extends Controller
             app(\App\Services\Payments\BuyNowPayments::class)->settlePayout((string) $request->input('data.reference'));
         }
 
+        // A booking: the customer paid, or the artisan's transfer finished.
+        if ($request->input('event') === 'charge.success') {
+            $booked = \App\Models\BookingPayment::query()->where('provider', 'paystack')->where('provider_reference', (string) $request->input('data.reference'))->first();
+            if ($booked) {
+                app(\App\Services\Payments\BookingPayments::class)->sync($booked);
+            }
+        }
+        if (in_array($request->input('event'), ['transfer.success', 'transfer.failed', 'transfer.reversed'], true)) {
+            app(\App\Services\Payments\BookingPayments::class)->settlePayout((string) $request->input('data.reference'));
+        }
+
         // Always answer 200 for a genuine notice, so Paystack doesn't keep retrying ones that aren't ours.
         return response()->json(['ok' => true]);
     }
