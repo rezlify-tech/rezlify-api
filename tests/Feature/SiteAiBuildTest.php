@@ -55,7 +55,8 @@ it('builds a new draft from a description, with only what was typed', function (
         ->and((bool) $home[2]->is_visible)->toBeFalse();
 
     $menu = $site->pages()->where('show_in_menu', true)->orderBy('position')->pluck('key')->all();
-    expect($menu)->toBe(['home', 'prices']);
+    // Six pages by default: the builder adds the usual ones to the two the AI planned.
+    expect($menu)->toBe(['home', 'about', 'prices', 'process', 'solutions', 'contact']);
 });
 
 it('asks for more words, and makes nothing', function () {

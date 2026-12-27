@@ -9,6 +9,7 @@ use App\Services\Ai\OrbitPlan;
 use App\Services\Ai\SiteArchitect;
 use App\Services\Ai\SiteBuilderPlan;
 use App\Services\Ai\SiteFinisher;
+use App\Services\Ai\SiteGuide;
 use App\Support\OwnerSite;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteStarter;
@@ -84,11 +85,13 @@ class SiteBuildAiController extends Controller
 
         // The website exists from here on. If arranging fails, the owner still has the chosen design.
         try {
-            [$outline, $choices, $refs] = $plan->describe($site, $design);
+            $kind = SiteGuide::kind($brief);
+            [$outline, $choices, $refs] = $plan->describe($site, $design, $kind, $data['description']);
             $pages = $plan->pagesAsked($data['description']);
+            $want = $pages ?: SiteGuide::PAGES;
             $orbit = $template === OrbitPlan::KEY;
             $layout = $architect->layout($data['description'], $outline, $choices, $pages, $orbit ? OrbitPlan::ADVICE : '');
-            $layout = $orbit ? OrbitPlan::keepDesign(OrbitPlan::pad($layout, $pages), $site, $refs) : $plan->pad($layout, $design, $pages);
+            $layout = $orbit ? OrbitPlan::keepDesign(OrbitPlan::pad($layout, $want), $site, $refs) : $plan->pad($layout, $design, $want, $kind);
             DB::transaction(fn () => $plan->arrange($site, $layout, $refs, $design));
             $plan->orderMenu($site);
         } catch (Throwable $e) {
@@ -119,7 +122,7 @@ class SiteBuildAiController extends Controller
             $notes[] = 'Add your client logos, then turn the logo strip on.';
         }
         if ($site->sections()->where('site_sections.is_visible', false)->where('type', '!=', 'logos')->exists()) {
-            $notes[] = 'Reviews and events stay hidden until you add real ones.';
+            $notes[] = 'Parts that need your own details, such as reviews, events or photos, stay hidden until you add them.';
         }
 
         return response()->json([
@@ -199,6 +202,8 @@ class SiteBuildAiController extends Controller
             }
             $content = $raw['new'][$type] ?? null;
             if (is_array($content) && strlen((string) json_encode($content)) <= 6000) {
+                // Empty boxes arrive as null. A section keeps them as empty words, as the builder expects.
+                array_walk_recursive($content, fn (&$value) => $value ??= '');
                 $new[$type] = $content;
             }
         }

@@ -4,6 +4,7 @@ namespace App\Services\Ai;
 
 use App\Models\Site;
 use App\Models\SiteSection;
+use App\Models\SitePage;
 use App\Support\SiteLinks;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteStarter;
@@ -13,15 +14,12 @@ use Illuminate\Support\Str;
 /** Turns the AI's two answers into a real draft website. Nothing the AI says is used without being checked here. */
 class SiteBuilderPlan
 {
-    /** What a visitor would take as real (reviews, events, sermons): hidden until the owner adds their own. */
-    private const HIDE_SAMPLES = ['reviews', 'events', 'sermons'];
-
-    /** Kinds that may be added to a page. Anything holding claims about the business is left out on purpose. */
-    private const ADDABLE = ['about', 'services', 'gallery', 'faq', 'contact', 'cta', 'text', 'map', 'steps', 'booking', 'products', 'categories', 'pricing', 'team', 'menu', 'social', 'signup', 'albums'];
+    /** What a visitor would take as real (reviews, events, sermons, book prices, meeting times): hidden until the owner adds their own. */
+    private const HIDE_SAMPLES = ['reviews', 'events', 'sermons', 'books', 'ministries'];
 
     /** Pages a company or service website commonly has, used to make up the number the owner asked for. */
     private const MORE_PAGES = [
-        ['services', 'Services', ['pricing', 'cta']],
+        ['services', 'Services', ['services', 'cta']],
         ['about', 'About', ['about', 'steps']],
         ['portfolio', 'Portfolio', ['gallery', 'cta']],
         ['process', 'How we work', ['steps', 'faq', 'cta']],
@@ -38,7 +36,10 @@ class SiteBuilderPlan
     /** "at least 10 pages" → 10. Zero when the owner gave no number. */
     public function pagesAsked(string $description): int
     {
-        $words = ['six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9, 'ten' => 10, 'eleven' => 11, 'twelve' => 12];
+        if (preg_match('/\b(one|single|1)[\s-]*page\b|\blanding page\b/i', $description) === 1) {
+            return 1;
+        }
+        $words = ['two' => 2, 'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9, 'ten' => 10, 'eleven' => 11, 'twelve' => 12];
         if (! preg_match('/\b(\d{1,2}|'.implode('|', array_keys($words)).')\s*\+?\s*pages?\b/i', $description, $m)) {
             return 0;
         }
@@ -46,24 +47,28 @@ class SiteBuilderPlan
         return min(SiteSectionTypes::MAX_PAGES, $words[Str::lower($m[1])] ?? (int) $m[1]);
     }
 
-    /** Adds ordinary pages to the AI's plan until there are as many as the owner asked for. */
-    public function pad(array $plan, array $design, int $want): array
+    /** Adds ordinary pages to the AI's plan until there are as many as wanted, each with something on it. */
+    public function pad(array $plan, array $design, int $want, string $kind = 'company'): array
     {
-        // No pages named after things a new website has none of yet: they would open with nothing on them.
-        $pages = array_values(array_filter((array) ($plan['pages'] ?? []), fn ($p) => is_array($p) && ! empty($p['sections'])
-            && ! in_array(Str::slug((string) ($p['key'] ?? '')), ['reviews', 'testimonials', 'team'], true)));
-        $have = array_map(fn ($p) => Str::slug((string) ($p['key'] ?? '')), $pages);
+        $pages = array_values(array_filter((array) ($plan['pages'] ?? []), fn ($p) => is_array($p) && ! empty($p['sections'])));
+        $have = array_map(fn ($p) => SiteGuide::same((string) ($p['key'] ?? '')), $pages);
+        $count = count(array_filter($pages, fn ($p) => SiteGuide::same((string) ($p['key'] ?? '')) === 'home' || SiteGuide::filled($p, $design['types'])));
 
-        foreach (self::MORE_PAGES as [$key, $title, $types]) {
-            if (count($have) >= $want) {
-                break;
+        // The contact page comes first: a website of more than one page always has one.
+        $more = SiteGuide::morePages($kind) ?? self::MORE_PAGES;
+        usort($more, fn (array $a, array $b) => ($b[0] === 'contact') <=> ($a[0] === 'contact'));
+
+        foreach ($more as [$key, $title, $types]) {
+            if ($count >= $want && ! ($key === 'contact' && $want > 1)) {
+                continue;
             }
             $types = array_values(array_intersect($types, $design['types']));
-            if ($types === [] || in_array($key, $have, true)) {
+            if ($types === [] || in_array(SiteGuide::same($key), $have, true)) {
                 continue;
             }
             $pages[] = ['key' => $key, 'title' => $title, 'sections' => array_map(fn (string $type) => ['type' => $type], $types)];
-            $have[] = $key;
+            $have[] = SiteGuide::same($key);
+            $count++;
         }
 
         return ['pages' => $pages];
@@ -72,13 +77,15 @@ class SiteBuilderPlan
     /** The main pages come first in the menu, because a long menu shows only the first few and puts the rest under "More". */
     public function orderMenu(Site $site): void
     {
-        $first = ['home', 'services', 'about', 'portfolio', 'gallery', 'contact'];
+        $first = ['home', 'services', 'menu', 'shop', 'about', 'portfolio', 'gallery'];
         $pages = $site->pages()->orderBy('position')->get();
         $next = count($first);
 
         foreach ($pages as $page) {
             $at = array_search($page->key, $first, true);
-            $page->forceFill(['position' => $at === false ? $next++ : $at])->save();
+            // Contact is always last.
+            $place = $page->key === 'contact' ? SiteSectionTypes::MAX_PAGES + 20 : ($at === false ? $next++ : $at);
+            $page->forceFill(['position' => $place])->save();
         }
     }
 
@@ -130,7 +137,7 @@ class SiteBuilderPlan
     }
 
     /** The pages and sections now on the site, and what may be used, as text for the AI. @return array{0: string, 1: string, 2: array<string, SiteSection>} */
-    public function describe(Site $site, array $design): array
+    public function describe(Site $site, array $design, string $kind = 'company', string $description = ''): array
     {
         $refs = [];
         $lines = [];
@@ -144,14 +151,9 @@ class SiteBuilderPlan
             }
         }
 
-        $have = array_unique(array_map(fn (SiteSection $s) => $s->type, $refs));
-        $types = array_values(array_unique([...$have, ...array_intersect(self::ADDABLE, $design['types'])]));
-        $choices = array_map(fn (string $type) => "- {$type}: ".implode(', ', array_map(
-            fn (string $look) => isset($design['labels'][$type][$look]) ? "{$look} ({$design['labels'][$type][$look]})" : $look,
-            $design['variants'][$type] ?? ['default'],
-        )), $types);
+        $have = array_values(array_unique(array_map(fn (SiteSection $s) => $s->type, $refs)));
 
-        return [implode("\n", $lines), implode("\n", $choices), $refs];
+        return [implode("\n", $lines), SiteGuide::choices($kind, $design, $have, $description), $refs];
     }
 
     /**
@@ -176,8 +178,10 @@ class SiteBuilderPlan
             return;
         }
         $wanted = ['home' => $wanted['home']] + $wanted;
+        $wanted['home']['sections'] = $this->enough((array) $wanted['home']['sections'], $pages['home'] ?? null, $refs, $design, (array) ($site->contact ?? []));
 
         $used = [];
+        $shown = [];
         $placed = [];
         $order = 0;
         foreach ($wanted as $key => $row) {
@@ -188,7 +192,7 @@ class SiteBuilderPlan
                 }
                 $source = $refs[$item['ref'] ?? ''] ?? null;
                 $type = $source?->type ?? (string) ($item['type'] ?? '');
-                if (! $source && (! in_array($type, self::ADDABLE, true) || ! in_array($type, $design['types'], true))) {
+                if (! $source && (! SiteGuide::mayAdd($type) || ! in_array($type, $design['types'], true))) {
                     continue;
                 }
                 $sections[] = [$source, $type, (string) ($item['look'] ?? '')];
@@ -212,6 +216,8 @@ class SiteBuilderPlan
                     $variant = array_values(array_intersect(['slider', 'slides', 'reel', 'banner'], $looks))[0] ?? $variant;
                 }
                 $hidden = in_array($type, self::HIDE_SAMPLES, true);
+                $repeat = isset($shown[$type]) || ($source && isset($used[$source->id]));
+                $shown[$type] = true;
 
                 // Move the section itself the first time; a second use is a copy.
                 if ($source && ! isset($used[$source->id])) {
@@ -224,11 +230,13 @@ class SiteBuilderPlan
                 }
 
                 $from = $source ?? $original->first(fn (SiteSection $s) => $s->type === $type);
+                // A part the AI added that needs the owner's own records waits for them, even if the design has a sample to copy.
+                $hidden = $hidden || (! $source && SiteGuide::hidden($type, (array) ($site->contact ?? [])));
                 $placed[$page->id][] = $page->sections()->create([
                     'type' => $type,
                     'variant' => $variant,
                     'position' => $position++,
-                    'content' => $from?->content ?? $this->blanks($design['new'][$type] ?? []),
+                    'content' => SiteGuide::content($type, $page->title, $from?->content, $repeat, $this->blanks($design['new'][$type] ?? [])),
                     'settings' => $from?->settings ?? ['animations' => true],
                 ] + ($hidden ? ['is_visible' => false] : []))->id;
             }
@@ -243,7 +251,63 @@ class SiteBuilderPlan
             }
         }
 
+        self::hideBare($site);
         SiteLinks::relink($site);
+    }
+
+    /**
+     * A home page where nearly everything waits for the owner's records gets parts of the design back,
+     * so there is something to see on the first day.
+     */
+    private function enough(array $planned, ?SitePage $home, array $refs, array $design, array $contact): array
+    {
+        $shows = function (mixed $item) use ($refs, $design, $contact): bool {
+            if (! is_array($item)) {
+                return false;
+            }
+            if (isset($refs[$item['ref'] ?? ''])) {
+                return ! in_array($refs[$item['ref']]->type, self::HIDE_SAMPLES, true);
+            }
+            $type = (string) ($item['type'] ?? '');
+
+            return SiteGuide::mayAdd($type) && in_array($type, $design['types'], true) && ! SiteGuide::hidden($type, $contact);
+        };
+
+        $have = count(array_filter($planned, $shows));
+        if ($have >= 3 || ! $home) {
+            return $planned;
+        }
+
+        $named = array_column(array_filter($planned, 'is_array'), 'ref');
+        $back = [];
+        foreach ($refs as $ref => $section) {
+            if ($have + count($back) >= 5) {
+                break;
+            }
+            // Not a part that would only show the design's placeholder people or pictures. Its strip of strengths is fine.
+            $theirs = $section->type !== 'stats' && SiteGuide::hidden($section->type, ['address' => 'set']);
+            if ($section->site_page_id === $home->id && ! in_array($ref, $named, true) && ! $theirs && $shows(['ref' => $ref])) {
+                $back[] = ['ref' => $ref];
+            }
+        }
+
+        // They go above the rest, under the hero, so they are not cut off by the limit on a page.
+        return [...array_slice($planned, 0, 1), ...$back, ...array_slice($planned, 1)];
+    }
+
+    /** A page that would open with only a heading or a button, waiting for the owner's records, is taken off for now. */
+    public static function hideBare(Site $site): bool
+    {
+        $any = false;
+        foreach ($site->pages()->with('sections')->get() as $page) {
+            $sections = $page->sections->map(fn (SiteSection $s) => ['type' => $s->type, 'visible' => (bool) ($s->is_visible ?? true)])->all();
+            if ($page->is_visible && $sections !== [] && SiteGuide::bare($page->key, $sections)) {
+                $page->forceFill(['is_visible' => false, 'show_in_menu' => false])->save();
+                $any = true;
+            }
+        }
+
+        return $any;
     }
 
     /** Sample words for a new section become [hints], so nothing reads as a real fact about the business. */

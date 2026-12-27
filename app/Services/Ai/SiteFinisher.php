@@ -6,6 +6,7 @@ use App\Models\Site;
 use App\Models\SiteSection;
 use App\Services\Stock\FreePhotos;
 use App\Support\ImageStore;
+use App\Support\SiteLinks;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
@@ -209,10 +210,8 @@ class SiteFinisher
                 }
             }
         }
-        foreach ($site->pages()->with('sections')->get() as $page) {
-            if ($page->key !== 'home' && $page->sections->isNotEmpty() && $page->sections->every(fn (SiteSection $s) => ! $s->is_visible)) {
-                $page->forceFill(['is_visible' => false, 'show_in_menu' => false])->save();
-            }
+        if (SiteBuilderPlan::hideBare($site)) {
+            SiteLinks::relink($site);
         }
         $site->touch();
     }
@@ -282,7 +281,7 @@ class SiteFinisher
                     continue;
                 }
                 $content = $section->content;
-                if (! empty(Arr::get($content, $path))) {
+                if ($this->hasPicture(Arr::get($content, $path))) {
                     continue;
                 }
                 Arr::set($content, $path, $path === 'photos' ? $urls : $urls[0]);
@@ -384,6 +383,12 @@ class SiteFinisher
         return $found;
     }
 
+    /** Some designs start with a list of empty places for pictures, which is still no picture. */
+    private function hasPicture(mixed $value): bool
+    {
+        return ! empty(is_array($value) ? array_filter($value) : $value);
+    }
+
     /** @return list<array{path: string, about: string, count: int, wide: bool}> */
     private function pictureBoxes(SiteSection $section, array $design): array
     {
@@ -394,7 +399,7 @@ class SiteFinisher
         $boxes = [];
 
         foreach ($design['slots'][$section->type][$section->variant] ?? [] as $slot) {
-            if (! empty($content[$slot['key']]) || (in_array($section->variant, self::PERSON_LOOKS, true) && $section->type !== 'contact')) {
+            if ($this->hasPicture($content[$slot['key']] ?? null) || (in_array($section->variant, self::PERSON_LOOKS, true) && $section->type !== 'contact')) {
                 continue;
             }
             $many = $slot['many'];
@@ -620,6 +625,14 @@ class SiteFinisher
             $content['highlight'] = trim((string) $content['highlight']);
             $content['before'] = $before === '' ? '' : $before.' ';
             $content['after'] = $after === '' || str_contains('.,;:!?', $after[0]) ? $after : ' '.$after;
+        }
+
+        // Nothing left to say: an empty band is taken off.
+        $empty = fn (string ...$keys) => array_filter($keys, fn (string $k) => trim((string) (is_array($content[$k] ?? '') ? 'x' : ($content[$k] ?? ''))) !== '') === [];
+        if (($section->type === 'text' && $empty('text'))
+            || ($section->type === 'cta' && $empty('title', 'text'))
+            || ($section->type === 'about' && $empty('title', 'text', 'intro', 'heading', 'before', 'highlight', 'photo') && empty($content['items']))) {
+            $section->is_visible = false;
         }
 
         $section->content = $content;

@@ -47,6 +47,9 @@ class SiteArchitect
         - "food": a restaurant, kitchen, bakery or caterer.
         - "church": a church or ministry.
         - "service": a person or team doing a job for clients, like a salon, plumber or photographer.
+        Also decide "site_type", the kind of website: company, shop, restaurant, church, service, beauty, school, charity,
+        property, portfolio, hotel or clinic.
+
         A "company" must use a Services design. A Store design is only for a "shop". A "company" uses the orbit design. So does a "service", unless it is a beauty or fashion business.
 
         Rules:
@@ -61,6 +64,7 @@ class SiteArchitect
             'type' => 'object',
             'properties' => [
                 'business_kind' => ['type' => 'string', 'enum' => ['company', 'shop', 'food', 'church', 'service']],
+                'site_type' => ['type' => 'string', 'enum' => SiteGuide::kinds()],
                 'template_key' => ['type' => 'string'],
                 'mode' => ['type' => 'string', 'enum' => ['light', 'dark']],
                 'accent' => ['type' => 'string', 'description' => '#RRGGBB'],
@@ -102,7 +106,11 @@ class SiteArchitect
      */
     public function layout(string $description, string $outline, string $choices, int $pages = 0, string $advice = ''): array
     {
-        $count = $pages > 0 ? "The owner asked for at least {$pages} pages: return at least {$pages}, each with its own purpose." : 'Keep only pages that are useful to this owner: usually 3 to 6.';
+        $count = match (true) {
+            $pages === 1 => 'The owner asked for one page: return only "home", with everything on it.',
+            $pages > 1 => "The owner asked for at least {$pages} pages: return at least {$pages}, each with its own purpose.",
+            default => 'Return 6 to 8 pages, "home" and "contact" among them, each with its own purpose.',
+        };
 
         $prompt = <<<TXT
         You arrange the pages of a website in a website builder, for this owner:
@@ -111,7 +119,7 @@ class SiteArchitect
         The website has these pages and sections now:
         {$outline}
 
-        Kinds of section you may add, and the looks each kind can have:
+        Kinds of section you may add, most useful first for this kind of website, and the looks each kind can have:
         {$choices}
 
         Return the pages the website should have, in menu order, each with its sections from top to bottom.
@@ -120,7 +128,8 @@ class SiteArchitect
         - Keep "home" first. {$count}
         - To keep a section give its "ref" (like s4). To add one, give its "type" and no ref.
         - Choose the "look" of each section from the list for its type. Vary the looks so this website does not feel like every other one.
-        - A home page has 4 to 8 sections and starts with a hero.
+        - A home page has 6 to 9 sections and starts with a hero. Every other page has 2 to 5 sections and does one job.
+        - Kinds marked [needs their own] hold the owner's own records. Add one only if the owner spoke of it. It stays hidden until they add theirs, so never make a page of it alone.
         - Leave out what the owner has no use for. Add what they asked for, if there is a kind of section for it.
         - "title" is the page name in the menu, at most 20 characters.
         {$advice}

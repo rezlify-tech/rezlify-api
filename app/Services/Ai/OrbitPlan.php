@@ -28,7 +28,7 @@ class OrbitPlan
     - Every other page starts with about (look intro).
     - contact uses the look card. faq uses the look lift.
     - Never use the about look screens: it is for screenshots the owner has not given.
-    - Add gallery, team, pricing, map or reviews only if the owner asked for them.
+    - Add gallery, team, pricing, map, reviews or any other kind of record only if the owner asked for it.
     - A business that takes appointments or quotes may use booking.
     TXT;
 
@@ -49,7 +49,10 @@ class OrbitPlan
     private const CORE = ['home', 'what-we-do', 'how-we-work', 'contact'];
 
     /** Kinds the AI may add to those pages, when the owner asked for them. */
-    private const EXTRAS = ['booking', 'gallery', 'pricing', 'team', 'map'];
+    private const EXTRAS = [
+        'booking', 'gallery', 'pricing', 'team', 'map', 'hours', 'branches', 'video', 'audio', 'projects', 'listings', 'news', 'careers',
+        'downloads', 'events', 'timeline', 'beforeafter', 'countdown', 'announcement', 'policy',
+    ];
 
     /** Menu order. Pages not listed keep their order, before the contact page. */
     private const FIRST = ['home', 'what-we-do', 'services', 'solutions', 'how-we-work', 'about'];
@@ -57,17 +60,18 @@ class OrbitPlan
     /** Adds pages to the AI's plan until there are as many as the owner asked for. */
     public static function pad(array $plan, int $want): array
     {
-        $pages = array_values(array_filter((array) ($plan['pages'] ?? []), fn ($p) => is_array($p) && ! empty($p['sections'])
-            && ! in_array(Str::slug((string) ($p['key'] ?? '')), ['reviews', 'testimonials', 'team'], true)));
-        $have = array_map(fn ($p) => Str::slug((string) ($p['key'] ?? '')), $pages);
+        $pages = array_values(array_filter((array) ($plan['pages'] ?? []), fn ($p) => is_array($p) && ! empty($p['sections'])));
+        $keys = array_map(fn ($p) => Str::slug((string) ($p['key'] ?? '')), $pages);
+        $have = array_map(SiteGuide::same(...), $keys);
         // The three pages the design is built around count, whether or not the AI listed them.
-        $want -= count(array_diff(['what-we-do', 'how-we-work', 'contact'], $have));
+        $want -= count(array_diff(['what-we-do', 'how-we-work', 'contact'], $keys));
+        $count = count(array_filter($pages, fn ($p) => in_array(Str::slug((string) ($p['key'] ?? '')), ['home', ...self::CORE], true) || SiteGuide::filled($p)));
 
         foreach (self::MORE_PAGES as [$key, $title, $sections]) {
-            if (count($pages) >= $want) {
+            if ($count >= $want) {
                 break;
             }
-            if (in_array($key, $have, true)) {
+            if (in_array(SiteGuide::same($key), $have, true)) {
                 continue;
             }
             $pages[] = ['key' => $key, 'title' => $title, 'sections' => array_map(function (string $pair) {
@@ -75,7 +79,8 @@ class OrbitPlan
 
                 return ['type' => $type, 'look' => $look];
             }, $sections)];
-            $have[] = $key;
+            $have[] = SiteGuide::same($key);
+            $count++;
         }
 
         return ['pages' => $pages];

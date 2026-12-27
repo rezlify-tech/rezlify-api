@@ -58,7 +58,7 @@ it('builds a company website with Orbit, whole even when the AI leaves things ou
 
     $site = Site::query()->where('user_id', $user->id)->sole();
     expect($site->template_key)->toBe('orbit')
-        ->and($site->pages()->where('show_in_menu', true)->orderBy('position')->pluck('key')->all())->toBe(['home', 'what-we-do', 'how-we-work'])
+        ->and($site->pages()->where('show_in_menu', true)->orderBy('position')->pluck('key')->all())->toBe(['home', 'what-we-do', 'solutions', 'how-we-work', 'about'])
         ->and((bool) $site->pages()->where('key', 'contact')->sole()->is_visible)->toBeTrue()
         ->and($site->sections()->where('type', 'contact')->sole()->variant)->toBe('card')
         // App screenshots are the owner's to give: that part shows photos beside words instead.
