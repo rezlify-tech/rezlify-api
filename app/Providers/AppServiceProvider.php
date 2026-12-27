@@ -25,16 +25,12 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Buy now payments (VFD live; a fake one for local testing).
+        // Buy now payments: VFD on a live server, a pretend bank only on a developer's computer.
         $this->app->singleton(PaymentProvider::class, function ($app) {
             if (config('rezlify.payments.provider') === 'vfd') {
                 return new VfdPaymentProvider;
             }
-            if ($app->isProduction()) {
-                throw new \RuntimeException('Set PAYMENT_PROVIDER=vfd in production.');
-            }
-
-            return new FakePaymentProvider;
+            return \App\Support\BankPayments::on() ? new FakePaymentProvider : new \App\Services\Payments\OffPaymentProvider;
         });
 
         // Seller verification provider (Dojah live; a fake one for local testing).

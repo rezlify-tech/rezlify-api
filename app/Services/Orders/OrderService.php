@@ -324,6 +324,9 @@ class OrderService
         if ($item->status !== ListingStatus::Active || $item->published_at === null) {
             $fail('This item is no longer available.', 410);
         }
+        if (! \App\Support\BankPayments::on()) {
+            $fail("Buy now isn't open yet. You can still chat with the seller.");
+        }
         if (! $item->user?->canReceivePayments()) {
             $fail("This seller can't take payments through Rezlify yet. You can still chat with them.");
         }

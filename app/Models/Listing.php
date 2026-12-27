@@ -220,7 +220,8 @@ class Listing extends Model
      */
     public function canBuyNow(): bool
     {
-        return $this->isActive()
+        return \App\Support\BankPayments::on()
+            && $this->isActive()
             && ! $this->isPastBestBefore()
             && $this->quantity > 0
             && $this->user !== null

@@ -43,6 +43,7 @@ class BookingMoney
         // A new request can be quoted straight away: sending the quote answers it.
         $waiting = $booking->status === Booking::REQUESTED && ! $booking->expires_at?->isPast();
         $this->require($waiting || in_array($booking->status, [Booking::ACCEPTED, Booking::QUOTED], true), 'You can only send a quote for a booking that isn\'t paid or closed.', 409);
+        $this->require(\App\Support\BankPayments::on(), "Paying for bookings through Rezlify isn't open yet, so invoices can't be sent.", 422);
         $this->require($artisan->canReceivePayments(), 'Verify your ID and add your bank account before sending invoices, so we can pay you.', 422);
 
         $total = array_sum(array_column($items, 'amount'));
@@ -84,6 +85,7 @@ class BookingMoney
     {
         $this->require($booking->customer_id === $customer->id, 'Only the customer can pay.', 403);
         $this->require($booking->status === Booking::QUOTED, 'There\'s no invoice waiting to be paid.', 409);
+        $this->require(\App\Support\BankPayments::on(), "Paying for bookings through Rezlify isn't open yet.", 422);
 
         // Paying agrees to the terms on the quote, so the customer must tick that they agree.
         if ($booking->terms) {

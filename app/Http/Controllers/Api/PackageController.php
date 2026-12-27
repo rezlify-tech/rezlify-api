@@ -111,6 +111,7 @@ class PackageController extends Controller
         $shop = $package->shop;
         abort_unless($shop && $shop->status === ShopStatus::Active && $shop->sellsPackages(), 404, 'This package isn\'t available right now.');
         abort_if($shop->user_id === $me->id, 422, "You can't buy your own package.");
+        abort_unless(\App\Support\BankPayments::on(), 422, "Paying for packages isn't open yet. Send them a request instead.");
         abort_unless($shop->user?->canReceivePayments(), 422, "{$shop->name} can't take payments right now. Send them a request instead.");
 
         $data = $request->validate([
