@@ -1338,7 +1338,7 @@ class SiteStarter
         $cta = ['cta', 'band', ['title' => 'Hungry yet?', 'text' => 'Reserve a table or place an order in one minute.', 'buttonLabel' => 'Reserve a table'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $favourites, $story, $steps, $reviews, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $favourites, $story, $gallery, $steps, $reviews, $booking, $contact, $cta]],
             ['key' => 'menu', 'slug' => 'menu', 'title' => 'Menu', 'sections' => [$menu, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust]],
             ['key' => 'gallery', 'slug' => 'gallery', 'title' => 'Gallery', 'sections' => [$gallery, $reviews]],
@@ -1448,7 +1448,7 @@ class SiteStarter
         $cta = ['cta', 'centered', ['title' => 'Ready for your new look?', 'text' => 'Book in one minute. We will take it from there.', 'buttonLabel' => 'Book now'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $services, $lookbook, $story, $reviews, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $services, $lookbook, $story, $reviews, $steps, $faq, $contact, $cta]],
             ['key' => 'services', 'slug' => 'services', 'title' => 'Services', 'sections' => [$services, $steps, $faq]],
             ['key' => 'lookbook', 'slug' => 'lookbook', 'title' => 'Lookbook', 'sections' => [$lookbook, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $trust]],
@@ -1576,7 +1576,7 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $products, $promos, $sale, $reviews, $logos, $faq, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $products, $promos, $sale, $reviews, $logos, $deliverySteps, $faq, $contact, $cta]],
             ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$categories, $shopAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $perks, $reviews]],
             ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery and returns', 'sections' => [$deliverySteps, $perks, $returns]],
@@ -1708,7 +1708,7 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $sale, $products, $promos, $logos, $reviews, $faq, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $sale, $products, $promos, $logos, $reviews, $deliverySteps, $faq, $contact, $cta]],
             ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$categories, $shopAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $perks, $reviews]],
             ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery and returns', 'sections' => [$deliverySteps, $perks, $returns]],
@@ -1840,7 +1840,7 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $sale, $products, $promos, $logos, $reviews, $faq, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $sale, $products, $promos, $logos, $reviews, $deliverySteps, $faq, $contact, $cta]],
             ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$categories, $shopAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $perks, $reviews]],
             ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery and returns', 'sections' => [$deliverySteps, $perks, $returns]],
@@ -1972,7 +1972,7 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $sale, $products, $promos, $logos, $reviews, $faq, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $sale, $products, $promos, $logos, $reviews, $deliverySteps, $faq, $contact, $cta]],
             ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$categories, $shopAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $perks, $reviews]],
             ['key' => 'delivery', 'slug' => 'delivery', 'title' => 'Delivery and returns', 'sections' => [$deliverySteps, $perks, $returns]],
@@ -2071,7 +2071,7 @@ class SiteStarter
         $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $menu, $steps, $reviews, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $menu, $steps, $reviews, $faq, $contact, $cta]],
             ['key' => 'menu', 'slug' => 'menu', 'title' => 'Menu', 'sections' => [$menuAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
             ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
@@ -2168,7 +2168,7 @@ class SiteStarter
         $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $menu, $steps, $reviews, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $menu, $steps, $reviews, $faq, $contact, $cta]],
             ['key' => 'menu', 'slug' => 'menu', 'title' => 'Menu', 'sections' => [$menuAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
             ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
@@ -2265,7 +2265,7 @@ class SiteStarter
         $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $faq, $contact, $cta]],
             ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$shopAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
             ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
@@ -2363,7 +2363,7 @@ class SiteStarter
         $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $faq, $contact, $cta]],
             ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$shopAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
             ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
@@ -2461,7 +2461,7 @@ class SiteStarter
         $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat on Rezlify', 'note' => 'We usually reply within the hour.'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $cta]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $perks, $categories, $shop, $steps, $reviews, $faq, $contact, $cta]],
             ['key' => 'shop', 'slug' => 'shop', 'title' => 'Shop', 'sections' => [$shopAll, $cta]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'Our story', 'sections' => [$story, $statement, $gallery, $reviews]],
             ['key' => 'faq', 'slug' => 'faq', 'title' => 'Questions', 'sections' => [$faq, $cta]],
@@ -2561,7 +2561,7 @@ class SiteStarter
         $contact = ['contact', 'find', ['title' => 'Find us', 'buttonLabel' => 'Chat with us', 'note' => 'We usually reply within the hour.'], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $services, $team, $story, $reviews, $booking]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $trust, $services, $gallery, $team, $story, $reviews, $booking, $faq, $contact]],
             ['key' => 'services', 'slug' => 'services', 'title' => 'Services', 'sections' => [$services, $steps, $faq]],
             ['key' => 'gallery', 'slug' => 'gallery', 'title' => 'Our work', 'sections' => [$gallery, $reviews]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$story, $statement, $team]],
