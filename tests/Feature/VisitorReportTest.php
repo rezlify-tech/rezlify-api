@@ -1,11 +1,17 @@
 <?php
 
+use Carbon\CarbonImmutable;
 use App\Models\PageView;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    // Midday in Lagos: these tests count by day, so a run near midnight mustn't change them.
+    $this->travelTo(CarbonImmutable::parse('2026-06-15 12:00', 'Africa/Lagos')->utc());
+});
 
 function vrRow(array $o = []): void
 {

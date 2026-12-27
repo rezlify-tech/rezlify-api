@@ -10,6 +10,11 @@ use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    // Midday in Lagos: these tests count by day, so a run near midnight mustn't change them.
+    $this->travelTo(CarbonImmutable::parse('2026-06-15 12:00', 'Africa/Lagos')->utc());
+});
+
 function pvRow(array $o = []): void
 {
     PageView::query()->create($o + [
