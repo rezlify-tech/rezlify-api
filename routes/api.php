@@ -209,6 +209,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(
     Route::get('/{id}/registrations.csv', [$events, 'export'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/{id}/checkin', [$events, 'checkIn'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:300,1,post-me-events-checkin');
     $refunds = \App\Http\Controllers\Api\EventRefundController::class;
+    $books = \App\Http\Controllers\Api\EventMoneyController::class;
+    Route::get('/{id}/money', [$books, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/{id}/money.csv', [$books, 'download'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,60,get-me-events-money-csv');
     Route::get('/{id}/refunds', [$refunds, 'index'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/{id}/refunds/all', [$refunds, 'all'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:10,60,post-me-events-refund-all');
     Route::post('/{id}/refunds/{order}/approve', [$refunds, 'approve'])->where(['id' => '[0-9A-Za-z]{26}', 'order' => '[0-9]{1,18}']);
