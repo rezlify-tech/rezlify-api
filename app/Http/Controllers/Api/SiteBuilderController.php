@@ -69,7 +69,7 @@ class SiteBuilderController extends Controller
                 'new_enquiries' => $site->enquiries()->whereNull('read_at')->count(),
                 'order_count' => $site->orders()->count(),
                 // What customers have paid online, less the fees: the business's share, in kobo.
-                'earned' => (int) $site->orders()->where('payment_status', SiteOrder::PAID)->reorder()->sum('owner_amount'),
+                'earned' => \App\Support\Team::acting() === 'editor' ? 0 : (int) $site->orders()->where('payment_status', SiteOrder::PAID)->reorder()->sum('owner_amount'),
                 'product_count' => $site->products()->count(),
             ])->all(),
             'limit' => \App\Support\PublishingAccess::siteLimit($request->user()),

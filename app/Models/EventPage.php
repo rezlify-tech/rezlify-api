@@ -181,7 +181,10 @@ class EventPage extends Model
     /** What the organiser sees. */
     public function ownerData(): array
     {
-        return array_merge($this->publicData(), [
+        // An editor on the owner's team changes the page. The door link and the money are not theirs to see.
+        $editor = \App\Support\Team::acting() === 'editor';
+
+        $data = array_merge($this->publicData(), [
             'id' => $this->id,
             'status' => $this->status,
             'capacity' => $this->capacity,
@@ -213,5 +216,12 @@ class EventPage extends Model
             'tickets' => $this->tickets->map(fn (EventTicketType $t) => $t->only(['id', 'name', 'price_naira', 'capacity', 'registrations_count', 'seating', 'seat_plan']))->values()->all(),
             'created_at' => $this->created_at?->toIso8601String(),
         ]);
+
+        if ($editor) {
+            $data['door_token'] = null;
+            $data['money'] = array_merge($data['money'], ['refunds_waiting' => 0, 'refundable' => 0, 'sold' => 0, 'earned' => 0, 'has_bank_account' => true]);
+        }
+
+        return $data;
     }
 }

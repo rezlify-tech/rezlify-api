@@ -77,6 +77,8 @@ Route::prefix('auth')->group(function () {
     Route::middleware('throttle:auth')->group(function () {
         Route::post('/register', [AuthController::class, 'register']);
         Route::post('/login', [AuthController::class, 'login']);
+        Route::post('/two-step', [AuthController::class, 'twoStep']);
+        Route::post('/two-step/resend', [AuthController::class, 'twoStepResend']);
         Route::post('/google', [AuthController::class, 'google']);
         Route::post('/forgot-password', [PasswordResetController::class, 'forgot']);
         Route::post('/reset-password', [PasswordResetController::class, 'reset']);
@@ -682,4 +684,18 @@ Route::post('/door/undo', [\App\Http\Controllers\Api\DoorController::class, 'und
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/events/{id}/door', [\App\Http\Controllers\Api\DoorController::class, 'store'])->where('id', '[0-9A-Za-z]{26}');
     Route::delete('/me/events/{id}/door', [\App\Http\Controllers\Api\DoorController::class, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
+});
+
+// Team access: who else may work on an owner's events and websites, and the sign-in code setting.
+Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+    $team = \App\Http\Controllers\Api\TeamController::class;
+    Route::get('/me/team', [$team, 'index']);
+    Route::post('/me/team', [$team, 'store'])->middleware('throttle:10,60,post-me-team');
+    Route::get('/me/team/doors', [$team, 'doors']);
+    Route::post('/me/team/invites/{id}/accept', [$team, 'accept'])->where('id', '[0-9]{1,18}');
+    Route::delete('/me/team/memberships/{id}', [$team, 'leave'])->where('id', '[0-9]{1,18}');
+    Route::patch('/me/team/{id}', [$team, 'update'])->where('id', '[0-9]{1,18}');
+    Route::delete('/me/team/{id}', [$team, 'destroy'])->where('id', '[0-9]{1,18}');
+    Route::post('/me/two-step/code', [AuthController::class, 'twoStepCode'])->middleware('throttle:5,10,post-me-two-step-code');
+    Route::put('/me/two-step', [AuthController::class, 'twoStepSet'])->middleware('throttle:10,10,put-me-two-step');
 });

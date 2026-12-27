@@ -12,6 +12,8 @@ use App\Services\Payments\VfdPaymentProvider;
 use App\Models\Message;
 use App\Models\User;
 use App\Support\ClientIp;
+use App\Http\Middleware\ActForTeam;
+use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -54,6 +56,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // A team member working for an owner (see App\Support\Team).
+        $this->app->make(Kernel::class)->appendMiddlewareToGroup('api', ActForTeam::class);
+
         // Store short names ("listing", "user") instead of class names in polymorphic
         // columns (reports, notifications, access tokens). Safer and easier to rename later.
         Relation::enforceMorphMap([
