@@ -8,6 +8,7 @@ use App\Services\Ai\AiUnavailable;
 use App\Services\Ai\OrbitPlan;
 use App\Services\Ai\SiteArchitect;
 use App\Services\Ai\SiteBuilderPlan;
+use App\Services\Ai\SiteFacts;
 use App\Services\Ai\SiteFinisher;
 use App\Services\Ai\SiteGuide;
 use App\Support\OwnerSite;
@@ -24,14 +25,15 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * POST /api/me/site/ai-build { description, title?, designs }
+ * POST /api/me/site/ai-build { description, title?, designs, facts? }
  * Creates a NEW draft website from a description. No existing website is changed and nothing is published.
  * "designs" is what the builder can do for each design (kinds of section, looks, starting words), sent by the
  * website so that it is never out of date. The words are written afterwards by /me/site/ai-fill.
+ * "facts" are the owner's answers: whatsapp, address, hours, items [{name, price}], and how many photos they have.
  */
 class SiteBuildAiController extends Controller
 {
-    public function build(Request $request, SiteArchitect $architect, SiteBuilderPlan $plan): JsonResponse
+    public function build(Request $request, SiteArchitect $architect, SiteBuilderPlan $plan, SiteFacts $known): JsonResponse
     {
         if (! SiteArchitect::available()) {
             abort(503, "Building with AI isn't available right now. You can pick a design yourself.");
@@ -43,15 +45,18 @@ class SiteBuildAiController extends Controller
                 'description' => ['required', 'string', 'min:20', 'max:800'],
                 'title' => ['nullable', 'string', 'max:80'],
                 'designs' => ['required', 'array', 'max:60'],
-            ],
-            ['description.required' => 'Describe the website you want.', 'description.min' => 'Tell us a little more about the website you want.'],
+            ] + SiteFacts::rules(),
+            ['description.required' => 'Describe the website you want.', 'description.min' => 'Tell us a little more about the website you want.'] + SiteFacts::messages(),
         );
+        // An older website screen asks no questions; its websites are built as before.
+        $facts = $request->exists('facts') ? SiteFacts::clean((array) ($data['facts'] ?? [])) : null;
+        $told = $facts ? SiteFacts::describe($data['description'], $facts) : $data['description'];
 
         $key = 'site-build:'.$request->user()->id;
         $limit = (int) config('rezlify.ai.site_builds_per_day', 6);
         \App\Support\AiAllowance::gate($request->user()->id, 'site_build', $key, $limit, "You've built {$limit} websites with AI today. Please try again tomorrow, or pick a design yourself.");
         try {
-            $brief = $architect->brief($data['description']);
+            $brief = $architect->brief($told);
         } catch (Throwable $e) {
             $this->say($e);
         }
@@ -81,18 +86,22 @@ class SiteBuildAiController extends Controller
         });
 
         $plan->brand($site, $brief, $data['description']);
+        if ($facts) {
+            $known->contact($site, $facts);
+        }
         $before = $site->sections()->pluck('site_sections.id')->all();
 
         // The website exists from here on. If arranging fails, the owner still has the chosen design.
+        $kind = SiteGuide::kind($brief);
+        $planned = [];
         try {
-            $kind = SiteGuide::kind($brief);
             [$outline, $choices, $refs] = $plan->describe($site, $design, $kind, $data['description']);
             $pages = $plan->pagesAsked($data['description']);
             $want = $pages ?: SiteGuide::PAGES;
             $orbit = $template === OrbitPlan::KEY;
-            $layout = $architect->layout($data['description'], $outline, $choices, $pages, $orbit ? OrbitPlan::ADVICE : '');
+            $layout = $architect->layout($told, $outline, $choices, $pages, $orbit ? OrbitPlan::ADVICE : '');
             $layout = $orbit ? OrbitPlan::keepDesign(OrbitPlan::pad($layout, $want), $site, $refs) : $plan->pad($layout, $design, $want, $kind);
-            DB::transaction(fn () => $plan->arrange($site, $layout, $refs, $design));
+            $planned = DB::transaction(fn () => $plan->arrange($site, $layout, $refs, $design));
             $plan->orderMenu($site);
         } catch (Throwable $e) {
             report($e);
@@ -110,12 +119,24 @@ class SiteBuildAiController extends Controller
             $plan->clearSamplePrices($site->fresh());
         }
 
+        // Their hours and items go up as typed; a menu, price list or timetable they gave nothing for is left off.
+        $applied = ['keep' => [], 'products' => []];
+        $planned = $planned ?: $site->pages()->where('is_visible', true)->pluck('id')->all();
+        if ($facts) {
+            try {
+                $applied = DB::transaction(fn () => $known->apply($site->fresh(), $facts, $kind, $design, $data['description'], $planned));
+            } catch (Throwable $e) {
+                report($e);
+            }
+            Cache::put("site-facts:{$site->id}", ['text' => $told, 'keep' => $applied['keep'], 'planned' => $planned], now()->addHours(2));
+        }
+
         $site->touch();
         // Lets ai-finish write the words and choose the pictures of this new website, and no other.
         Cache::put("site-built:{$site->id}", (string) ($brief['photo_search'] ?? ''), now()->addHours(2));
 
         $notes = [];
-        if ($site->sections()->where('type', 'gallery')->exists()) {
+        if ($site->sections()->where('type', 'gallery')->exists() && ($facts['photos'] ?? 0) < 2) {
             $notes[] = 'Add photos of your own work to the gallery, then turn it on.';
         }
         if ($site->sections()->where('type', 'logos')->exists()) {
@@ -126,6 +147,7 @@ class SiteBuildAiController extends Controller
         }
 
         return response()->json([
+            'products' => $applied['products'],
             'data' => $site->fresh()->present(),
             'design' => SiteTemplates::name($template),
             'notes' => $notes,
@@ -134,20 +156,32 @@ class SiteBuildAiController extends Controller
     }
 
     /**
-     * POST /api/me/site/ai-finish { description, step: words|pictures, design }
+     * POST /api/me/site/ai-finish { description, step: words|pictures, design, photos?, item_photos? }
      * The second half of a build, on the website just made: all of its words, then its stock pictures.
      */
-    public function finish(Request $request, SiteFinisher $finisher): JsonResponse
+    public function finish(Request $request, SiteFinisher $finisher, SiteFacts $known): JsonResponse
     {
         $site = OwnerSite::resolve($request);
         $data = $request->validate([
             'description' => ['required', 'string', 'min:20', 'max:800'],
             'step' => ['required', 'in:words,pictures'],
             'design' => ['nullable', 'array'],
+            'photos' => ['nullable', 'array', 'max:'.SiteFacts::MAX_PHOTOS],
+            'photos.*' => ['string', 'max:500'],
+            'item_photos' => ['nullable', 'array', 'max:'.SiteFacts::MAX_ITEMS],
+            'item_photos.*.name' => ['required', 'string', 'max:80'],
+            'item_photos.*.url' => ['required', 'string', 'max:500'],
         ]);
         abort_unless(Cache::has("site-built:{$site->id}"), 409, 'This website was built a while ago. Edit it in the builder.');
 
+        $facts = (array) Cache::get("site-facts:{$site->id}", []);
+        $told = (string) ($facts['text'] ?? $data['description']);
+
         if ($data['step'] === 'pictures') {
+            // Their own photos go up first, so free photos only fill what is left.
+            if (! empty($data['photos']) || ! empty($data['item_photos'])) {
+                $known->photos($site, $data['photos'] ?? [], $data['item_photos'] ?? [], $facts['planned'] ?? $site->pages()->where('is_visible', true)->pluck('id')->all());
+            }
             $result = $finisher->pictures($site, (string) Cache::get("site-built:{$site->id}"), $data['description']);
             if (! $result['more']) {
                 Cache::forget("site-built:{$site->id}");
@@ -157,7 +191,7 @@ class SiteBuildAiController extends Controller
         }
 
         try {
-            $result = $finisher->words($site, $data['description'], $this->layoutOf((array) ($data['design'] ?? [])));
+            $result = $finisher->words($site, $told, $this->layoutOf((array) ($data['design'] ?? [])), $facts['keep'] ?? []);
         } catch (Throwable $e) {
             Log::warning('Build with AI: could not write the words. '.Str::limit($e->getMessage(), 300));
             abort(503, "We couldn't write the words just now. Use \"Fill with AI\" in the builder in a few minutes.");

@@ -49,13 +49,14 @@ class SiteFinisher
      * Writes as many boxes as fit in one request. While "more" is true, call it again.
      *
      * @param  array{slots: array, rows: array}  $design
+     * @param  list<int>  $keep  sections whose rows are the owner's own answers, left as typed
      * @return array{written: int, more: bool}
      */
-    public function words(Site $site, string $description, array $design): array
+    public function words(Site $site, string $description, array $design, array $keep = []): array
     {
         $started = microtime(true);
         $key = "site-words:{$site->id}";
-        $state = Cache::get($key) ?? $this->collect($site, $design);
+        $state = Cache::get($key) ?? $this->collect($site, $design, $keep);
         $failure = null;
 
         while ($state['fields'] !== [] && microtime(true) - $started < self::BUDGET) {
@@ -106,7 +107,7 @@ class SiteFinisher
     }
 
     /** Lists every box to write and every picture to find. */
-    private function collect(Site $site, array $design): array
+    private function collect(Site $site, array $design, array $keep = []): array
     {
         $fields = [];
         $pictures = [];
@@ -126,10 +127,16 @@ class SiteFinisher
 
                     continue;
                 }
-                $section->content = $this->rows($section, $design);
-                $section->save();
+                $theirs = in_array($section->id, $keep, true);
+                if (! $theirs) {
+                    $section->content = $this->rows($section, $design);
+                    $section->save();
+                }
 
                 foreach ($this->texts($section->content, $section->type) as $path => $now) {
+                    if ($theirs && str_starts_with($path, 'items.')) {
+                        continue;
+                    }
                     // A list (like the services) reads the same wherever it appears. Headings and stories suit their own page.
                     $where = str_starts_with($path, 'items.') ? '' : $page->key.'|';
                     $same = $where.$section->type.'|'.$path.'|'.$now;

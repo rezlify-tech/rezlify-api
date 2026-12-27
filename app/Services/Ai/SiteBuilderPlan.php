@@ -160,8 +160,9 @@ class SiteBuilderPlan
      * Arranges the pages as planned. Pages the plan leaves out are hidden (not deleted), so the owner can bring them back.
      *
      * @param  array<string, SiteSection>  $refs
+     * @return list<int>  the pages arranged; none when the plan could not be used
      */
-    public function arrange(Site $site, array $plan, array $refs, array $design): void
+    public function arrange(Site $site, array $plan, array $refs, array $design): array
     {
         $pages = $site->pages()->with('sections')->get()->keyBy('key');
         // Copies are taken from the sections as they were, before anything moves.
@@ -175,7 +176,7 @@ class SiteBuilderPlan
         }
         // A plan without a usable home page is no plan: keep the design as it is.
         if (! isset($wanted['home']) || count((array) ($wanted['home']['sections'] ?? [])) < 3) {
-            return;
+            return [];
         }
         $wanted = ['home' => $wanted['home']] + $wanted;
         $wanted['home']['sections'] = $this->enough((array) $wanted['home']['sections'], $pages['home'] ?? null, $refs, $design, (array) ($site->contact ?? []));
@@ -253,6 +254,8 @@ class SiteBuilderPlan
 
         self::hideBare($site);
         SiteLinks::relink($site);
+
+        return array_keys($placed);
     }
 
     /**
