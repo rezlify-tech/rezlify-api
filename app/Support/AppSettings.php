@@ -29,6 +29,22 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 1_000_000,
                 'default' => 3000,
             ],
+            'buy_now_paystack' => [
+                'group' => 'Buy now orders',
+                'label' => 'Take Buy now payments on Paystack',
+                'hint' => 'Buyers pay on Paystack, Rezlify holds the money, and sellers are paid by Paystack transfer. Only verified sellers with a bank account get the button.',
+                'type' => 'choice',
+                'options' => ['off' => 'Off', 'on' => 'On'],
+                'default' => 'off',
+            ],
+            'buy_now_fee_payer' => [
+                'group' => 'Buy now orders',
+                'label' => 'Who pays Paystack\'s charge',
+                'hint' => 'Paystack charges about 1.5% plus ₦100 on each payment, and does not return it on a refund.',
+                'type' => 'choice',
+                'options' => ['seller' => 'The seller (taken from the payout)', 'rezlify' => 'Rezlify'],
+                'default' => 'seller',
+            ],
             'payment_expires_minutes' => [
                 'group' => 'Buy now orders',
                 'label' => 'Time to pay (minutes)',

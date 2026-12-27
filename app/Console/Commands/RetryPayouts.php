@@ -17,6 +17,7 @@ class RetryPayouts extends Command
 
     public function handle(OrderSettlement $settlement): int
     {
+        app(\App\Services\Payments\BuyNowPayments::class)->tidy();
         $count = $settlement->retryFailedPayouts();
         if ($count) {
             $this->info("Retried {$count} payout(s).");

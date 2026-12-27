@@ -144,7 +144,7 @@ class MoneyLedger
             [['event_payouts', 'event_pages'], self::payout('event', 'x', 'p.title', 'event_payouts x JOIN event_pages p ON p.id = x.event_page_id')],
 
             [['orders', 'listings'], self::row('marketplace', 'sale', 'o.seller_id', 'l.title', 'u.name', 'o.reference',
-                'o.item_amount', 'o.fee_amount', '0', 'o.seller_amount',
+                'o.item_amount', 'o.fee_amount', 'o.processor_fee', 'o.seller_amount',
                 "CASE WHEN o.refunded_at IS NOT NULL THEN 'refunded' ELSE 'paid' END", 'o.paid_at', "{$market} WHERE o.paid_at IS NOT NULL")],
             [['orders', 'listings'], self::row('marketplace', 'refund', 'o.seller_id', 'l.title', 'u.name', 'o.reference',
                 'o.item_amount', '0', '0', '0', "'refunded'", 'o.refunded_at', "{$market} WHERE o.refunded_at IS NOT NULL")],

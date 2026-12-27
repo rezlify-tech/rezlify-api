@@ -66,7 +66,7 @@ class OrderService
                 'quantity' => $quantity,
                 'delivery_method' => $delivery,
                 'delivery_note' => $note,
-                ...Order::amountsFor($item->price * $quantity),
+                ...\App\Support\BuyNow::amounts($item->price * $quantity),
             ]);
 
             // Reserve the item(s) while the buyer pays.
@@ -166,7 +166,7 @@ class OrderService
                 'item_count' => count($lines),
                 'delivery_method' => $delivery,
                 'delivery_note' => $note,
-                ...Order::amountsFor($total),
+                ...\App\Support\BuyNow::amounts($total),
             ]);
 
             foreach ($lines as $id => $quantity) {
@@ -186,6 +186,12 @@ class OrderService
     /** The buyer's account to pay into, open for the time limit. */
     private function openPayment(Order $order, int $minutes): void
     {
+        if (\App\Support\BuyNow::viaPaystack()) {
+            app(\App\Services\Payments\BuyNowPayments::class)->open($order, now()->addMinutes($minutes));
+
+            return;
+        }
+
         $account = $this->payments->createAccount($order, $order->item_amount, now()->addMinutes($minutes));
 
         $order->payments()->create([
@@ -296,6 +302,15 @@ class OrderService
         foreach ($stale as $order) {
             // One last check: maybe the money arrived and the notification is late.
             $payment = $order->payments()->where('status', PaymentStatus::Pending)->latest('id')->first();
+            if ($payment?->provider === \App\Services\Payments\BuyNowPayments::PROVIDER) {
+                $seen = app(\App\Services\Payments\BuyNowPayments::class)->sync($payment);
+                // Can't ask Paystack just now: leave it for the next run.
+                if (! in_array($seen, ['success', 'unknown'], true)) {
+                    $this->cancel($order, null, 'Not paid in time');
+                }
+
+                continue;
+            }
             $incoming = $payment ? $this->payments->confirm((string) $payment->provider_reference) : null;
             if ($payment && $incoming) {
                 $this->markPaid($payment, $incoming);
@@ -324,7 +339,7 @@ class OrderService
         if ($item->status !== ListingStatus::Active || $item->published_at === null) {
             $fail('This item is no longer available.', 410);
         }
-        if (! \App\Support\BankPayments::on()) {
+        if (! \App\Support\BuyNow::open()) {
             $fail("Buy now isn't open yet. You can still chat with the seller.");
         }
         if (! $item->user?->canReceivePayments()) {

@@ -70,6 +70,11 @@ class OrderController extends Controller
 
         // If time ran out, close it now rather than waiting for the scheduler.
         if ($order->status === OrderStatus::PendingPayment) {
+            // Just back from Paystack? Ask now (at most every few seconds), rather than wait for the notice.
+            $payment = $order->payments()->where('status', PaymentStatus::Pending)->latest('id')->first();
+            if ($payment?->provider === \App\Services\Payments\BuyNowPayments::PROVIDER && \Illuminate\Support\Facades\Cache::add("buynow-ask:{$payment->id}", 1, 5)) {
+                app(\App\Services\Payments\BuyNowPayments::class)->sync($payment);
+            }
             $this->orders->expireStale();
             $order->refresh();
         }
@@ -163,6 +168,7 @@ class OrderController extends Controller
         $payment = $order->payments()->where('status', PaymentStatus::Pending)->latest('id')->firstOrFail();
 
         FakePaymentProvider::pay((string) $payment->provider_reference, $payment->amount);
+        abort_if($payment->provider !== 'fake', 404);
         $confirmed = app(PaymentProvider::class)->confirm((string) $payment->provider_reference);
         $this->orders->markPaid($payment, $confirmed);
 
@@ -256,6 +262,7 @@ class OrderController extends Controller
             'delivery' => OrderReceipt::delivery($order),
             'paid' => $naira($order->item_amount),
             'fee' => $isSeller ? $naira($order->fee_amount) : null,
+            'processorFee' => $isSeller ? $order->processor_fee / 100 : null,
             'sellerAmount' => $isSeller ? $naira($order->seller_amount) : null,
             'refunded' => OrderReceipt::refunded($order),
             'paidAt' => $order->paid_at?->toIso8601String(),

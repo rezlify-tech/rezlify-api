@@ -89,6 +89,17 @@ class SitePaymentController extends Controller
             }
         }
 
+        // A Buy now order: the buyer paid, or the seller's transfer finished.
+        if ($request->input('event') === 'charge.success') {
+            $buyNow = \App\Models\Payment::query()->where('provider', 'paystack')->where('provider_reference', (string) $request->input('data.reference'))->first();
+            if ($buyNow) {
+                app(\App\Services\Payments\BuyNowPayments::class)->sync($buyNow);
+            }
+        }
+        if (in_array($request->input('event'), ['transfer.success', 'transfer.failed', 'transfer.reversed'], true)) {
+            app(\App\Services\Payments\BuyNowPayments::class)->settlePayout((string) $request->input('data.reference'));
+        }
+
         // Always answer 200 for a genuine notice, so Paystack doesn't keep retrying ones that aren't ours.
         return response()->json(['ok' => true]);
     }

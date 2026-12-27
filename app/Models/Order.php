@@ -28,6 +28,7 @@ class Order extends Model
         'item_amount',
         'fee_amount',
         'seller_amount',
+        'processor_fee',
         'delivery_method',
         'delivery_note',
     ];
@@ -43,6 +44,7 @@ class Order extends Model
             'quantity' => 'integer',
             'item_count' => 'integer',
             'item_amount' => 'integer',
+            'processor_fee' => 'integer',
             'fee_amount' => 'integer',
             'seller_amount' => 'integer',
             'paid_at' => 'datetime',

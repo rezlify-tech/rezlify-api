@@ -17,6 +17,10 @@ use App\Models\Listing;
 use App\Models\Order;
 use App\Models\Payout;
 use App\Models\User;
+use App\Services\Payments\BuyNowPayments;
+use App\Services\Payments\Paystack;
+use App\Services\Payments\PaystackTransfers;
+use App\Services\Payments\TransferResult;
 use App\Services\Payments\PaymentProvider;
 use App\Services\Payments\PaymentUnavailable;
 use App\Support\AppSettings;
@@ -174,6 +178,9 @@ class OrderSettlement
             }
             $this->ledger($order, 'escrow', 'debit', $order->item_amount, 'Released from escrow');
             $this->ledger($order, 'platform_fees', 'credit', $order->fee_amount, 'Rezlify fee');
+            if ($order->processor_fee > 0) {
+                $this->ledger($order, 'processor_fees', 'credit', $order->processor_fee, 'Paystack charge');
+            }
             $this->ledger($order, 'seller_payable', 'credit', $order->seller_amount, 'Owed to seller');
         });
 
@@ -197,9 +204,24 @@ class OrderSettlement
             return;
         }
 
+        $viaPaystack = $order->payments()->where('provider', BuyNowPayments::PROVIDER)->where('status', PaymentStatus::Successful)->exists();
+
+        // An earlier try may have gone through although we never heard: never send again without asking.
+        if ($viaPaystack && $payout && str_starts_with((string) $payout->provider_reference, 'rzo-')) {
+            $earlier = app(PaystackTransfers::class)->lookup((string) $payout->provider_reference);
+            if ($earlier === 'successful') {
+                $this->completePayout($order, $payout, (string) $payout->provider_reference, $actor, $note);
+
+                return;
+            }
+            if ($earlier === 'processing' || $earlier === null) {
+                return;
+            }
+        }
+
         $payout ??= new Payout(['order_id' => $order->id, 'user_id' => $order->seller_id, 'amount' => $order->seller_amount]);
         // A fresh reference per attempt, so a retried transfer is never mistaken for the failed one.
-        $reference = "{$order->reference}-P".now()->format('ymdHis');
+        $reference = $viaPaystack ? 'rzo-'.strtolower($order->reference).'-'.now()->format('ymdHis') : "{$order->reference}-P".now()->format('ymdHis');
 
         $payout->forceFill([
             'payout_account_id' => $account->id,
@@ -209,7 +231,9 @@ class OrderSettlement
         ])->save();
 
         try {
-            $result = $this->payments->transfer($account, $order->seller_amount, $reference, "Rezlify {$order->reference}");
+            $result = $viaPaystack
+                ? app(PaystackTransfers::class)->send($account, $order->seller_amount, $reference, "Rezlify {$order->reference}")
+                : $this->payments->transfer($account, $order->seller_amount, $reference, "Rezlify {$order->reference}");
         } catch (PaymentUnavailable $e) {
             report($e);
             $payout->forceFill(['status' => PayoutStatus::Failed, 'failure_reason' => 'Payment provider unavailable'])->save();
@@ -226,15 +250,29 @@ class OrderSettlement
             return; // still processing: a notification or the retry command finishes it
         }
 
-        DB::transaction(function () use ($order, $payout, $result, $actor, $note) {
+        $this->completePayout($order, $payout, $result->providerReference ?? $reference, $actor, $note);
+    }
+
+    /** The money reached the seller. Safe to call more than once. */
+    public function completePayout(Order $order, Payout $payout, string $providerReference, ?User $actor = null, ?string $note = null): void
+    {
+        $done = DB::transaction(function () use ($order, $payout, $providerReference, $actor, $note) {
+            if (Payout::query()->whereKey($payout->id)->lockForUpdate()->value('status') === PayoutStatus::Successful) {
+                return false;
+            }
             $payout->forceFill([
                 'status' => PayoutStatus::Successful,
-                'provider_reference' => $result->providerReference ?? $payout->provider_reference,
+                'provider_reference' => $providerReference,
                 'sent_at' => now(),
             ])->save();
             $this->ledger($order, 'seller_payable', 'debit', $order->seller_amount, 'Paid out to seller');
             $order->transitionTo(OrderStatus::Released, $actor, $note ?? 'Paid out to seller');
+
+            return true;
         });
+        if (! $done) {
+            return;
+        }
 
         $naira = '₦'.number_format(intdiv($order->seller_amount, 100));
         Emails::orderCompleted($order);
@@ -248,7 +286,12 @@ class OrderSettlement
 
         $reference = "{$order->reference}-R";
         try {
-            $result = $this->payments->refund($payment, $order->item_amount, $reference);
+            if ($payment->provider === BuyNowPayments::PROVIDER) {
+                app(Paystack::class)->refund((string) $payment->provider_reference, $order->item_amount);
+                $result = new TransferResult('successful', $reference);
+            } else {
+                $result = $this->payments->refund($payment, $order->item_amount, $reference);
+            }
         } catch (PaymentUnavailable $e) {
             report($e);
             throw new HttpException(503, "We couldn't send the refund right now. Please try again shortly.");

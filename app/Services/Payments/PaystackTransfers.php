@@ -84,6 +84,33 @@ class PaystackTransfers
         };
     }
 
+    /**
+     * Like status(), but tells "Paystack has no such transfer" (safe to send again) from "couldn't ask" (null).
+     */
+    public function lookup(string $reference): ?string
+    {
+        try {
+            $response = $this->http()->get('/transfer/verify/'.rawurlencode($reference));
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+
+        if ($response->status() === 404 || ($response->status() === 400 && str_contains(strtolower((string) $response->json('message')), 'not found'))) {
+            return 'not_found';
+        }
+        if (! $response->successful() || ! $response->json('status')) {
+            return null;
+        }
+
+        return match ((string) $response->json('data.status')) {
+            'success' => 'successful',
+            'failed', 'reversed', 'rejected', 'blocked' => 'failed',
+            default => 'processing',
+        };
+    }
+
     /** Paystack's code for the account, made once and kept. */
     private function recipient(PayoutAccount $to): string
     {

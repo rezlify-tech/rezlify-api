@@ -84,7 +84,7 @@ class ListingSearch
         }
 
         if (($filters['buy_now'] ?? null) === '1') {
-            if (! \App\Support\BankPayments::on()) {
+            if (! \App\Support\BuyNow::open()) {
                 $query->whereRaw('1 = 0');
             }
             $query->where('quantity', '>', 0)->whereHas('user', fn ($q) => $q

@@ -49,10 +49,13 @@ class OrderResource extends JsonResource
             // Only the seller sees the fee and what they'll receive.
             'feeAmount' => $this->when($isSeller, $this->fee_amount),
             'sellerAmount' => $this->when($isSeller, $this->seller_amount),
+            'processorFee' => $this->when($isSeller, (int) $this->processor_fee),
             'deliveryMethod' => $this->delivery_method->value,
             'deliveryNote' => $this->delivery_note,
             // How to pay: only for the buyer, only while unpaid.
             'payment' => ! $isSeller && $this->status === OrderStatus::PendingPayment && $payment?->status === PaymentStatus::Pending ? [
+                'method' => $payment->provider === 'paystack' ? 'paystack' : 'transfer',
+                'payUrl' => $payment->provider === 'paystack' ? ($payment->payload['pay_url'] ?? null) : null,
                 'accountNumber' => $payment->virtual_account_number,
                 'bankName' => $payment->virtual_account_bank,
                 'accountName' => $payment->payload['account_name'] ?? null,
