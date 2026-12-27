@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\SiteLinks;
+use App\Support\SiteSamples;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -197,6 +198,7 @@ class Site extends Model
                     'settings' => $section->settings ?? [],
                     'link_key' => $section->link_key,
                     'shared_with' => $shared[$section->id] ?? [],
+                    'sample_rows' => SiteSamples::count($section->type, $section->content),
                 ])->all(),
             ])->all(),
         ];
