@@ -10,6 +10,7 @@ use App\Models\SiteSection;
 use App\Models\SiteSocialLink;
 use App\Support\ImageStore;
 use App\Support\OwnerSite;
+use App\Support\SiteAddress;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteCarryOver;
 use App\Support\SiteLinks;
@@ -120,6 +121,7 @@ class SiteBuilderController extends Controller
         $site->save();
         $site->pages()->create(['key' => 'home', 'slug' => '', 'title' => 'Home', 'position' => 0]);
         SiteStarter::seed($site);
+        SiteAddress::give($site); // From the business name, when they chose none.
 
         return response()->json(['data' => $site->fresh()->present(), 'message' => 'Your website is started.'], 201);
     }
@@ -279,6 +281,10 @@ class SiteBuilderController extends Controller
             $data['contact'] = array_filter($data['contact'], fn ($value) => $value !== null && $value !== '');
         }
 
+        if (array_key_exists('name', $data) && ! $data['name'] && $site->published) {
+            throw ValidationException::withMessages(['name' => 'Your website is live, so it needs an address. Type a new one instead of leaving it empty.']);
+        }
+
         $site->fill($data)->save();
 
         return response()->json(['data' => $site->fresh()->present()]);
@@ -315,6 +321,7 @@ class SiteBuilderController extends Controller
     public function publish(Request $request): JsonResponse
     {
         $site = $this->mySite($request);
+        SiteAddress::give($site);
         abort_unless($site->name, 422, 'Choose your website address first.');
         // A website that ran out of time is switched off too, but paying brings it back, so it is not a dead end here.
         abort_if($site->suspended_at && $site->suspended_reason !== 'expired', 403, 'Your website is switched off. Contact us to find out why.');
@@ -572,12 +579,16 @@ class SiteBuilderController extends Controller
         return [
             $site ? 'sometimes' : 'nullable',
             'nullable',
+            'bail',
             'string',
             'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/',
             'min:3',
             'max:30',
-            Rule::notIn(SiteSectionTypes::RESERVED_NAMES),
-            Rule::unique('sites', 'name')->ignore($site?->id, 'id'),
+            function (string $attribute, mixed $value, \Closure $fail) use ($site) {
+                if (SiteAddress::taken((string) $value, $site)) {
+                    $fail($value.'.rezlify.com is taken. '.SiteAddress::free((string) $value, $site).'.rezlify.com is free.');
+                }
+            },
         ];
     }
 

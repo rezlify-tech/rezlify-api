@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Site;
+use App\Models\SiteOldName;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -24,7 +25,15 @@ class PublicSiteController extends Controller
             ->where('name', $name)
             ->whereNotNull('published')
             ->whereNull('suspended_at')
-            ->firstOrFail();
+            ->first();
+
+        if (! $site) {
+            // An address the website used to have: say where it went, so the visitor can be sent there.
+            $moved = SiteOldName::query()->with('site')->where('name', $name)->first()?->site;
+            abort_unless($moved?->name && $moved->published, 404);
+
+            return response()->json(['moved' => $moved->name, 'message' => 'This website has a new address.'], 404)->header('Cache-Control', 'public, max-age=60');
+        }
 
         return response()->json(['data' => ['name' => $site->name] + $site->published])
             ->header('Cache-Control', 'public, max-age=60');

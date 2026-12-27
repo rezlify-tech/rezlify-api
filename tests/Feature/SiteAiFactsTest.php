@@ -82,6 +82,9 @@ it('puts the owner\'s answers on the website as they typed them', function () {
         'photos' => 0,
     ], $prompts);
 
+    // The address comes from the first name of the business.
+    expect($site->name)->toBe('grace');
+
     expect($site->contact['whatsapp'])->toBe('0803 123 4567')
         ->and($site->contact['phone'])->toBe('0803 123 4567')
         ->and($site->contact['address'])->toBe('12 Oba Adesida Road, Akure')

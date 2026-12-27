@@ -12,6 +12,7 @@ use App\Services\Ai\SiteFacts;
 use App\Services\Ai\SiteFinisher;
 use App\Services\Ai\SiteGuide;
 use App\Support\OwnerSite;
+use App\Support\SiteAddress;
 use App\Support\SiteSectionTypes;
 use App\Support\SiteStarter;
 use App\Support\SiteTemplates;
@@ -89,6 +90,7 @@ class SiteBuildAiController extends Controller
         if ($facts) {
             $known->contact($site, $facts);
         }
+        SiteAddress::give($site); // From the first name of the business; the owner can change it.
         $before = $site->sections()->pluck('site_sections.id')->all();
 
         // The website exists from here on. If arranging fails, the owner still has the chosen design.
@@ -135,7 +137,7 @@ class SiteBuildAiController extends Controller
         // Lets ai-finish write the words and choose the pictures of this new website, and no other.
         Cache::put("site-built:{$site->id}", (string) ($brief['photo_search'] ?? ''), now()->addHours(2));
 
-        $notes = [];
+        $notes = $site->name ? ['Your web address is '.$site->name.'.rezlify.com. You can change it under Business details.'] : [];
         if ($site->sections()->where('type', 'gallery')->exists() && ($facts['photos'] ?? 0) < 2) {
             $notes[] = 'Add photos of your own work to the gallery, then turn it on.';
         }

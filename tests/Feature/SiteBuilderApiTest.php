@@ -178,7 +178,8 @@ it('publishes only when ready, shows the public the published version, and track
 });
 
 it('needs the owner to choose an address before publishing', function () {
-    $site = $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'No Address'])->assertCreated()->json('data');
+    // "My website" is not a business name, so no address can be made from it.
+    $site = $this->postJson('/api/me/site', ['template_key' => 'blank', 'title' => 'My website'])->assertCreated()->json('data');
     $this->postJson('/api/me/site/pages/'.$site['pages'][0]['id'].'/sections', ['type' => 'hero', 'variant' => 'a'])->assertCreated();
 
     $this->postJson('/api/me/site/publish')->assertStatus(422)->assertJsonPath('message', 'Choose your website address first.');

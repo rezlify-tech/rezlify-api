@@ -58,6 +58,11 @@ class Site extends Model
                 $site->user_id = Shop::whereKey($site->shop_id)->value('user_id');
             }
         });
+        static::updated(function (self $site) {
+            if ($site->wasChanged('name')) {
+                \App\Support\SiteAddress::changed($site, $site->getOriginal('name'));
+            }
+        });
     }
 
     /** The account that owns this website. */
@@ -151,6 +156,7 @@ class Site extends Model
 
         return [
             'id' => $this->id,
+            'old_names' => SiteOldName::query()->where('site_id', $this->id)->orderByDesc('updated_at')->pluck('name')->all(),
             'template_key' => $this->template_key,
             'mode' => $this->mode,
             'grain' => $this->grain,
