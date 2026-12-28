@@ -102,7 +102,12 @@ class SiteBuildAiController extends Controller
             $pages = $plan->pagesAsked($data['description']);
             $want = $pages ?: SiteGuide::PAGES;
             $orbit = $template === OrbitPlan::KEY;
-            $layout = $architect->layout($told, $outline, $choices, $pages, $orbit ? OrbitPlan::ADVICE : '');
+            // Someone who asked for one page is not handed all of the design's.
+            $keep = ! $orbit && $pages !== 1;
+            $layout = $architect->layout($told, $outline, $choices, $pages, $orbit ? OrbitPlan::ADVICE : ($keep ? SiteBuilderPlan::KEEP_ADVICE : ''));
+            if ($keep) {
+                $layout = $plan->keepDesign($layout, $site, $refs);
+            }
             $layout = $orbit ? OrbitPlan::keepDesign(OrbitPlan::pad($layout, $want), $site, $refs) : $plan->pad($layout, $design, $want, $kind);
             $planned = DB::transaction(fn () => $plan->arrange($site, $layout, $refs, $design));
             $plan->orderMenu($site);

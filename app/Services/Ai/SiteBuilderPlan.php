@@ -33,6 +33,66 @@ class SiteBuilderPlan
         ['contact', 'Contact', ['contact', 'booking']],
     ];
 
+    /** Added to the instructions the AI gets when it arranges a design that keeps its own pages (all but Orbit and one-page sites). */
+    public const KEEP_ADVICE = <<<'TXT'
+    - This design keeps every page and section it starts with. Return them all with their "ref", choosing a look for each, and do not leave any out. This comes before the limits on how many sections a page has.
+    - Add a section only for something the owner asked for that the design does not have yet.
+    TXT;
+
+    /**
+     * The design's own pages keep every section they start with, in the design's order. The AI chooses their looks and
+     * writes their words. It may add sections of other kinds, and pages of its own.
+     *
+     * @param  array<string, SiteSection>  $refs  the sections the design started with, by the names the AI was given
+     */
+    public function keepDesign(array $plan, Site $site, array $refs): array
+    {
+        $keys = $site->pages()->pluck('key', 'id')->all();
+        $own = [];
+        foreach ($refs as $ref => $section) {
+            if (isset($keys[$section->site_page_id])) {
+                $own[$keys[$section->site_page_id]][] = ['ref' => $ref, 'type' => $section->type];
+            }
+        }
+
+        $asked = [];
+        foreach ((array) ($plan['pages'] ?? []) as $row) {
+            $slug = is_array($row) ? Str::slug((string) ($row['key'] ?? '')) : '';
+            if ($slug !== '' && ! isset($asked[$slug])) {
+                $asked[$slug] = $row;
+            }
+        }
+
+        $pages = [];
+        foreach ($own as $key => $sections) {
+            $row = $asked[$key] ?? ['key' => $key];
+            $looks = [];
+            $extra = [];
+            foreach ((array) ($row['sections'] ?? []) as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                if (isset($refs[$item['ref'] ?? ''])) {
+                    $looks[$item['ref']] = (string) ($item['look'] ?? '');
+                } elseif (! in_array($item['type'] ?? '', array_column($sections, 'type'), true)) {
+                    $extra[] = $item;
+                }
+            }
+            $sections = array_map(fn (array $s) => $s + ['look' => $looks[$s['ref']] ?? ''], $sections);
+            // Added parts go in above the closing invitations.
+            $end = count($sections);
+            while ($end > 0 && in_array($sections[$end - 1]['type'], ['cta', 'signup'], true)) {
+                $end--;
+            }
+            array_splice($sections, $end, 0, $extra);
+            $row['sections'] = $sections;
+            $pages[] = $row;
+            unset($asked[$key]);
+        }
+
+        return ['pages' => array_merge($pages, array_values($asked))];
+    }
+
     /** "at least 10 pages" → 10. Zero when the owner gave no number. */
     public function pagesAsked(string $description): int
     {
@@ -187,7 +247,7 @@ class SiteBuilderPlan
         $order = 0;
         foreach ($wanted as $key => $row) {
             $sections = [];
-            foreach (array_slice((array) ($row['sections'] ?? []), 0, 12) as $item) {
+            foreach (array_slice((array) ($row['sections'] ?? []), 0, SiteSectionTypes::MAX_SECTIONS_PER_PAGE) as $item) {
                 if (! is_array($item)) {
                     continue;
                 }

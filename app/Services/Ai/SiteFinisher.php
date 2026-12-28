@@ -143,8 +143,8 @@ class SiteFinisher
                     if (! isset($index[$same])) {
                         $index[$same] = 'f'.(count($fields) + 1);
                         $fields[$index[$same]] = ['where' => "page {$page->key} · {$section->type} · {$path}", 'now' => $now, 'targets' => []];
-                        // Orbit starts with real sentences, which the AI tends to hand back. It is shown what to write instead.
-                        if ($site->template_key === OrbitPlan::KEY && $this->isSample($section->type, $path, $now)) {
+                        // The design starts with real sentences, which the AI tends to hand back. It is shown what to write instead.
+                        if ($this->isSample($section->type, $path, $now)) {
                             $fields[$index[$same]] += ['show' => $this->hint($path, $now), 'sample' => true];
                         }
                     }

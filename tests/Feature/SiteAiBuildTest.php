@@ -49,14 +49,15 @@ it('builds a new draft from a description, with only what was typed', function (
         ->and($site->colors['button_text'])->toBeIn(['#FFFFFF', '#111111']);
 
     $home = $site->pages()->where('key', 'home')->sole()->sections()->orderBy('position')->get();
-    expect($home->pluck('type')->all())->toBe(['hero', 'pricing', 'reviews', 'booking'])
+    // Every part the design starts with is kept, in its order.
+    expect($home->pluck('type')->all())->toBe(['hero', 'stats', 'pricing', 'about', 'steps', 'reviews', 'booking'])
         ->and($home[0]->variant)->toBe('centered')
-        ->and($home[3]->variant)->toBe('form')
-        ->and((bool) $home[2]->is_visible)->toBeFalse();
+        ->and($home[6]->variant)->toBe('form')
+        ->and((bool) $home[5]->is_visible)->toBeFalse();
 
     $menu = $site->pages()->where('show_in_menu', true)->orderBy('position')->pluck('key')->all();
-    // Six pages by default: the builder adds the usual ones to the two the AI planned.
-    expect($menu)->toBe(['home', 'about', 'prices', 'process', 'solutions', 'contact']);
+    // All of the design's own pages, and the one the AI planned.
+    expect($menu)->toBe(['home', 'services', 'about', 'gallery', 'team', 'reviews', 'book', 'prices', 'contact']);
 });
 
 it('asks for more words, and makes nothing', function () {
