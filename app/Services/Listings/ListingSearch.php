@@ -281,7 +281,7 @@ class ListingSearch
     /** Boosted first, then most relevant (when searching), then newest. */
     private function newestFirst(Builder $query, string $term): void
     {
-        $query->orderByRaw('CASE WHEN boosted_until > CURRENT_TIMESTAMP THEN 0 ELSE 1 END');
+        $query->orderByRaw('CASE WHEN boosted_until > ? THEN 0 ELSE 1 END', [now()->toDateTimeString()]);
 
         if ($term !== '' && $query->getConnection()->getDriverName() === 'pgsql') {
             $query->orderByRaw("ts_rank(search_vector, websearch_to_tsquery('english', ?)) DESC", [$term]);

@@ -206,7 +206,7 @@ class Listing extends Model
     public function scopeRanked(Builder $query): Builder
     {
         return $query
-            ->orderByRaw('CASE WHEN boosted_until > CURRENT_TIMESTAMP THEN 0 ELSE 1 END')
+            ->orderByRaw('CASE WHEN boosted_until > ? THEN 0 ELSE 1 END', [now()->toDateTimeString()])
             ->orderByDesc('published_at');
     }
 

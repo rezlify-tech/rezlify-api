@@ -171,6 +171,7 @@ Route::middleware('throttle:api')->group(function () {
 
     Route::get('/vehicles/lists', [\App\Http\Controllers\Api\VehicleController::class, 'lists']);
     Route::get('/property/fee', [\App\Http\Controllers\Api\PropertyController::class, 'fee']);
+    Route::get('/sponsor/packages', [\App\Http\Controllers\Api\SponsorController::class, 'packages']);
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);
     Route::get('/listings/feed', [ListingController::class, 'feed']);
@@ -422,6 +423,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/listings/{id}', [MyListingController::class, 'show']);
     Route::post('/me/listings/{id}', [MyListingController::class, 'edit'])->middleware('throttle:post-ad');
     Route::delete('/me/listings/{id}', [MyListingController::class, 'destroy']);
+    Route::post('/me/listings/{id}/sponsor', [\App\Http\Controllers\Api\SponsorController::class, 'pay'])->middleware('throttle:20,60,post-sponsor');
+    Route::post('/me/sponsor/{reference}/check', [\App\Http\Controllers\Api\SponsorController::class, 'check'])->where('reference', 'SP-[A-Z0-9]{12}')->middleware('throttle:120,60,post-sponsor-check');
     Route::post('/me/listings/{id}/fee', [\App\Http\Controllers\Api\PropertyController::class, 'pay'])->middleware('throttle:20,60,post-property-fee');
     Route::post('/me/listings/{id}/fee/check', [\App\Http\Controllers\Api\PropertyController::class, 'check'])->middleware('throttle:120,60,post-property-fee-check');
     Route::post('/me/listings/{id}/still-available', [\App\Http\Controllers\Api\PropertyController::class, 'stillAvailable'])->middleware('throttle:60,60,post-property-still');
@@ -654,6 +657,14 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
         Route::post('/vehicle-items', [$v, 'store']);
         Route::patch('/vehicle-items/{id}', [$v, 'update'])->whereNumber('id');
         Route::delete('/vehicle-items/{id}', [$v, 'destroy'])->whereNumber('id');
+
+        $s = \App\Http\Controllers\Api\Admin\SponsorController::class;
+        Route::get('/sponsored', [$s, 'index']);
+        Route::post('/sponsored', [$s, 'give']);
+        Route::delete('/sponsored/{id}', [$s, 'stop'])->where('id', '[0-9a-z]{26}');
+        Route::post('/sponsor-packages', [$s, 'storePackage']);
+        Route::patch('/sponsor-packages/{id}', [$s, 'updatePackage'])->whereNumber('id');
+        Route::delete('/sponsor-packages/{id}', [$s, 'destroyPackage'])->whereNumber('id');
     });
 
     Route::middleware($can('towns.manage'))->group(function () {

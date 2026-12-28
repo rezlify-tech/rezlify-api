@@ -415,6 +415,12 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 100_000,
                 'default' => 500,
             ],
+            'sponsor_ads' => [
+                'group' => 'Sponsored ads',
+                'label' => 'Sellers can pay to sponsor an ad',
+                'hint' => 'Off hides the button. Ads already sponsored run to the end. Prices and days are on the Sponsored ads page.',
+                'type' => 'choice', 'options' => ['on' => 'On', 'off' => 'Off'], 'default' => 'on',
+            ],
             'property_upload_fee_naira' => [
                 'group' => 'Property',
                 'label' => 'Fee to post one property (₦)',

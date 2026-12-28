@@ -63,6 +63,14 @@ class SitePaymentController extends Controller
             }
         }
 
+        // Sponsored ads.
+        if ($request->input('event') === 'charge.success') {
+            $sponsor = \App\Models\SponsorPayment::query()->where('reference', (string) $request->input('data.reference'))->first();
+            if ($sponsor) {
+                app(\App\Services\Payments\SponsorPayments::class)->sync($sponsor);
+            }
+        }
+
         // Posting a property.
         if ($request->input('event') === 'charge.success') {
             $posting = \App\Models\PropertyFeePayment::query()->where('reference', (string) $request->input('data.reference'))->first();

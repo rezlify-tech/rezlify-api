@@ -76,13 +76,14 @@ class StatsController extends Controller
         $markSales = $takings(\App\Models\FlyerMarkPayment::class);
         $defs = array_merge($defs, [
             ['earned', 'Rezlify earnings from publishing, packs and book sales', 'naira', $money,
-                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())->concat($aiTries())->concat($markSales())->concat($takings(\App\Models\PropertyFeePayment::class)())],
+                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())->concat($aiTries())->concat($markSales())->concat($takings(\App\Models\PropertyFeePayment::class)())->concat($takings(\App\Models\SponsorPayment::class)())],
             ['bookPublishing', 'Book publishing payments', 'naira', $money, $bookPublish],
             ['bookSales', 'Book sales (paid by readers)', 'naira', $money, $takings(\App\Models\BookSale::class, 'amount', true)],
             ['bookSaleFees', 'Rezlify fees from book sales', 'naira', $money, $bookFees],
             ['websitePublishing', 'Website publishing payments', 'naira', $money, $sitePublish],
             ['galleryPacks', 'Client project pack payments', 'naira', $money, $packs],
             ['aiTopUps', 'Extra AI tries sold', 'naira', $money, $aiTries],
+            ['sponsoredAds', 'Sponsored ads sold', 'naira', $money, fn () => $takings(\App\Models\SponsorPayment::class)()->filter(fn ($row) => $row[1] > 0)->values()],
             ['flyerMarks', 'Rezlify mark removals sold', 'naira', $money, $markSales],
         ]);
 
@@ -155,6 +156,7 @@ class StatsController extends Controller
                 + $all(\App\Models\AiTopUp::class)
                 + $all(\App\Models\FlyerMarkPayment::class)
                 + $all(\App\Models\PropertyFeePayment::class)
+                + $all(\App\Models\SponsorPayment::class)
                 + (int) \App\Models\BookSale::query()->whereNotNull('paid_at')->whereNull('refunded_at')->sum('rezlify_fee'),
                 100,
             )];
