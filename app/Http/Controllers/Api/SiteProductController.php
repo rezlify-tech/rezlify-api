@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Models\SiteProduct;
 use App\Models\SiteProductOption;
 use App\Support\ImageStore;
+use App\Support\ProductLibrary;
 use App\Support\SiteUnits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -205,7 +206,8 @@ class SiteProductController extends Controller
             }
             $product->slug = $this->freeSlug($site, Str::slug($data['name']) ?: 'product');
             $product->position = (int) $site->products()->max('position') + 1;
-            $product->site_id = $site->id;
+            $product->site_id = $site instanceof Site ? $site->id : null;
+            $product->user_id = $site instanceof Site ? $site->user_id : $site->userId();
             $product->save();
             $this->replaceOptions($product, $options);
 
@@ -363,7 +365,7 @@ class SiteProductController extends Controller
             throw ValidationException::withMessages(['photos' => 'A product can have up to '.self::MAX_PHOTOS.' photos.']);
         }
         foreach ($request->file('photos') as $file) {
-            $paths[] = ImageStore::store($file, "sites/{$site->id}/products")['path'];
+            $paths[] = ImageStore::store($file, $site instanceof Site ? "sites/{$site->id}/products" : "products/{$site->userId()}")['path'];
         }
         $product->update(['photos' => $paths]);
         $site->touch();
@@ -511,17 +513,17 @@ class SiteProductController extends Controller
         }
     }
 
-    private function mySite(Request $request): Site
+    protected function mySite(Request $request): Site|ProductLibrary
     {
         return \App\Support\OwnerSite::resolve($request);
     }
 
-    private function myProduct(Site $site, int $id): SiteProduct
+    protected function myProduct(Site|ProductLibrary $site, int $id): SiteProduct
     {
         return $site->products()->whereKey($id)->firstOrFail();
     }
 
-    private function freeSlug(Site $site, string $slug): string
+    private function freeSlug(Site|ProductLibrary $site, string $slug): string
     {
         $candidate = $slug;
         $n = 2;

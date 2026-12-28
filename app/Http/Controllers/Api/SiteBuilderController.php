@@ -79,7 +79,8 @@ class SiteBuilderController extends Controller
 
     /**
      * DELETE /api/me/sites/{id}
-     * Removes a website with its pages, products, enquiries and baskets, and frees its address. One that has orders
+     * Removes a website with its pages, enquiries and baskets, and frees its address. Its products stay in the
+     * owner's list. One that has orders
      * stays, because the orders and what is owed from them are the owner's records.
      */
     public function destroySite(Request $request, string $id): JsonResponse
@@ -87,10 +88,17 @@ class SiteBuilderController extends Controller
         $site = OwnerSite::sites($request)->whereKey($id)->firstOrFail();
         abort_if($site->orders()->exists(), 422, 'This website has orders, so it cannot be deleted: you need them for your earnings records.');
 
-        DB::transaction(fn () => $site->delete());
+        $kept = $site->products()->get()->flatMap(fn ($product) => $product->photos ?? [])->all();
+
+        DB::transaction(function () use ($site) {
+            $site->products()->reorder()->update(['site_id' => null]);
+            $site->delete();
+        });
 
         try {
-            Storage::disk(ImageStore::disk())->deleteDirectory("sites/{$id}");
+            $disk = Storage::disk(ImageStore::disk());
+            // The products live on, so their pictures do too.
+            $kept === [] ? $disk->deleteDirectory("sites/{$id}") : $disk->delete(array_values(array_diff($disk->allFiles("sites/{$id}"), $kept)));
         } catch (\Throwable) {
             // The pictures can be cleaned up later; the website is already gone.
         }

@@ -90,10 +90,12 @@ it('leaves stock alone when the owner does not track it', function () {
         ->and($this->product->acceptsQuantity(500))->toBeTrue();
 });
 
-it('removes options, variants and products with the site', function () {
+it('keeps products when their website goes, and removes options and variants with the product', function () {
     $this->product->addOption('Size', 'size', ['S', 'M']);
     $this->site->delete();
 
+    expect($this->product->fresh()->site_id)->toBeNull();
+    $this->product->fresh()->delete();
     expect(\App\Models\SiteProduct::count())->toBe(0)
         ->and(\App\Models\SiteProductVariant::count())->toBe(0)
         ->and(\App\Models\SiteProductOptionValue::count())->toBe(0);

@@ -14,7 +14,7 @@ class Team
     public const LIMIT = 20;
 
     /** The parts of the API that are about the owner's business. Elsewhere a member is simply themselves. */
-    private const BUSINESS = '#^api/me/(events|event-ai-fill|short-link|sites?|money|ai-top-ups)(/|$)#';
+    private const BUSINESS = '#^api/me/(events|event-ai-fill|short-link|sites?|products|money|ai-top-ups)(/|$)#';
 
     private const E = 'api/me/events';
 
@@ -26,6 +26,7 @@ class Team
         'POST '.self::E.'/{id}/images', 'DELETE '.self::E.'/{id}/images/{kind}',
         'POST '.self::E.'/{id}/flyer', 'DELETE '.self::E.'/{id}/flyer',
         'POST api/me/event-ai-fill', 'GET api/me/short-link',
+        '* api/me/products*',
         'GET api/me/sites', 'GET '.self::S, 'POST '.self::S, 'PATCH '.self::S,
         'PUT '.self::S.'/social', 'POST '.self::S.'/template', 'POST '.self::S.'/template/undo',
         'POST '.self::S.'/undo', 'POST '.self::S.'/redo',

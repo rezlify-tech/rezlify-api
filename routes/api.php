@@ -340,6 +340,16 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::patch('/me/site/products/{id}/variants/{variantId}', [\App\Http\Controllers\Api\SiteProductController::class, 'variant'])->whereNumber(['id', 'variantId'])->middleware('throttle:600,60,patch-me-site-variants');
     Route::post('/me/site/products/{id}/photos', [\App\Http\Controllers\Api\SiteProductController::class, 'addPhotos'])->whereNumber('id')->middleware('throttle:60,60,post-me-site-products-photos');
     Route::patch('/me/site/products/{id}/photos', [\App\Http\Controllers\Api\SiteProductController::class, 'keepPhotos'])->whereNumber('id');
+
+    // Studio's Products page: the whole account's list.
+    Route::get('/me/products', [\App\Http\Controllers\Api\LibraryProductController::class, 'index']);
+    Route::post('/me/products', [\App\Http\Controllers\Api\LibraryProductController::class, 'store'])->middleware('throttle:120,60,post-me-products');
+    Route::get('/me/products/{id}', [\App\Http\Controllers\Api\LibraryProductController::class, 'show'])->whereNumber('id');
+    Route::patch('/me/products/{id}', [\App\Http\Controllers\Api\LibraryProductController::class, 'update'])->whereNumber('id')->middleware('throttle:300,60,patch-me-products-id');
+    Route::delete('/me/products/{id}', [\App\Http\Controllers\Api\LibraryProductController::class, 'destroy'])->whereNumber('id');
+    Route::put('/me/products/{id}/choices', [\App\Http\Controllers\Api\LibraryProductController::class, 'choices'])->whereNumber('id')->middleware('throttle:60,60,put-me-products-choices');
+    Route::post('/me/products/{id}/photos', [\App\Http\Controllers\Api\LibraryProductController::class, 'addPhotos'])->whereNumber('id')->middleware('throttle:60,60,post-me-products-photos');
+    Route::patch('/me/products/{id}/photos', [\App\Http\Controllers\Api\LibraryProductController::class, 'keepPhotos'])->whereNumber('id');
     Route::get('/me/site/orders', [\App\Http\Controllers\Api\SiteOrderController::class, 'index']);
     Route::get('/me/site/enquiries', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'index']);
     Route::patch('/me/site/enquiries/{id}', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'update'])->where('id', '[0-9]{1,12}')->middleware('throttle:120,60,patch-me-site-enquiries-id');

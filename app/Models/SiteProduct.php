@@ -24,6 +24,16 @@ class SiteProduct extends Model
         'track_stock', 'stock', 'photos', 'is_visible', 'is_featured', 'position', 'lead_days', 'note_label',
     ];
 
+    /** A product made on a website belongs to that website's owner, whoever made it. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $product) {
+            if (! $product->user_id && $product->site_id) {
+                $product->user_id = Site::query()->whereKey($product->site_id)->value('user_id');
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
