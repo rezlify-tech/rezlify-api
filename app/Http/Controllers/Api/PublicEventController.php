@@ -29,9 +29,16 @@ class PublicEventController extends Controller
         return response()->json(['slug' => $event->slug]);
     }
 
-    /** GET /api/signup-cards?slugs=a,b  The events and forms a website shows, in the order asked for, while they still take people. */
+    /**
+     * GET /api/signup-cards?slugs=a,b  The events and forms a website shows, in the order asked for, while they still take people.
+     * GET /api/signup-cards?site=name  Every upcoming event of that website's owner, soonest first.
+     */
     public function cards(Request $request): JsonResponse
     {
+        if (is_string($request->query('site'))) {
+            return $this->upcoming($request->query('site'));
+        }
+
         $asked = is_string($request->query('slugs')) ? $request->query('slugs') : '';
         $slugs = array_slice(array_values(array_unique(array_filter(explode(',', $asked), fn (string $s) => preg_match('/^[a-z0-9-]{3,90}$/', $s) === 1))), 0, 12);
         if ($slugs === []) {
@@ -40,6 +47,19 @@ class PublicEventController extends Controller
 
         $found = EventPage::query()->with('tickets')->whereIn('slug', $slugs)->where('status', 'open')->where('kind', '!=', 'flyer')->live()->get()->keyBy('slug');
         $cards = collect($slugs)->map(fn (string $s) => $found->get($s))->filter(fn (?EventPage $e) => $e !== null && ! $e->isOver())->map(fn (EventPage $e) => $e->publicData())->values();
+
+        return response()->json(['data' => $cards])->header('Cache-Control', 'public, max-age=60');
+    }
+
+    private function upcoming(string $name): JsonResponse
+    {
+        $site = preg_match('/^[a-z0-9-]{3,90}$/', $name) === 1 ? \App\Models\Site::query()->with('shop')->where('name', $name)->first() : null;
+        $owner = $site?->user_id ?? $site?->shop?->user_id;
+
+        // Only what anyone with the event's link could already see: open events that aren't over.
+        $cards = $owner === null ? collect() : EventPage::query()->with('tickets')->where('user_id', $owner)->where('kind', 'event')->where('status', 'open')->live()
+            ->orderByRaw('starts_at is null')->orderBy('starts_at')->orderBy('id')->limit(100)->get()
+            ->reject(fn (EventPage $e) => $e->isOver())->take(12)->map(fn (EventPage $e) => $e->publicData())->values();
 
         return response()->json(['data' => $cards])->header('Cache-Control', 'public, max-age=60');
     }
