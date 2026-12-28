@@ -37,6 +37,9 @@ Schedule::command('sitepublishing:run')->hourly()->withoutOverlapping();
 Schedule::command('bookings:expire')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('bookings:release-due')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('bookings:clear-uploads')->hourly()->withoutOverlapping();
+
+// Staff hear about payouts that failed or are stuck, once each.
+Schedule::command('money:alert')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('meetings:close')->everyMinute()->withoutOverlapping();
 Schedule::command('meetings:remind')->everyMinute()->withoutOverlapping();
 

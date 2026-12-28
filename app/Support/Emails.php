@@ -386,6 +386,18 @@ class Emails
     {
         [$buyer, $seller, $title] = self::parties($order);
 
+        self::toAdmins(new RezlifyEmail(
+            'order_disputed_admin',
+            "Order problem reported: {$order->reference}",
+            'A buyer reported a problem',
+            [
+                "{$buyer?->name} reported a problem with {$title}, sold by {$seller?->name}: {$reasonLabel}.",
+                'The money is held until you decide.',
+            ],
+            'Review the order',
+            self::adminUrl('/orders'),
+        ));
+
         self::send($seller, new RezlifyEmail(
             'dispute_seller',
             "Problem reported on order {$order->reference}",
@@ -408,6 +420,29 @@ class Emails
             ],
             'View the order',
             "/orders/{$order->id}",
+        ));
+    }
+
+    /**
+     * To staff: payouts that haven't reached their owners.
+     *
+     * @param  list<string>  $lines
+     */
+    public static function moneyStuck(array $lines): void
+    {
+        $count = count($lines);
+        $shown = array_slice($lines, 0, 15);
+        if ($count > 15) {
+            $shown[] = 'And '.($count - 15).' more.';
+        }
+
+        self::toAdmins(new RezlifyEmail(
+            'money_stuck_admin',
+            $count === 1 ? 'A payout needs your attention' : "{$count} payouts need your attention",
+            'Money that hasn\'t reached its owner',
+            [...$shown, 'Failed payouts are retried automatically once the cause is fixed, such as a missing bank account or a low Paystack balance.'],
+            'Open admin',
+            self::adminUrl('/orders'),
         ));
     }
 

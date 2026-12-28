@@ -210,3 +210,13 @@ it('refunds through Paystack when the seller cannot deliver', function () {
 
     Http::assertSent(fn ($r) => str_contains($r->url(), '/refund') && $r['amount'] === 5_000_000 && $r['transaction'] === $order->reference);
 });
+
+it('emails staff when a buyer reports a problem', function () {
+    Notification::fake();
+    config(['rezlify.admin_emails' => ['boss@example.com']]);
+    $order = bnPaid();
+    Sanctum::actingAs($this->buyer);
+    $this->postJson("/api/orders/{$order->id}/dispute", ['reason' => 'damaged', 'description' => 'The screen is cracked badly.'])->assertOk();
+
+    Notification::assertSentOnDemand(\App\Notifications\RezlifyEmail::class, fn ($n) => $n->kind === 'order_disputed_admin');
+});
