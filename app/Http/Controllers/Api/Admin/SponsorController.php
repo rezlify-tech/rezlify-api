@@ -33,6 +33,7 @@ class SponsorController extends Controller
                 'seller' => $l->user?->name,
                 'status' => $l->status->value,
                 'until' => $l->boosted_until->toIso8601String(),
+                'reach' => $l->sponsor_reach ?: 'nation',
                 'paid' => $paid[$l->id] ?? 0,
             ])->values(),
         ]]);
@@ -77,6 +78,7 @@ class SponsorController extends Controller
         $data = $request->validate([
             'ad' => ['required', 'string', 'max:500'],
             'days' => ['required', 'integer', 'min:1', 'max:365'],
+            'reach' => ['sometimes', 'in:town,state,nation'],
         ], ['ad.required' => 'Paste the ad link.', 'days.required' => 'Type the number of days.']);
         $path = rtrim((string) Str::before(Str::before(trim($data['ad']), '?'), '#'), '/');
         $id = strtolower(substr($path, -26));
@@ -87,9 +89,9 @@ class SponsorController extends Controller
         SponsorPayment::create([
             'listing_id' => $listing->id, 'user_id' => $listing->user_id, 'title' => Str::limit((string) $listing->title, 150, ''),
             'days' => $data['days'], 'amount' => 0, 'reference' => 'SF-'.Str::upper(Str::random(12)),
-            'status' => SponsorPayment::PAID, 'paid_at' => now(),
+            'status' => SponsorPayment::PAID, 'paid_at' => now(), 'reach' => $data['reach'] ?? 'nation',
         ]);
-        SponsorPayments::addDays($listing, (int) $data['days']);
+        SponsorPayments::addDays($listing, (int) $data['days'], $data['reach'] ?? 'nation');
 
         return response()->json(['data' => ['until' => $listing->boosted_until->toIso8601String()]]);
     }

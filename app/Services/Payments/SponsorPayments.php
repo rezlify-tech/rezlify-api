@@ -29,7 +29,7 @@ class SponsorPayments
      *
      * @throws PaymentUnavailable
      */
-    public function start(User $user, Listing $listing, SponsorPackage $package): array
+    public function start(User $user, Listing $listing, SponsorPackage $package, string $reach = 'nation'): array
     {
         $payment = SponsorPayment::create([
             'listing_id' => $listing->id,
@@ -37,6 +37,7 @@ class SponsorPayments
             'title' => Str::limit((string) $listing->title, 150, ''),
             'days' => $package->days,
             'amount' => $package->price,
+            'reach' => $reach,
             'reference' => 'SP-'.Str::upper(Str::random(12)),
             'status' => SponsorPayment::PENDING,
         ]);
@@ -76,17 +77,22 @@ class SponsorPayments
             $locked->forceFill(['status' => SponsorPayment::PAID, 'paid_at' => now(), 'fees' => (int) ($seen['fees'] ?? 0)])->save();
             $listing = $locked->listing_id !== null ? Listing::query()->whereKey($locked->listing_id)->lockForUpdate()->first() : null;
             if ($listing) {
-                self::addDays($listing, $locked->days);
+                self::addDays($listing, $locked->days, $locked->reach);
             }
         });
     }
 
-    /** Days are added on top of any still running. */
-    public static function addDays(Listing $listing, int $days): void
+    /** Days are added on top of any still running; the latest choice of where it shows applies to all of them. */
+    public static function addDays(Listing $listing, int $days, string $reach = 'nation'): void
     {
-        $from = $listing->isBoosted() ? $listing->boosted_until : now();
+        $running = $listing->isBoosted();
+        $from = $running ? $listing->boosted_until : now();
         $listing->timestamps = false;
-        $listing->forceFill(['boosted_until' => $from->copy()->addDays($days)])->save();
+        $listing->forceFill([
+            'boosted_until' => $from->copy()->addDays($days),
+            'sponsor_reach' => $reach,
+            'sponsor_end_mailed_at' => null,
+        ] + ($running ? [] : ['sponsor_views_from' => (int) ($listing->views_count ?? 0)]))->save();
         $listing->timestamps = true;
     }
 }

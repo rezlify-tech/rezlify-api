@@ -20,6 +20,8 @@ class MyListingResource extends ListingSummaryResource
             // Property: the fee still to pay (naira), and whether we are asking if it is still available.
             'feeDue' => $this->extra('fee_due') === null ? null : intdiv((int) $this->extra('fee_due'), 100),
             'sponsoredUntil' => $this->extra('boosted_until') !== null && $this->resource->isBoosted() ? $this->resource->boosted_until->toIso8601String() : null,
+            'sponsorReach' => $this->extra('sponsor_reach'),
+            'sponsoredViews' => $this->extra('sponsor_views_from') === null ? null : max(0, (int) $this->resource->views_count - (int) $this->extra('sponsor_views_from')),
             'askingStillAvailable' => $this->extra('asked_at') !== null && $this->resource->status->value !== 'sold',
             'createdAt' => $this->resource->created_at->toIso8601String(),
         ]);

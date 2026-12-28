@@ -1332,6 +1332,39 @@ class Emails
         ));
     }
 
+    public static function sponsorSuggest(\App\Models\Listing $listing): void
+    {
+        $views = (int) $listing->views_count;
+        self::send($listing->user, new RezlifyEmail(
+            'sponsor_suggest',
+            'Want more people to see your ad?',
+            'Get more eyes on it',
+            [
+                "\"{$listing->title}\" has had {$views} ".($views === 1 ? 'view' : 'views').' so far.',
+                'Sponsor it to show it in the Sponsored section as people browse. Open My ads and tap Sponsor.',
+                'To stop tips like this: '.MailSender::unsubscribeUrl($listing->user),
+            ],
+            'Open My ads',
+            '/account/ads',
+        ));
+    }
+
+    public static function sponsorEnding(\App\Models\Listing $listing): void
+    {
+        $gained = max(0, (int) $listing->views_count - (int) $listing->sponsor_views_from);
+        self::send($listing->user, new RezlifyEmail(
+            'sponsor_ending',
+            'Your sponsored days are about to end',
+            'Ending soon',
+            [
+                "\"{$listing->title}\" stops being sponsored within a day.",
+                "It has had {$gained} ".($gained === 1 ? 'view' : 'views').' since it was sponsored. To keep it showing, open My ads and tap Add days.',
+            ],
+            'Add days',
+            '/account/ads',
+        ));
+    }
+
     public static function propertyStillAvailable(\App\Models\Listing $listing): void
     {
         self::send($listing->user, new RezlifyEmail(

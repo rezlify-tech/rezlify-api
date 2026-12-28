@@ -202,11 +202,10 @@ class Listing extends Model
             });
     }
 
-    /** Boosted listings first, then newest. */
+    /** Newest first. */
     public function scopeRanked(Builder $query): Builder
     {
         return $query
-            ->orderByRaw('CASE WHEN boosted_until > ? THEN 0 ELSE 1 END', [now()->toDateTimeString()])
             ->orderByDesc('published_at');
     }
 

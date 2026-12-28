@@ -421,6 +421,24 @@ class AppSettings
                 'hint' => 'Off hides the button. Ads already sponsored run to the end. Prices and days are on the Sponsored ads page.',
                 'type' => 'choice', 'options' => ['on' => 'On', 'off' => 'Off'], 'default' => 'on',
             ],
+            'sponsor_block_every' => [
+                'group' => 'Sponsored ads',
+                'label' => 'Show the sponsored block after every this many ads',
+                'hint' => 'Home page, search and category pages.',
+                'type' => 'integer', 'min' => 4, 'max' => 40, 'default' => 8,
+            ],
+            'sponsor_block_size' => [
+                'group' => 'Sponsored ads',
+                'label' => 'Ads in each sponsored block',
+                'hint' => 'Sponsored ads take turns.',
+                'type' => 'integer', 'min' => 2, 'max' => 8, 'default' => 4,
+            ],
+            'sponsor_remind_views' => [
+                'group' => 'Sponsored ads',
+                'label' => 'Suggest sponsoring ads with fewer views than',
+                'hint' => 'Checked 3 days after posting: a note in My ads and one email, at most one a month for each seller. 0 turns it off.',
+                'type' => 'integer', 'min' => 0, 'max' => 10000, 'default' => 20,
+            ],
             'property_upload_fee_naira' => [
                 'group' => 'Property',
                 'label' => 'Fee to post one property (₦)',

@@ -90,3 +90,37 @@ it('lets staff change packages, give free days and stop a sponsored ad', functio
     $this->deleteJson("/api/admin/sponsored/{$ad->id}")->assertOk();
     expect($ad->refresh()->isBoosted())->toBeFalse();
 });
+
+it('shows sponsored ads by where they were bought for, local ones first', function () {
+    $akure = spdAd(User::factory()->create(), ['slug' => 'a', 'boosted_until' => now()->addDays(3), 'sponsor_reach' => 'town']);
+    $owo = App\Models\City::query()->firstOrCreate(['state_id' => $akure->state_id, 'slug' => 'owo'], ['name' => 'Owo']);
+    $inState = spdAd(User::factory()->create(), ['slug' => 'b', 'city_id' => $owo->id, 'boosted_until' => now()->addDays(3), 'sponsor_reach' => 'state']);
+    $lagos = App\Models\State::query()->firstOrCreate(['slug' => 'lagos'], ['name' => 'Lagos']);
+    $ikeja = App\Models\City::query()->firstOrCreate(['state_id' => $lagos->id, 'slug' => 'ikeja'], ['name' => 'Ikeja']);
+    $wide = spdAd(User::factory()->create(), ['slug' => 'c', 'state_id' => $lagos->id, 'city_id' => $ikeja->id, 'boosted_until' => now()->addDays(3), 'sponsor_reach' => 'nation']);
+    spdAd(User::factory()->create(), ['slug' => 'd']);
+
+    $see = fn (string $query) => collect($this->getJson('/api/sponsored'.$query)->assertOk()->json('data'))->pluck('id')->all();
+
+    expect($see('?state=ondo&city=Akure'))->toBe([$akure->id, $inState->id, $wide->id])
+        ->and($see('?state=ondo&city=Owo'))->toBe([$inState->id, $wide->id])
+        ->and($see('?state=lagos'))->toBe([$wide->id])
+        ->and($see(''))->toBe([$wide->id])
+        ->and($see('?state=ondo&city=Akure&category=house-rent'))->toBe([]);
+});
+
+it('emails about a quiet ad once, and about days that are ending', function () {
+    spdPaystack(200_000);
+    Illuminate\Support\Facades\Mail::fake();
+    Illuminate\Support\Facades\Notification::fake();
+    $seller = User::factory()->create()->fresh();
+    $quiet = spdAd($seller, ['slug' => 'q', 'published_at' => now()->subDays(4)]);
+    spdAd($seller, ['slug' => 'r', 'published_at' => now()->subDays(5)]);
+    $ending = spdAd(User::factory()->create()->fresh(), ['slug' => 's', 'boosted_until' => now()->addHours(5)]);
+
+    $this->artisan('sponsor:remind')->assertSuccessful();
+    $this->artisan('sponsor:remind')->assertSuccessful();
+
+    expect(Listing::whereNotNull('sponsor_nudged_at')->pluck('id')->all())->toBe([$quiet->id])
+        ->and($ending->refresh()->sponsor_end_mailed_at)->not->toBeNull();
+});

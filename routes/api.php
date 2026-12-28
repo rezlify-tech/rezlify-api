@@ -172,6 +172,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/vehicles/lists', [\App\Http\Controllers\Api\VehicleController::class, 'lists']);
     Route::get('/property/fee', [\App\Http\Controllers\Api\PropertyController::class, 'fee']);
     Route::get('/sponsor/packages', [\App\Http\Controllers\Api\SponsorController::class, 'packages']);
+    Route::get('/sponsored', [\App\Http\Controllers\Api\SponsorController::class, 'shown']);
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);
     Route::get('/listings/feed', [ListingController::class, 'feed']);

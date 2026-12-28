@@ -52,3 +52,5 @@ Schedule::command('mailing:run')->everyMinute()->withoutOverlapping();
 
 // Event tickets: confirm payments, send refunds and pay organisers.
 Schedule::command('eventtickets:run')->everyFiveMinutes()->withoutOverlapping();
+
+Schedule::command('sponsor:remind')->dailyAt('10:00')->timezone('Africa/Lagos');
