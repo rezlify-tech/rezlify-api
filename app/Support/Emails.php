@@ -1332,6 +1332,36 @@ class Emails
         ));
     }
 
+    public static function propertyStillAvailable(\App\Models\Listing $listing): void
+    {
+        self::send($listing->user, new RezlifyEmail(
+            'property_still_available',
+            'Is your property still available?',
+            'Is it still available?',
+            [
+                "Your ad \"{$listing->title}\" has been up for a while.",
+                'Open My ads and tell us within '.\App\Support\Property::GRACE_DAYS.' days, or we will hide it. Confirming is free.',
+            ],
+            'Confirm it',
+            '/account/ads',
+        ));
+    }
+
+    public static function propertyHidden(\App\Models\Listing $listing): void
+    {
+        self::send($listing->user, new RezlifyEmail(
+            'property_hidden',
+            'Your property ad is hidden for now',
+            'We hid your ad',
+            [
+                "We didn't hear whether \"{$listing->title}\" is still available, so people can't see it for now.",
+                'If it is still available, open My ads and confirm. It comes back at once, and it is free.',
+            ],
+            'Show it again',
+            '/account/ads',
+        ));
+    }
+
     public static function businessRenewed(Shop $shop): void
     {
         self::send($shop->user, new RezlifyEmail(

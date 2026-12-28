@@ -28,6 +28,8 @@ class ListingDetailResource extends ListingSummaryResource
                 'blurhash' => $p->blurhash,
             ])->values(),
             'specs' => ListingPresenter::specRows($listing),
+            // Property: the fees on top of the price (kobo), for the costs table.
+            'fees' => collect(\App\Support\Property::FEES)->mapWithKeys(fn ($k) => [$k => max(0, (int) ($listing->specs[$k] ?? 0)) * 100])->filter(),
             'viewsCount' => (int) $listing->views_count,
             'deliveryOptions' => $listing->delivery_options ?: ['meetup'],
             // Vehicles and parts: no payment here, and the number itself is asked for separately.

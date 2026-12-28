@@ -76,7 +76,7 @@ class StatsController extends Controller
         $markSales = $takings(\App\Models\FlyerMarkPayment::class);
         $defs = array_merge($defs, [
             ['earned', 'Rezlify earnings from publishing, packs and book sales', 'naira', $money,
-                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())->concat($aiTries())->concat($markSales())],
+                fn () => $bookPublish()->concat($bookFees())->concat($sitePublish())->concat($packs())->concat($aiTries())->concat($markSales())->concat($takings(\App\Models\PropertyFeePayment::class)())],
             ['bookPublishing', 'Book publishing payments', 'naira', $money, $bookPublish],
             ['bookSales', 'Book sales (paid by readers)', 'naira', $money, $takings(\App\Models\BookSale::class, 'amount', true)],
             ['bookSaleFees', 'Rezlify fees from book sales', 'naira', $money, $bookFees],
@@ -154,6 +154,7 @@ class StatsController extends Controller
                 + $all(\App\Models\SiteGalleryPurchase::class)
                 + $all(\App\Models\AiTopUp::class)
                 + $all(\App\Models\FlyerMarkPayment::class)
+                + $all(\App\Models\PropertyFeePayment::class)
                 + (int) \App\Models\BookSale::query()->whereNotNull('paid_at')->whereNull('refunded_at')->sum('rezlify_fee'),
                 100,
             )];

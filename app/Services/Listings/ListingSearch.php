@@ -68,6 +68,11 @@ class ListingSearch
             }));
         }
 
+        // Property: everything it takes to move in.
+        if (is_numeric($filters['max_total'] ?? null)) {
+            $query->where('total_cost', '<=', (int) $filters['max_total'] * 100);
+        }
+
         if (! empty($filters['seller']) && is_string($filters['seller'])) {
             $query->where('user_id', $filters['seller']);
         }

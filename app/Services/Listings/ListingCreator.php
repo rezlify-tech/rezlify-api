@@ -10,6 +10,7 @@ use App\Models\State;
 use App\Models\User;
 use App\Services\Moderation\ListingRiskChecker;
 use App\Support\AppSettings;
+use App\Support\Property;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -63,19 +64,19 @@ class ListingCreator
                     $listing->photos()->create($photo + ['sort_order' => $i]);
                 }
 
-                $flags = $this->risk->check($listing);
-                $goLive = match (AppSettings::get('listings_approval')) {
-                    'auto' => true,
-                    'manual' => false,
-                    default => $flags === [],
-                };
-
-                $listing->forceFill([
-                    'risk_flags' => $flags ?: null,
-                    'status' => $goLive ? ListingStatus::Active : ListingStatus::PendingReview,
-                    'published_at' => $goLive ? now() : null,
-                ])->save();
                 VehicleExtras::save($listing, $data);
+                $listing->setRelation('category', $category);
+                $property = Property::is($listing);
+                if ($property) {
+                    $listing->forceFill(['total_cost' => Property::total($listing), 'confirmed_at' => now()]);
+                }
+
+                // A property with a posting fee waits, unseen, until it is paid for.
+                if ($property && Property::postingFee() > 0) {
+                    $listing->forceFill(['status' => ListingStatus::Draft, 'fee_due' => Property::postingFee() * 100, 'published_at' => null])->save();
+                } else {
+                    $this->publish($listing);
+                }
 
                 return $listing;
             });
@@ -86,6 +87,29 @@ class ListingCreator
             }
             throw $e;
         }
+    }
+
+    /** Put a new ad live, or in the queue for a moderator, the way staff have it set. */
+    public function publish(Listing $listing): void
+    {
+        $listing->loadMissing(['user', 'category', 'photos']);
+        $flags = $this->risk->check($listing);
+        $goLive = match (AppSettings::get('listings_approval')) {
+            'auto' => true,
+            'manual' => false,
+            default => $flags === [],
+        };
+
+        $listing->forceFill([
+            'risk_flags' => $flags ?: null,
+            'status' => $goLive ? ListingStatus::Active : ListingStatus::PendingReview,
+            'published_at' => $goLive ? now() : null,
+            'fee_due' => null,
+        ]);
+        if ($listing->confirmed_at !== null) {
+            $listing->confirmed_at = now();
+        }
+        $listing->save();
     }
 
     /**
@@ -181,7 +205,14 @@ class ListingCreator
 
                 $listing->risk_flags = $flags ?: null;
 
-                if ($needsReview) {
+                $listing->setRelation('category', $category);
+                if (Property::is($listing)) {
+                    $listing->total_cost = Property::total($listing);
+                }
+
+                if ($listing->fee_due !== null) {
+                    // Still waiting for its posting fee: editing never publishes it.
+                } elseif ($needsReview) {
                     $listing->forceFill(['status' => ListingStatus::PendingReview, 'rejection_reason' => null]);
                 } elseif ($wasWaiting) {
                     $listing->forceFill(['status' => ListingStatus::Active, 'rejection_reason' => null, 'published_at' => now()]);

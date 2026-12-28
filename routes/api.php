@@ -170,6 +170,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1,post-search-photo');
 
     Route::get('/vehicles/lists', [\App\Http\Controllers\Api\VehicleController::class, 'lists']);
+    Route::get('/property/fee', [\App\Http\Controllers\Api\PropertyController::class, 'fee']);
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);
     Route::get('/listings/feed', [ListingController::class, 'feed']);
@@ -421,6 +422,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/listings/{id}', [MyListingController::class, 'show']);
     Route::post('/me/listings/{id}', [MyListingController::class, 'edit'])->middleware('throttle:post-ad');
     Route::delete('/me/listings/{id}', [MyListingController::class, 'destroy']);
+    Route::post('/me/listings/{id}/fee', [\App\Http\Controllers\Api\PropertyController::class, 'pay'])->middleware('throttle:20,60,post-property-fee');
+    Route::post('/me/listings/{id}/fee/check', [\App\Http\Controllers\Api\PropertyController::class, 'check'])->middleware('throttle:120,60,post-property-fee-check');
+    Route::post('/me/listings/{id}/still-available', [\App\Http\Controllers\Api\PropertyController::class, 'stillAvailable'])->middleware('throttle:60,60,post-property-still');
 
     // Chat
     Route::get('/conversations', [ChatController::class, 'index']);

@@ -50,6 +50,11 @@ class StoreListingRequest extends FormRequest
             $this->merge(['contact_phone' => $raw === '' ? null : (\App\Support\Phone::normalize($raw) ?? 'invalid')]);
         }
 
+        // A property has no condition or quantity to choose.
+        if (\App\Support\Property::isCategory((string) $this->input('category'))) {
+            $this->merge(['condition' => 'nigerian_used', 'quantity' => 1]);
+        }
+
         $this->merge([
             'title' => trim((string) $this->input('title')),
             'description' => trim((string) $this->input('description')),
@@ -186,6 +191,21 @@ class StoreListingRequest extends FormRequest
 
                 if (($specs['fit'] ?? null) === 'A particular vehicle' && ! $this->input('fits')) {
                     $validator->errors()->add('fits', 'Say which vehicle it fits.');
+                }
+
+                if (\App\Support\Property::isCategory($category->slug)) {
+                    if ($this instanceof ProductListingRequest) {
+                        $validator->errors()->add('category', 'Post property from Sell, not from your products.');
+                    } elseif (! $this instanceof UpdateListingRequest && count((array) $this->file('photos')) < 3) {
+                        $validator->errors()->add('photos', 'Add at least 3 photos of the property.');
+                    }
+                }
+                // Posting a property may carry a fee, so an ad can't be turned into one (or back).
+                if ($this instanceof UpdateListingRequest) {
+                    $current = \App\Models\Listing::query()->with('category')->find($this->route('id'));
+                    if ($current && \App\Support\Property::is($current) !== \App\Support\Property::isCategory($category->slug)) {
+                        $validator->errors()->add('category', 'An ad can\'t be moved into or out of Property. Post a new ad instead.');
+                    }
                 }
 
                 // Only keep keys this category actually has.

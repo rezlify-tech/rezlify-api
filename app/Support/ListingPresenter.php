@@ -27,7 +27,16 @@ class ListingPresenter
             if (in_array($field->key, ['brand', 'model', 'colour', 'description', 'isbn', 'author', 'edition', 'material', 'compatible_with', 'game_title', 'mount', 'course_code', 'institution', 'year', 'type'], true)) {
                 continue; // too long or not useful on a small card
             }
-            $out[] = self::format($field->key, (string) $value);
+            // Property: fees are in the costs table, and a bare number needs its word on a card.
+            if (in_array($field->key, [...Property::FEES, 'landmark', 'poster'], true)) {
+                continue;
+            }
+            $out[] = match ($field->key) {
+                'bedrooms' => "{$value} bed",
+                'bathrooms' => "{$value} bath",
+                'toilets' => "{$value} toilet".($value === '1' ? '' : 's'),
+                default => self::format($field->key, (string) $value),
+            };
             if (count($out) >= $limit) {
                 break;
             }
@@ -44,7 +53,7 @@ class ListingPresenter
 
         foreach ($listing->category->fields as $field) {
             $value = $specs[$field->key] ?? null;
-            if ($value === null || $value === '' || in_array($field->key, self::PRIVATE_KEYS, true)) {
+            if ($value === null || $value === '' || in_array($field->key, [...self::PRIVATE_KEYS, ...Property::FEES], true)) {
                 continue;
             }
             // Sizes show every system: "43 (UK 9 · US 10)".

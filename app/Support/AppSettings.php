@@ -415,6 +415,20 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 100_000,
                 'default' => 500,
             ],
+            'property_upload_fee_naira' => [
+                'group' => 'Property',
+                'label' => 'Fee to post one property (₦)',
+                'hint' => '0 makes posting free. Otherwise use at least ₦50. Each new property pays once; editing it is free.',
+                'type' => 'integer', 'min' => 0, 'max' => 100_000,
+                'default' => 0,
+            ],
+            'property_confirm_days' => [
+                'group' => 'Property',
+                'label' => 'Days before asking "still available?"',
+                'hint' => 'The poster then has 5 days to answer before the ad is hidden. Confirming is free.',
+                'type' => 'integer', 'min' => 7, 'max' => 365,
+                'default' => 60,
+            ],
             'ai_site_builds_free' => [
                 'group' => 'Extra AI tries',
                 'label' => 'Free AI website builds a day',

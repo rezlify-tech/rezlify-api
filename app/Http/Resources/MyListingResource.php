@@ -17,6 +17,9 @@ class MyListingResource extends ListingSummaryResource
             'status' => $this->resource->status->value,
             'rejectionReason' => $this->resource->rejection_reason,
             'viewsCount' => (int) $this->resource->views_count,
+            // Property: the fee still to pay (naira), and whether we are asking if it is still available.
+            'feeDue' => $this->extra('fee_due') === null ? null : intdiv((int) $this->extra('fee_due'), 100),
+            'askingStillAvailable' => $this->extra('asked_at') !== null && $this->resource->status->value !== 'sold',
             'createdAt' => $this->resource->created_at->toIso8601String(),
         ]);
     }

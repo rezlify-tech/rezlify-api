@@ -47,6 +47,7 @@ Schedule::command('meetings:remind')->everyMinute()->withoutOverlapping();
 Schedule::command('rankings:award')->dailyAt('00:20')->timezone('Africa/Lagos')->withoutOverlapping();
 
 // Promotional emails: start scheduled ones and send the next small batch (stays under the daily limit).
+Schedule::command('property:check')->dailyAt('09:30')->timezone('Africa/Lagos')->withoutOverlapping();
 Schedule::command('mailing:run')->everyMinute()->withoutOverlapping();
 
 // Event tickets: confirm payments, send refunds and pay organisers.

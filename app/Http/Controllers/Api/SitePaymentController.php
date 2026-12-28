@@ -63,6 +63,14 @@ class SitePaymentController extends Controller
             }
         }
 
+        // Posting a property.
+        if ($request->input('event') === 'charge.success') {
+            $posting = \App\Models\PropertyFeePayment::query()->where('reference', (string) $request->input('data.reference'))->first();
+            if ($posting) {
+                app(\App\Services\Payments\PropertyFeePayments::class)->sync($posting);
+            }
+        }
+
         // Extra AI tries.
         if ($request->input('event') === 'charge.success') {
             $topUp = \App\Models\AiTopUp::query()->where('reference', (string) $request->input('data.reference'))->first();

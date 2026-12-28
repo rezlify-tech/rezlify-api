@@ -64,6 +64,10 @@ class Listing extends Model
             'boosted_until' => 'datetime',
             'published_at' => 'datetime',
             'sold_at' => 'datetime',
+            'total_cost' => 'integer',
+            'fee_due' => 'integer',
+            'confirmed_at' => 'datetime',
+            'asked_at' => 'datetime',
         ];
     }
 

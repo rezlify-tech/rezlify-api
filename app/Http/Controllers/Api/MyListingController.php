@@ -9,6 +9,7 @@ use App\Http\Requests\Listings\UpdateListingRequest;
 use App\Http\Resources\MyListingResource;
 use App\Models\Listing;
 use App\Models\Order;
+use App\Support\Property;
 use App\Services\Listings\ListingCreator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -80,6 +81,14 @@ class MyListingController extends Controller
 
         if (! $allowed) {
             abort(422, "This ad can't be changed to {$data['status']} right now.");
+        }
+
+        if ($data['status'] === 'active' && $listing->status === ListingStatus::Sold && Property::is($listing) && Property::postingFee() > 0) {
+            abort(422, 'This property was marked as taken. Post it as a new property.');
+        }
+        // Back on the market: the "still available?" clock starts again.
+        if ($data['status'] === 'active' && $listing->confirmed_at !== null) {
+            $listing->forceFill(['confirmed_at' => now(), 'asked_at' => null]);
         }
 
         match ($data['status']) {

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 class ChatOnly
 {
     /** Top categories whose sub-categories are all chat only. */
-    public const ROOTS = ['vehicles'];
+    public const ROOTS = ['vehicles', 'property'];
 
     public static function is(Listing $listing): bool
     {
