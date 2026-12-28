@@ -278,7 +278,7 @@ class Shop extends Model
         return $this->hasMany(ShopPhoto::class)->orderBy('sort_order');
     }
 
-    /** The business websites (name.rezlify.com), oldest first. A business may have up to SiteSectionTypes::MAX_SITES. */
+    /** The business websites (name.rezlify.com), oldest first. A business may have up to PublishingAccess::SITE_LIMIT. */
     public function sites(): HasMany
     {
         return $this->hasMany(Site::class)->orderBy('created_at')->orderBy('id');

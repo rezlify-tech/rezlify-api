@@ -11,8 +11,9 @@ uses(RefreshDatabase::class);
 
 it('sells extra AI tries once the free ones are used, and counts them down', function () {
     Sanctum::actingAs($user = User::factory()->create());
-    config(['services.paystack.secret_key' => 'sk_test_x', 'eventai.groq_key' => 'test-key', 'rezlify.ai.site_builds_per_day' => 1]);
+    config(['services.paystack.secret_key' => 'sk_test_x', 'eventai.groq_key' => 'test-key']);
     // Today's one free build is already used.
+    \App\Models\Setting::set('ai_site_builds_free', '1');
     RateLimiter::hit($key = 'site-build:'.$user->id, 86_400);
     Http::preventStrayRequests();
     Http::fake([
@@ -38,4 +39,16 @@ it('sells extra AI tries once the free ones are used, and counts them down', fun
 
     $this->travel(25)->hours();
     expect(AiAllowance::left($user->id, 'site_build'))->toBe(0);
+});
+
+it('gives three free AI website builds a day, then asks for payment', function () {
+    Sanctum::actingAs($user = User::factory()->create());
+    config(['services.paystack.secret_key' => 'sk_test_x', 'eventai.groq_key' => 'test-key']);
+    Http::preventStrayRequests();
+    $ask = fn () => $this->postJson('/api/me/site/ai-build', ['description' => 'Radius builds websites for businesses in Akure.', 'designs' => ['orbit' => ['types' => ['hero']]]]);
+    foreach (range(1, 3) as $i) {
+        RateLimiter::hit('site-build:'.$user->id, 86_400);
+    }
+
+    $ask()->assertStatus(429)->assertJsonPath('top_up.price', 200)->assertJsonPath('message', "You've built 3 websites with AI today. Please try again tomorrow, or pick a design yourself.");
 });

@@ -38,7 +38,7 @@ it('builds a new draft from a description, with only what was typed', function (
     $this->postJson('/api/me/site/ai-build', [
         'description' => 'Ada Hair, a salon in Akure. Call 0803 123 4567 to book.',
         'designs' => sabDesigns(),
-    ])->assertCreated()->assertJsonPath('design', 'Studio')->assertJsonPath('remaining', 5);
+    ])->assertCreated()->assertJsonPath('design', 'Studio')->assertJsonPath('remaining', 2);
 
     $site = Site::query()->where('user_id', $user->id)->sole();
     expect($site->title)->toBe('Ada Hair')

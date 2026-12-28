@@ -17,7 +17,7 @@ function startAccountSite($t, string $name, string $title = 'My website')
     return $t->postJson('/api/me/site', ['template_key' => 'blank', 'title' => $title, 'name' => $name]);
 }
 
-it('lets someone with no business page make websites, up to five', function () {
+it('lets someone with no business page make websites', function () {
     $user = User::factory()->create();
     $user->forceFill(['publishing_free' => true])->save();
     Sanctum::actingAs($user);
@@ -28,13 +28,11 @@ it('lets someone with no business page make websites, up to five', function () {
     $site = Site::firstWhere('name', 'firstsite');
     expect($site->user_id)->toBe($user->id)->and($site->shop_id)->toBeNull();
 
-    foreach (['second', 'third', 'fourth', 'fifth'] as $name) {
+    foreach (['second', 'third', 'fourth', 'fifth', 'sixth'] as $name) {
         startAccountSite($this, "{$name}site")->assertCreated();
     }
 
-    $this->getJson('/api/me/sites')->assertOk()->assertJsonCount(5, 'data.sites')->assertJsonPath('data.limit', 5)->assertJsonPath('data.can_create', false);
-    startAccountSite($this, 'sixthsite')->assertUnprocessable();
-    expect(Site::where('name', 'sixthsite')->exists())->toBeFalse();
+    $this->getJson('/api/me/sites')->assertOk()->assertJsonCount(6, 'data.sites')->assertJsonPath('data.limit', 100)->assertJsonPath('data.can_create', true);
 });
 
 it('does not let two websites share an address, or take a reserved one', function () {

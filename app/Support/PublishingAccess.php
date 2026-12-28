@@ -20,9 +20,8 @@ class PublishingAccess
     /** Days a website stays up after its time is over, so a late payment doesn't take it down. */
     public const GRACE_DAYS = 3;
 
-    /** The most websites a paying account can have, and the most a free (team) account can have. */
+    /** The most websites any account can have. */
     public const SITE_LIMIT = 100;
-    public const FREE_SITE_LIMIT = 5;
 
     /** Shown as "ending soon" this many days before the end. */
     public const SOON_DAYS = 14;
@@ -42,7 +41,7 @@ class PublishingAccess
 
     /**
      * Is paying to publish switched on? An admin turns it on in Settings. While it is off, everything works as before:
-     * websites publish for free, never expire, and everyone can have up to the old limit.
+     * websites publish for free and never expire.
      */
     public static function charging(): bool
     {
@@ -57,7 +56,7 @@ class PublishingAccess
 
     public static function siteLimit(?User $user): int
     {
-        return (self::isFree($user) || ! self::charging()) ? self::FREE_SITE_LIMIT : self::SITE_LIMIT;
+        return self::SITE_LIMIT;
     }
 
     /** True when the website's paid time (and grace) has not run out. A free account's websites always qualify. */

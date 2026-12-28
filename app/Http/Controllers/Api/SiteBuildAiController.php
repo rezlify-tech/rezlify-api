@@ -39,7 +39,8 @@ class SiteBuildAiController extends Controller
         if (! SiteArchitect::available()) {
             abort(503, "Building with AI isn't available right now. You can pick a design yourself.");
         }
-        abort_if(OwnerSite::sites($request)->count() >= SiteSectionTypes::MAX_SITES, 422, 'You can have up to '.SiteSectionTypes::MAX_SITES.' websites. Delete one to make another.');
+        $most = \App\Support\PublishingAccess::siteLimit($request->user());
+        abort_if(OwnerSite::sites($request)->count() >= $most, 422, 'You can have up to '.$most.' websites. Delete one to make another.');
 
         $data = $request->validate(
             [
@@ -54,7 +55,7 @@ class SiteBuildAiController extends Controller
         $told = $facts ? SiteFacts::describe($data['description'], $facts) : $data['description'];
 
         $key = 'site-build:'.$request->user()->id;
-        $limit = (int) config('rezlify.ai.site_builds_per_day', 6);
+        $limit = (int) \App\Support\AppSettings::get('ai_site_builds_free');
         \App\Support\AiAllowance::gate($request->user()->id, 'site_build', $key, $limit, "You've built {$limit} websites with AI today. Please try again tomorrow, or pick a design yourself.");
         try {
             $brief = $architect->brief($told);

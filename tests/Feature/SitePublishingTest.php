@@ -157,15 +157,15 @@ it('has nothing to pay for a free account', function () {
     $site = spSite('freepay');
 
     $this->postJson('/api/me/site/publish-payments', ['site_ids' => [$site->id]])->assertUnprocessable();
-    $this->getJson('/api/me/site/publishing')->assertOk()->assertJsonPath('data.free', true)->assertJsonPath('data.limit', 5);
+    $this->getJson('/api/me/site/publishing')->assertOk()->assertJsonPath('data.free', true)->assertJsonPath('data.limit', 100);
 });
 
-it('lets an ordinary account have up to a hundred websites and a free one five', function () {
+it('lets an ordinary account have up to a hundred websites and so can a free one', function () {
     spUser();
     $this->getJson('/api/me/sites')->assertOk()->assertJsonPath('data.limit', 100)->assertJsonPath('data.can_create', true);
 
     spUser(true);
-    $this->getJson('/api/me/sites')->assertOk()->assertJsonPath('data.limit', 5);
+    $this->getJson('/api/me/sites')->assertOk()->assertJsonPath('data.limit', 100);
 });
 
 it('switches a website off after its time and the grace days, shows a paused answer, and brings it back when paid', function () {
@@ -265,7 +265,7 @@ it('works as before while paying to publish is switched off', function () {
     spSite('stillfree');
 
     $this->postJson('/api/me/site/publish')->assertOk();
-    $this->getJson('/api/me/sites')->assertOk()->assertJsonPath('data.limit', 5);
+    $this->getJson('/api/me/sites')->assertOk()->assertJsonPath('data.limit', 100);
     $this->getJson('/api/me/site/publishing')->assertOk()->assertJsonPath('data.charging', false)->assertJsonPath('data.free', true);
     $this->postJson('/api/me/site/publish-payments', ['site_ids' => [Site::firstWhere('name', 'stillfree')->id]])->assertUnprocessable();
 

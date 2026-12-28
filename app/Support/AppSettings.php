@@ -415,6 +415,13 @@ class AppSettings
                 'type' => 'integer', 'min' => 0, 'max' => 100_000,
                 'default' => 500,
             ],
+            'ai_site_builds_free' => [
+                'group' => 'Extra AI tries',
+                'label' => 'Free AI website builds a day',
+                'hint' => 'After these, the person pays the price below to build more that day.',
+                'type' => 'integer', 'min' => 1, 'max' => 50,
+                'default' => 3,
+            ],
             'ai_topup_price_naira' => [
                 'group' => 'Extra AI tries',
                 'label' => 'Price of extra AI tries (₦)',

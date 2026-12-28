@@ -33,15 +33,21 @@ beforeEach(function () {
     Sanctum::actingAs($this->owner);
 });
 
-it('lets a business make up to five websites and refuses a sixth', function () {
-    foreach (range(1, 5) as $i) {
+it('lets a business make more than five websites, up to a hundred', function () {
+    foreach (range(1, 6) as $i) {
         startExtraSite($this, "Site $i", "siteno$i");
     }
+    // Fill the rest of the hundred directly.
+    $first = Site::query()->firstOrFail();
+    foreach (range(7, 100) as $i) {
+        $copy = $first->replicate();
+        $copy->forceFill(['name' => "siteno$i"])->save();
+    }
 
-    $this->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'Site 6', 'name' => 'siteno6'])
-        ->assertStatus(422)->assertJsonPath('message', 'You can have up to 5 websites. Delete one to make another.');
+    $this->postJson('/api/me/site', ['template_key' => 'hearth', 'title' => 'One more', 'name' => 'siteno101'])
+        ->assertStatus(422)->assertJsonPath('message', 'You can have up to 100 websites. Delete one to make another.');
 
-    expect(Site::count())->toBe(5);
+    expect(Site::count())->toBe(100);
 });
 
 it('lists the websites with the room left', function () {
@@ -51,13 +57,8 @@ it('lists the websites with the room left', function () {
     $data = $this->getJson('/api/me/sites')->assertOk()->json('data');
 
     expect(collect($data['sites'])->pluck('title')->all())->toBe(['First', 'Second'])
-        ->and($data['limit'])->toBe(5)
+        ->and($data['limit'])->toBe(100)
         ->and($data['can_create'])->toBeTrue();
-
-    foreach (range(3, 5) as $i) {
-        startExtraSite($this, "Site $i", "siteno$i");
-    }
-    expect($this->getJson('/api/me/sites')->json('data.can_create'))->toBeFalse();
 });
 
 it('works on the oldest website unless the X-Site header names another', function () {
