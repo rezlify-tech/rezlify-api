@@ -124,3 +124,41 @@ it('keeps the item details, also after the product is edited', function () {
     $this->patchJson("/api/me/products/{$product->id}", ['price_naira' => 24000])->assertOk();
     expect(Listing::query()->sole()->specs)->toBe(['colour' => 'Black']);
 });
+
+it('sells by size, keeping each size on its own count', function () {
+    config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => false, 'rezlify.payments.expires_minutes' => 30]);
+    [$site, $product] = pmProduct($seller = User::factory()->create());
+    $seller->forceFill(['verified_at' => now()])->save();
+    $seller->payoutAccounts()->forceCreate(['user_id' => $seller->id, 'bank_code' => '058', 'bank_name' => 'GTBank', 'account_number' => '0123456789', 'account_name' => 'Ada Obi', 'is_default' => true, 'verified_at' => now()]);
+
+    $this->putJson("/api/me/products/{$product->id}/sizes", ['sizes' => [['label' => 'M', 'stock' => 2], ['label' => 'L', 'stock' => 1]]])->assertOk();
+    expect((float) $product->fresh()->stock)->toBe(3.0);
+    $this->putJson("/api/me/products/{$product->id}/market", pmDetails())->assertOk();
+    $ad = Listing::query()->sole();
+    $ad->forceFill(['status' => ListingStatus::Active, 'published_at' => now()])->save();
+    $left = fn () => collect(App\Services\Listings\ProductMarket::sizes($ad->fresh()))->pluck('left', 'label')->all();
+
+    Sanctum::actingAs($buyer = User::factory()->create());
+    $order = ['listing_id' => $ad->id, 'delivery_method' => 'meetup'];
+    $this->postJson('/api/orders', $order)->assertStatus(422);
+    $this->postJson('/api/orders', $order + ['size' => 'L', 'quantity' => 2])->assertStatus(409);
+    $id = $this->postJson('/api/orders', $order + ['size' => 'L'])->assertCreated()->assertJsonPath('data.listing.title', 'Standing fan (size L)')->json('data.id');
+    expect($left())->toBe(['M' => 2, 'L' => 0])->and((int) $ad->fresh()->quantity)->toBe(2);
+
+    // Going back for another size frees the first.
+    $second = $this->postJson('/api/orders', $order + ['size' => 'M'])->assertCreated()->json('data.id');
+    expect($second)->not->toBe($id)->and($left())->toBe(['M' => 1, 'L' => 1]);
+    app(App\Services\Orders\OrderService::class)->cancel(App\Models\Order::query()->findOrFail($second), $buyer, 'No');
+    expect($left())->toBe(['M' => 2, 'L' => 1])->and((float) $product->fresh()->stock)->toBe(3.0);
+
+    // A website sale of a size shows on the ad.
+    $product->variants()->orderBy('id')->first()->update(['stock' => 0]);
+    expect((int) $ad->fresh()->quantity)->toBe(1)->and((float) $product->fresh()->stock)->toBe(1.0);
+
+    // Saving again keeps what was typed, and taking sizes off keeps the total.
+    Sanctum::actingAs($seller);
+    $this->putJson("/api/me/products/{$product->id}/sizes", ['sizes' => [['label' => 'M', 'stock' => 4], ['label' => 'L', 'stock' => 1], ['label' => 'XL', 'stock' => 2]]])->assertOk();
+    expect((int) $ad->fresh()->quantity)->toBe(7);
+    $this->putJson("/api/me/products/{$product->id}/sizes", ['sizes' => []])->assertOk();
+    expect((float) $product->fresh()->stock)->toBe(7.0)->and(App\Services\Listings\ProductMarket::sizes($ad->fresh()))->toBeNull();
+});

@@ -30,6 +30,8 @@ class ListingDetailResource extends ListingSummaryResource
             'specs' => ListingPresenter::specRows($listing),
             'viewsCount' => (int) $listing->views_count,
             'deliveryOptions' => $listing->delivery_options ?: ['meetup'],
+            // Sizes to pick from, each with how many are left; null when it has none.
+            'sizes' => \App\Services\Listings\ProductMarket::sizes($listing),
             'status' => $listing->status->value,
             // Food: hidden from lists once past this date, and can't be bought.
             'bestBefore' => $listing->best_before?->toDateString(),

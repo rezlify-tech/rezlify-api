@@ -125,7 +125,7 @@ class LibraryProductController extends SiteProductController
                 'name' => $product->name,
                 'price' => $product->price,
                 'photo' => $full['photos'][0]['url'] ?? null,
-                'stock' => $product->track_stock && $full['options'] === [] ? (float) ($product->stock ?? 0) : null,
+                'stock' => $product->track_stock ? \App\Services\Listings\ProductMarket::total($product) : null,
                 'sold_out' => ! $full['in_stock'],
                 'websites' => $product->sites->map(fn (Site $site) => $site->title ?: 'Untitled website')->values()->all(),
                 'market' => $states[$product->id] ?? null,

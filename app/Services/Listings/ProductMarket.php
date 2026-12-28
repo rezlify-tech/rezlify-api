@@ -35,8 +35,14 @@ class ProductMarket
     public static function problems(SiteProduct $product): array
     {
         $problems = [];
-        if ($product->options()->exists() || $product->choiceGroups()->exists()) {
-            $problems[] = 'Products with sizes or choices can\'t be sold in the marketplace yet.';
+        if ($product->choiceGroups()->exists()) {
+            $problems[] = 'Products with "What customers pick" choices can\'t be listed. For clothes and shoes, use Sizes instead.';
+        }
+        if ($product->options()->exists() && ! self::sized($product)) {
+            $problems[] = 'Only one set of sizes can be listed, not sizes with colours or other options.';
+        }
+        if ($product->variants()->whereNotNull('price')->where('price', '!=', $product->price)->exists()) {
+            $problems[] = 'All sizes must cost the same to be listed.';
         }
         if ((float) $product->min_quantity !== 1.0 || (float) $product->quantity_step !== 1.0) {
             $problems[] = 'Only products sold in whole numbers (like pieces or pairs) can be listed.';
@@ -44,7 +50,7 @@ class ProductMarket
         if ((int) $product->lead_days > 0) {
             $problems[] = 'Made-to-order products (with notice days) can\'t be listed yet.';
         }
-        if (! $product->track_stock || (float) $product->stock < 1) {
+        if (! $product->track_stock || self::total($product) < 1) {
             $problems[] = 'Tick "Count how many I have", enter at least 1 and save.';
         }
         if (mb_strlen(trim((string) $product->name)) < 5) {
@@ -61,6 +67,54 @@ class ProductMarket
         }
 
         return $problems;
+    }
+
+    /** Sold in sizes, each with its own stock: exactly one set of options, and it is sizes. */
+    public static function sized(SiteProduct $product): bool
+    {
+        $kinds = $product->options()->pluck('kind');
+
+        return $kinds->count() === 1 && $kinds->first() === 'size';
+    }
+
+    /** How many there are to sell: all the sizes together, or the product's own count. */
+    public static function total(SiteProduct $product): float
+    {
+        return $product->options()->exists()
+            ? (float) $product->variants()->where('is_visible', true)->sum('stock')
+            : (float) $product->stock;
+    }
+
+    /** The sizes a marketplace buyer picks from, or null for a listing without sizes. */
+    public static function sizes(Listing $listing): ?array
+    {
+        $product = $listing->site_product_id ? SiteProduct::query()->find($listing->site_product_id) : null;
+        if (! $product || ! self::sized($product)) {
+            return null;
+        }
+        $variants = $product->variants()->where('is_visible', true)->get();
+
+        return $product->options()->first()->values()->get()->map(function ($value) use ($variants) {
+            $variant = $variants->first(fn ($v) => $v->value_ids === [$value->id]);
+
+            return $variant ? ['label' => $value->label, 'left' => max(0, (int) floor((float) $variant->stock))] : null;
+        })->filter()->values()->all();
+    }
+
+    /** A marketplace sale (negative) or return (positive) of one size. Call with the product locked. */
+    public static function sizeMoved(Listing $listing, string $size, int $by): void
+    {
+        $product = $listing->site_product_id ? SiteProduct::query()->find($listing->site_product_id) : null;
+        if (! $product || ! self::sized($product)) {
+            return;
+        }
+        $value = $product->options()->first()->values()->where('label', $size)->first();
+        $variant = $value ? $product->variants()->where('combination', (string) $value->id)->first() : null;
+        if ($variant) {
+            $variant->forceFill(['stock' => max(0, (float) $variant->stock + $by)])->saveQuietly();
+        }
+        // The ad shows all the sizes together.
+        self::stockChanged($product, keepStatus: $by < 0);
     }
 
     /** Whether someone is part-way through buying it in the marketplace. */
@@ -120,15 +174,20 @@ class ProductMarket
     }
 
     /** The product's stock changed: show the same number on its ad, and sold or back on sale to match. */
-    public static function stockChanged(SiteProduct $product): void
+    public static function stockChanged(SiteProduct $product, bool $keepStatus = false): void
     {
+        $total = self::total($product);
+        // A product with sizes keeps the total of them in its own count, for the lists that show it.
+        if ($product->options()->exists() && (float) $product->stock !== $total) {
+            $product->forceFill(['stock' => $total])->saveQuietly();
+        }
         $listing = self::listingFor($product);
         if (! $listing || $listing->status === ListingStatus::Removed || ! $product->track_stock) {
             return;
         }
-        $left = max(0, (int) floor((float) $product->stock));
+        $left = max(0, (int) floor($total));
         $listing->forceFill(['quantity' => $left]);
-        if ($left === 0 && $listing->status === ListingStatus::Active) {
+        if ($left === 0 && $listing->status === ListingStatus::Active && ! $keepStatus) {
             $listing->forceFill(['status' => ListingStatus::Sold, 'sold_at' => now(), 'sold_via' => null]);
         } elseif ($left > 0 && $listing->status === ListingStatus::Sold) {
             $listing->forceFill(['status' => ListingStatus::Active, 'sold_at' => null, 'sold_via' => null]);
@@ -149,6 +208,10 @@ class ProductMarket
     public static function quantitiesChanged(array $listingIds): void
     {
         foreach (Listing::query()->whereIn('id', $listingIds)->whereNotNull('site_product_id')->get(['id', 'site_product_id', 'quantity']) as $listing) {
+            // Sizes keep their own counts: see sizeMoved().
+            if (DB::table('site_product_options')->where('site_product_id', $listing->site_product_id)->exists()) {
+                continue;
+            }
             DB::table('site_products')->where('id', $listing->site_product_id)->where('track_stock', true)
                 ->update(['stock' => max(0, (int) $listing->quantity), 'updated_at' => now()]);
         }
@@ -160,7 +223,7 @@ class ProductMarket
             'title' => mb_substr(trim($product->name), 0, 120),
             'description' => mb_substr(trim((string) $product->description), 0, 5000),
             'price' => intdiv($product->price, 100),
-            'quantity' => max(0, (int) floor((float) $product->stock)),
+            'quantity' => max(0, (int) floor(self::total($product))),
         ];
     }
 

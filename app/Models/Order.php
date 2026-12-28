@@ -21,6 +21,7 @@ class Order extends Model
 
     protected $fillable = [
         'listing_id',
+        'size',
         'buyer_id',
         'seller_id',
         'quantity',
@@ -142,12 +143,18 @@ class Order extends Model
         return $this->items()->pluck('quantity', 'listing_id')->map(fn ($q) => (int) $q)->all();
     }
 
+    /** The title with the size the buyer picked, so everyone who sees the order sees the size. */
+    public function withSize(?string $title): ?string
+    {
+        return $this->size && $title !== null ? "{$title} (size {$this->size})" : $title;
+    }
+
     /** "iPhone 13" or "iPhone 13 and 2 more", for emails and notes. */
     public function summaryTitle(string $first): string
     {
         $more = ($this->item_count ?? 1) - 1;
 
-        return $more > 0 ? "{$first} and {$more} more" : $first;
+        return $more > 0 ? "{$first} and {$more} more" : $this->withSize($first);
     }
 
     /** Fresh and frozen food: buyers check it when they collect it, so the window to report a problem is short. */

@@ -37,7 +37,7 @@ class OrderService
      * Start a Buy now order. If the buyer already has an unpaid order for this ad,
      * that one is returned instead of making a second.
      */
-    public function place(User $buyer, Listing $listing, int $quantity, DeliveryMethod $delivery, ?string $note): Order
+    public function place(User $buyer, Listing $listing, int $quantity, DeliveryMethod $delivery, ?string $note, ?string $size = null): Order
     {
         $this->expireStale(); // free up items from abandoned checkouts first
 
@@ -48,18 +48,35 @@ class OrderService
             ->latest()
             ->first();
         if ($existing) {
-            return $existing;
+            if ($size === null || $existing->size === $size) {
+                return $existing;
+            }
+            // They went back and picked another size: the first one goes back on sale.
+            $this->cancel($existing, $buyer, 'Another size was chosen');
         }
 
         $minutes = (int) AppSettings::get('payment_expires_minutes');
 
-        return DB::transaction(function () use ($buyer, $listing, $quantity, $delivery, $note, $minutes) {
+        return DB::transaction(function () use ($buyer, $listing, $quantity, $delivery, $note, $minutes, $size) {
             ProductMarket::lockProducts([$listing->id]);
             /** @var Listing $item */
             $item = Listing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
             $item->load('user.defaultPayoutAccount');
 
             $this->ensureBuyable($buyer, $item, $quantity, $delivery);
+
+            $sizes = ProductMarket::sizes($item);
+            if ($sizes === null) {
+                $size = null;
+            } else {
+                $picked = collect($sizes)->firstWhere('label', $size);
+                if (! $picked) {
+                    throw new HttpException(422, 'Choose a size.');
+                }
+                if ($picked['left'] < $quantity) {
+                    throw new HttpException(409, $picked['left'] > 0 ? "Only {$picked['left']} left in size {$size}." : "Size {$size} is sold out.");
+                }
+            }
 
             $order = Order::create([
                 'listing_id' => $item->id,
@@ -68,12 +85,16 @@ class OrderService
                 'quantity' => $quantity,
                 'delivery_method' => $delivery,
                 'delivery_note' => $note,
+                'size' => $size,
                 ...\App\Support\BuyNow::amounts($item->price * $quantity),
             ]);
 
             // Reserve the item(s) while the buyer pays.
             $item->forceFill(['quantity' => $item->quantity - $quantity])->save();
             ProductMarket::quantitiesChanged([$item->id]);
+            if ($size !== null) {
+                ProductMarket::sizeMoved($item, $size, -$quantity);
+            }
 
             $this->openPayment($order, $minutes);
             $order->events()->create(['actor_id' => $buyer->id, 'from_status' => null, 'to_status' => OrderStatus::PendingPayment->value, 'note' => 'Order placed']);
@@ -157,6 +178,9 @@ class OrderService
 
             foreach ($lines as $id => $quantity) {
                 $this->ensureBuyable($buyer, $items[$id], $quantity, $delivery);
+                if (ProductMarket::sizes($items[$id]) !== null) {
+                    throw new HttpException(422, "{$items[$id]->title} comes in sizes. Buy it on its own from its page.");
+                }
             }
 
             $first = $items[array_key_first($lines)];
@@ -293,6 +317,9 @@ class OrderService
                 Listing::query()->whereKey($listingId)->increment('quantity', $quantity);
             }
             ProductMarket::quantitiesChanged(array_keys($order->lines()));
+            if ($order->size !== null) {
+                ProductMarket::sizeMoved($order->listing, $order->size, (int) $order->quantity);
+            }
 
             return $order;
         });
@@ -375,7 +402,7 @@ class OrderService
             );
 
             $naira = '₦'.number_format(intdiv($order->item_amount, 100));
-            $what = $order->isCart() ? "{$order->item_count} products ({$order->quantity} items)" : 'Buy now';
+            $what = $order->isCart() ? "{$order->item_count} products ({$order->quantity} items)" : ($order->size ? "Buy now, size {$order->size}" : 'Buy now');
             $message = $conversation->messages()->create([
                 'sender_id' => $order->buyer_id,
                 'type' => MessageType::System,

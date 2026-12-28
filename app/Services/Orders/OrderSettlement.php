@@ -322,6 +322,9 @@ class OrderSettlement
                 }
             }
             \App\Services\Listings\ProductMarket::quantitiesChanged(array_keys($order->lines()));
+            if ($order->size !== null) {
+                \App\Services\Listings\ProductMarket::sizeMoved($order->listing, $order->size, (int) $order->quantity);
+            }
         });
 
         $naira = '₦'.number_format(intdiv($order->item_amount, 100));

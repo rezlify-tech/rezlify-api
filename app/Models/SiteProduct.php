@@ -129,10 +129,12 @@ class SiteProduct extends Model
             $wanted[$key] = $ids;
         }
 
-        $this->variants()->whereNotIn('combination', array_keys($wanted))->delete();
+        $this->variants()->whereNotIn('combination', array_map('strval', array_keys($wanted)))->delete();
 
         $have = $this->variants()->pluck('combination')->all();
         foreach ($wanted as $key => $ids) {
+            // PHP turns a key like "12" (one option) into a number, so compare as text.
+            $key = (string) $key;
             if (! in_array($key, $have, true)) {
                 $this->variants()->create(['combination' => $key, 'value_ids' => $ids]);
             }

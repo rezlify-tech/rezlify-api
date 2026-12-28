@@ -40,6 +40,7 @@ class OrderController extends Controller
             'quantity' => ['nullable', 'integer', 'min:1', 'max:20'],
             'delivery_method' => ['required', Rule::enum(DeliveryMethod::class)],
             'delivery_note' => ['nullable', 'string', 'max:500'],
+            'size' => ['nullable', 'string', 'max:12'],
         ], ['delivery_method.required' => 'Choose how you want to get the item.']);
 
         $listing = Listing::find($data['listing_id']);
@@ -54,6 +55,7 @@ class OrderController extends Controller
                 (int) ($data['quantity'] ?? 1),
                 DeliveryMethod::from($data['delivery_method']),
                 $data['delivery_note'] ?? null,
+                $data['size'] ?? null,
             );
         } catch (PaymentUnavailable $e) {
             report($e);
@@ -255,7 +257,7 @@ class OrderController extends Controller
             'reference' => $order->reference,
             'status' => $order->status->value,
             'viewer' => $isSeller ? 'seller' : 'buyer',
-            'item' => ['title' => $order->listing?->title, 'slug' => $order->listing?->slug, 'id' => $order->listing?->id],
+            'item' => ['title' => $order->withSize($order->listing?->title), 'slug' => $order->listing?->slug, 'id' => $order->listing?->id],
             'quantity' => $order->quantity,
             'seller' => ['name' => OrderReceipt::sellerName($order), 'shopSlug' => OrderReceipt::shopSlug($order), 'place' => OrderReceipt::place($order)],
             'buyer' => ['name' => $order->buyer?->name],

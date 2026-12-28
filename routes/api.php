@@ -332,6 +332,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/site/products', [\App\Http\Controllers\Api\SiteProductController::class, 'index']);
     Route::post('/me/site/products', [\App\Http\Controllers\Api\SiteProductController::class, 'store'])->middleware('throttle:120,60,post-me-site-products');
     Route::get('/me/site/products/mine', [\App\Http\Controllers\Api\SiteProductController::class, 'mine']);
+    Route::put('/me/site/products/{id}/sizes', [\App\Http\Controllers\Api\SiteProductController::class, 'sizes'])->whereNumber('id')->middleware('throttle:120,60,put-me-site-products-sizes');
     Route::post('/me/site/products/add', [\App\Http\Controllers\Api\SiteProductController::class, 'add'])->middleware('throttle:60,60,post-me-site-products-add');
     Route::post('/me/site/products/{id}/remove', [\App\Http\Controllers\Api\SiteProductController::class, 'remove'])->whereNumber('id');
     Route::post('/me/site/products/bulk', [\App\Http\Controllers\Api\SiteProductController::class, 'bulk'])->middleware('throttle:60,60,post-me-site-products-bulk');
@@ -350,6 +351,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/products/{id}', [\App\Http\Controllers\Api\LibraryProductController::class, 'show'])->whereNumber('id');
     Route::patch('/me/products/{id}', [\App\Http\Controllers\Api\LibraryProductController::class, 'update'])->whereNumber('id')->middleware('throttle:300,60,patch-me-products-id');
     Route::delete('/me/products/{id}', [\App\Http\Controllers\Api\LibraryProductController::class, 'destroy'])->whereNumber('id');
+    Route::put('/me/products/{id}/sizes', [\App\Http\Controllers\Api\LibraryProductController::class, 'sizes'])->whereNumber('id')->middleware('throttle:120,60,put-me-products-sizes');
     Route::put('/me/products/{id}/choices', [\App\Http\Controllers\Api\LibraryProductController::class, 'choices'])->whereNumber('id')->middleware('throttle:60,60,put-me-products-choices');
     Route::post('/me/products/{id}/photos', [\App\Http\Controllers\Api\LibraryProductController::class, 'addPhotos'])->whereNumber('id')->middleware('throttle:60,60,post-me-products-photos');
     Route::patch('/me/products/{id}/photos', [\App\Http\Controllers\Api\LibraryProductController::class, 'keepPhotos'])->whereNumber('id');

@@ -36,7 +36,7 @@ class ProductMarketController extends Controller
         abort_if($listing && ProductMarket::busy($listing), 422, 'Someone is buying this item right now. You can change these details when that order is finished.');
         if ($problems = ProductMarket::problems($product)) {
             // A sold-out product that is already listed can still have its details changed.
-            if (! ($listing && count($problems) === 1 && $product->track_stock && (float) $product->stock < 1)) {
+            if (! ($listing && count($problems) === 1 && $product->track_stock && ProductMarket::total($product) < 1)) {
                 abort(422, $problems[0]);
             }
         }

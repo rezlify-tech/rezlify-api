@@ -103,7 +103,7 @@ class UserController extends Controller
                 'role' => $o->seller_id === $user->id ? 'selling' : 'buying',
                 'status' => $o->status->value,
                 'amount' => $o->item_amount,
-                'title' => $o->listing?->title,
+                'title' => $o->withSize($o->listing?->title),
                 'createdAt' => $o->created_at->toIso8601String(),
             ]);
 

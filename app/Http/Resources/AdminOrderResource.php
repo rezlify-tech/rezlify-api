@@ -30,7 +30,7 @@ class AdminOrderResource extends JsonResource
             'listing' => [
                 'id' => $this->listing->id,
                 'slug' => $this->listing->slug,
-                'title' => $this->listing->title,
+                'title' => $this->resource->withSize($this->listing->title),
                 'photoUrl' => $this->listing->coverPhoto?->url,
             ],
             'buyer' => $person($this->buyer),

@@ -268,6 +268,64 @@ class SiteProductController extends Controller
     }
 
     /**
+     * PUT /api/me/site/products/{id}/sizes   { sizes: [{ label, stock }] }
+     * The sizes this product comes in and how many of each. An empty list takes the sizes off.
+     */
+    public function sizes(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+
+        $request->validate([
+            'sizes' => ['present', 'array', 'max:20'],
+            'sizes.*.label' => ['required', 'string', 'max:12', 'distinct:ignore_case'],
+            'sizes.*.stock' => ['required', 'integer', 'min:0', 'max:9999'],
+        ], [
+            'sizes.*.label.distinct' => 'Each size should be there once.',
+            'sizes.*.stock.required' => 'Say how many you have of each size.',
+        ]);
+        if ($product->options()->exists() && ! ProductMarket::sized($product)) {
+            throw ValidationException::withMessages(['sizes' => 'This product already has other options, so sizes can\'t be set here.']);
+        }
+        $wanted = collect($request->input('sizes'))->mapWithKeys(fn (array $row) => [trim($row['label']) => (int) $row['stock']]);
+        $listed = $this->listed($product);
+        if ($listed) {
+            $have = $product->options()->first()?->values()->pluck('label')->all() ?? [];
+            if (array_diff($have, $wanted->keys()->all()) || array_diff($wanted->keys()->all(), $have)) {
+                $this->notWhileBuying($listed);
+            }
+        }
+
+        DB::transaction(function () use ($product, $wanted) {
+            SiteProduct::query()->whereKey($product->id)->lockForUpdate()->first();
+            if ($wanted->isEmpty()) {
+                $total = ProductMarket::total($product);
+                $product->options()->delete();
+                $product->variants()->delete();
+                $product->forceFill(['stock' => $total])->saveQuietly();
+
+                return;
+            }
+            $option = $product->options()->first() ?? $product->options()->create(['name' => 'Size', 'kind' => 'size', 'position' => 0]);
+            $option->values()->whereNotIn('label', $wanted->keys()->all())->delete();
+            $position = 0;
+            foreach ($wanted as $label => $stock) {
+                $option->values()->updateOrCreate(['label' => (string) $label], ['position' => $position++]);
+            }
+            $product->makeVariants();
+            $values = $option->values()->pluck('id', 'label');
+            foreach ($wanted as $label => $stock) {
+                $product->variants()->where('combination', (string) $values[$label])->first()?->forceFill(['stock' => $stock, 'is_visible' => true])->saveQuietly();
+            }
+            $product->forceFill(['track_stock' => true])->saveQuietly();
+        });
+        ProductMarket::stockChanged($product->refresh());
+        $site->touch();
+
+        return response()->json(['data' => $product->fresh()->present(owner: true)]);
+    }
+
+    /**
      * PUT /api/me/site/products/{id}/choices   { groups: [{ id?, name, required?, multiple?, min_picks?, max_picks?,
      *   choices: [{ id?, name, price_delta_naira?, is_available?, is_default? }] }] }
      * Replaces the item's choices. Groups and choices that keep their id keep it, so baskets that hold them stay valid.
@@ -359,6 +417,9 @@ class SiteProductController extends Controller
             'is_visible' => ['sometimes', 'boolean'],
         ]);
 
+        if (($data['price_naira'] ?? null) !== null && $this->listed($product)) {
+            throw ValidationException::withMessages(['price_naira' => 'It is in the marketplace, where all sizes cost the same.']);
+        }
         if (array_key_exists('price_naira', $data)) {
             $variant->price = $data['price_naira'] === null ? null : $data['price_naira'] * 100;
         }
@@ -566,7 +627,7 @@ class SiteProductController extends Controller
     private function noChoicesWhenListed(SiteProduct $product, array $rows): void
     {
         if ($rows !== [] && $this->listed($product)) {
-            throw ValidationException::withMessages(['options' => 'Switch off "Sell in the marketplace" first. The marketplace has no sizes or choices yet.']);
+            throw ValidationException::withMessages(['options' => 'Switch off "Sell in the marketplace" first. The marketplace takes one set of sizes only.']);
         }
     }
 

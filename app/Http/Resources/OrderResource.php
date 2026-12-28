@@ -32,7 +32,7 @@ class OrderResource extends JsonResource
             'listing' => [
                 'id' => $this->listing->id,
                 'slug' => $this->listing->slug,
-                'title' => $this->listing->title,
+                'title' => $this->withSize($this->listing->title),
                 'photoUrl' => $this->listing->coverPhoto?->url,
             ],
             'otherUser' => [

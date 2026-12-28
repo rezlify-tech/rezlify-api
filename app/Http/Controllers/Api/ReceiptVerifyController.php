@@ -57,7 +57,7 @@ class ReceiptVerifyController extends Controller
             'kind' => 'order',
             'reference' => $o->reference,
             'status' => $o->status->value,
-            'item' => $o->listing?->title,
+            'item' => $o->withSize($o->listing?->title),
             'quantity' => $o->quantity,
             'seller' => [
                 'name' => OrderReceipt::sellerName($o),

@@ -20,7 +20,7 @@ class ProductListingRequest extends StoreListingRequest
             'title' => mb_substr($this->product->name, 0, 120),
             'description' => mb_substr((string) $this->product->description, 0, 5000),
             'price' => intdiv($this->product->price, 100),
-            'quantity' => max(1, min(9999, (int) floor((float) $this->product->stock))),
+            'quantity' => max(1, min(9999, (int) floor(\App\Services\Listings\ProductMarket::total($this->product)))),
         ]);
         parent::prepareForValidation();
     }

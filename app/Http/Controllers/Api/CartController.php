@@ -48,6 +48,7 @@ class CartController extends Controller
                 $viewer && $l->user_id === $viewer->id => "This is your own product",
                 ! $l->canBuyNow() && $l->quantity <= 0 && $l->isActive() => 'Out of stock right now',
                 ! $l->canBuyNow() => 'No longer available to buy here',
+                \App\Services\Listings\ProductMarket::sizes($l) !== null => 'Comes in sizes. Buy it from its page',
                 default => null,
             };
             $max = $problem ? 0 : min((int) $l->quantity, 20);
