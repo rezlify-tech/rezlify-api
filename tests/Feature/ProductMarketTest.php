@@ -162,3 +162,25 @@ it('sells by size, keeping each size on its own count', function () {
     $this->putJson("/api/me/products/{$product->id}/sizes", ['sizes' => []])->assertOk();
     expect((float) $product->fresh()->stock)->toBe(7.0)->and(App\Services\Listings\ProductMarket::sizes($ad->fresh()))->toBeNull();
 });
+
+it('adds building materials, which can be ordered by the hundred', function () {
+    config(['rezlify.payments.provider' => 'fake', 'rezlify.payments.fake_transfers_fail' => false, 'rezlify.payments.expires_minutes' => 30]);
+    (require database_path('migrations/2027_02_16_000100_add_building_materials_and_optional_sizes.php'))->up();
+    $cement = App\Models\Category::query()->where('slug', 'cement-blocks')->firstOrFail();
+    expect($cement->parent->slug)->toBe('building-materials')->and($cement->fields()->pluck('key')->all())->toBe(['type', 'brand', 'unit']);
+
+    [, $product] = pmProduct($seller = User::factory()->create());
+    $seller->forceFill(['verified_at' => now()])->save();
+    $seller->payoutAccounts()->forceCreate(['user_id' => $seller->id, 'bank_code' => '058', 'bank_name' => 'GTBank', 'account_number' => '0123456789', 'account_name' => 'Ada Obi', 'is_default' => true, 'verified_at' => now()]);
+    $this->putJson("/api/me/products/{$product->id}/market", pmDetails())->assertOk();
+    $ad = Listing::query()->sole();
+    $ad->forceFill(['status' => ListingStatus::Active, 'published_at' => now(), 'quantity' => 300])->saveQuietly();
+    $order = ['listing_id' => $ad->id, 'delivery_method' => 'meetup', 'quantity' => 100];
+
+    Sanctum::actingAs(User::factory()->create());
+    $this->postJson('/api/orders', $order)->assertStatus(422);
+    $ad->forceFill(['category_id' => $cement->id, 'specs' => ['type' => 'Cement', 'unit' => 'Bag']])->saveQuietly();
+    expect(App\Support\BulkBuy::limit($ad->fresh()))->toBe(5000);
+    $this->postJson('/api/orders', $order)->assertCreated()->assertJsonPath('data.listing.title', 'Standing fan × 100');
+    expect((int) $ad->fresh()->quantity)->toBe(200);
+});

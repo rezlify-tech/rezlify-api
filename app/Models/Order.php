@@ -143,10 +143,15 @@ class Order extends Model
         return $this->items()->pluck('quantity', 'listing_id')->map(fn ($q) => (int) $q)->all();
     }
 
-    /** The title with the size the buyer picked, so everyone who sees the order sees the size. */
+    /** The title with the size and how many, so everyone who sees the order sees what to hand over. */
     public function withSize(?string $title): ?string
     {
-        return $this->size && $title !== null ? "{$title} (size {$this->size})" : $title;
+        if ($title === null) {
+            return null;
+        }
+        $title = $this->size ? "{$title} (size {$this->size})" : $title;
+
+        return ! $this->isCart() && $this->quantity > 1 ? "{$title} × {$this->quantity}" : $title;
     }
 
     /** "iPhone 13" or "iPhone 13 and 2 more", for emails and notes. */

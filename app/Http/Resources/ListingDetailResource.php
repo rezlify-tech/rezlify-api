@@ -32,6 +32,10 @@ class ListingDetailResource extends ListingSummaryResource
             'deliveryOptions' => $listing->delivery_options ?: ['meetup'],
             // Sizes to pick from, each with how many are left; null when it has none.
             'sizes' => \App\Services\Listings\ProductMarket::sizes($listing),
+            // Building materials: how many can be ordered at once, and what each one is (bag, trip…).
+            'bulk' => \App\Support\BulkBuy::is($listing)
+                ? ['max' => max(0, min((int) $listing->quantity, \App\Support\BulkBuy::BULK)), 'unit' => $listing->specs['unit'] ?? null]
+                : null,
             'status' => $listing->status->value,
             // Food: hidden from lists once past this date, and can't be bought.
             'bestBefore' => $listing->best_before?->toDateString(),

@@ -48,11 +48,11 @@ class OrderService
             ->latest()
             ->first();
         if ($existing) {
-            if ($size === null || $existing->size === $size) {
+            if (($size === null || $existing->size === $size) && (int) $existing->quantity === $quantity) {
                 return $existing;
             }
-            // They went back and picked another size: the first one goes back on sale.
-            $this->cancel($existing, $buyer, 'Another size was chosen');
+            // They went back and changed the size or the quantity: what the first one held goes back on sale.
+            $this->cancel($existing, $buyer, 'The size or quantity was changed');
         }
 
         $minutes = (int) AppSettings::get('payment_expires_minutes');
@@ -378,6 +378,9 @@ class OrderService
         }
         if (! $item->user?->canReceivePayments()) {
             $fail("This seller can't take payments through Rezlify yet. You can still chat with them.");
+        }
+        if ($quantity > \App\Support\BulkBuy::limit($item)) {
+            $fail('You can order up to '.\App\Support\BulkBuy::limit($item).' at once.');
         }
         if ($item->quantity < $quantity) {
             $fail($item->quantity > 0

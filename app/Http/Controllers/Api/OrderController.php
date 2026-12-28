@@ -37,7 +37,7 @@ class OrderController extends Controller
     {
         $data = $request->validate([
             'listing_id' => ['required', 'string'],
-            'quantity' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:'.\App\Support\BulkBuy::BULK],
             'delivery_method' => ['required', Rule::enum(DeliveryMethod::class)],
             'delivery_note' => ['nullable', 'string', 'max:500'],
             'size' => ['nullable', 'string', 'max:12'],
