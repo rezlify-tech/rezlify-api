@@ -30,6 +30,10 @@ class ListingDetailResource extends ListingSummaryResource
             'specs' => ListingPresenter::specRows($listing),
             'viewsCount' => (int) $listing->views_count,
             'deliveryOptions' => $listing->delivery_options ?: ['meetup'],
+            // Vehicles and parts: no payment here, and the number itself is asked for separately.
+            'chatOnly' => \App\Support\ChatOnly::is($listing),
+            'hasPhone' => (bool) $listing->contact_phone,
+            'fits' => $listing->fits()->get()->map(fn ($f) => ['make' => $f->make, 'model' => $f->model, 'from' => $f->year_from, 'to' => $f->year_to])->values(),
             // Sizes to pick from, each with how many are left; null when it has none.
             'sizes' => \App\Services\Listings\ProductMarket::sizes($listing),
             // Building materials: how many can be ordered at once, and what each one is (bag, trip…).

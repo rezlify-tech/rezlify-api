@@ -43,7 +43,7 @@ class ProductMarketController extends Controller
 
         $market->publish(
             $product,
-            array_merge($request->safe()->only(['condition', 'delivery']), ['negotiable' => $request->boolean('negotiable'), 'specs' => $request->input('specs', [])]),
+            array_merge($request->safe()->only(['condition', 'delivery', 'fits', 'contact_phone']), ['negotiable' => $request->boolean('negotiable'), 'specs' => $request->input('specs', [])]),
             $request->categoryModel(),
             $request->stateModel(),
             $request->cityModel(),
@@ -96,6 +96,8 @@ class ProductMarketController extends Controller
                 'city' => $listing->city?->name,
                 'delivery' => $listing->delivery_options ?: ['meetup'],
                 'specs' => (object) ($listing->specs ?? []),
+                'contactPhone' => $listing->contact_phone,
+                'fits' => $listing->fits()->get()->map(fn ($f) => ['make' => $f->make, 'model' => $f->model, 'from' => $f->year_from, 'to' => $f->year_to])->values(),
             ] : null,
         ]]);
     }

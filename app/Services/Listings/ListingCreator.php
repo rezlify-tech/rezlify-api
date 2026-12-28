@@ -75,6 +75,7 @@ class ListingCreator
                     'status' => $goLive ? ListingStatus::Active : ListingStatus::PendingReview,
                     'published_at' => $goLive ? now() : null,
                 ])->save();
+                VehicleExtras::save($listing, $data);
 
                 return $listing;
             });
@@ -188,6 +189,7 @@ class ListingCreator
                 // Otherwise a live ad stays live and a paused ad stays paused.
 
                 $listing->save();
+                VehicleExtras::save($listing, $data);
             });
         } catch (Throwable $e) {
             if ($stored) {

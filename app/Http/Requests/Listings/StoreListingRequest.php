@@ -39,6 +39,17 @@ class StoreListingRequest extends FormRequest
             ->filter(fn ($v) => $v !== null && $v !== '')
             ->all();
 
+        // Vehicle ads are never delivered through Rezlify, so there is nothing to choose.
+        $chatOnly = \Illuminate\Support\Facades\DB::table('categories as c')->join('categories as p', 'p.id', '=', 'c.parent_id')
+            ->where('c.slug', (string) $this->input('category'))->whereIn('p.slug', \App\Support\ChatOnly::ROOTS)->exists();
+        if ($chatOnly && ! $this->input('delivery')) {
+            $this->merge(['delivery' => ['meetup']]);
+        }
+        if ($this->has('contact_phone')) {
+            $raw = trim((string) $this->input('contact_phone'));
+            $this->merge(['contact_phone' => $raw === '' ? null : (\App\Support\Phone::normalize($raw) ?? 'invalid')]);
+        }
+
         $this->merge([
             'title' => trim((string) $this->input('title')),
             'description' => trim((string) $this->input('description')),
@@ -67,6 +78,12 @@ class StoreListingRequest extends FormRequest
             'delivery' => ['required', 'array', 'min:1'],
             'delivery.*' => ['string', Rule::in(['meetup', 'seller_delivery'])],
             'specs' => ['array'],
+            'contact_phone' => ['nullable', 'string', 'regex:/^\+234[789][01]\d{8}$/'],
+            'fits' => ['nullable', 'array', 'max:10'],
+            'fits.*.make' => ['required', 'string', 'max:60'],
+            'fits.*.model' => ['nullable', 'string', 'max:60'],
+            'fits.*.from' => ['nullable', 'integer', 'between:1980,2027'],
+            'fits.*.to' => ['nullable', 'integer', 'between:1980,2027'],
             'specs.*' => ['nullable', 'string', 'max:120'],
             'photos' => ['required', 'array', 'min:1', "max:{$maxPhotos}"],
             'photos.*' => ['file', 'image', 'mimes:jpg,jpeg,png,webp', "max:{$maxKb}"],
@@ -76,6 +93,8 @@ class StoreListingRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'contact_phone.regex' => 'Enter a Nigerian mobile number, like 0803 123 4567.',
+            'fits.*.make.required' => 'Choose the make it fits.',
             'photos.required' => 'Add at least one photo.',
             'photos.max' => 'You can add up to :max photos.',
             'photos.*.max' => 'Each photo must be 10MB or smaller.',
@@ -163,6 +182,10 @@ class StoreListingRequest extends FormRequest
                     if ($field->type === 'boolean') {
                         $specs[$field->key] = in_array($value, [true, 1, '1', 'true', 'yes', 'on'], true) ? 'yes' : 'no';
                     }
+                }
+
+                if (($specs['fit'] ?? null) === 'A particular vehicle' && ! $this->input('fits')) {
+                    $validator->errors()->add('fits', 'Say which vehicle it fits.');
                 }
 
                 // Only keep keys this category actually has.

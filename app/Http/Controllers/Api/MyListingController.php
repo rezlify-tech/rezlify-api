@@ -124,6 +124,8 @@ class MyListingController extends Controller
                 'city' => $listing->city?->name,
                 'delivery' => $listing->delivery_options ?? ['meetup'],
                 'specs' => (object) ($listing->specs ?? []),
+                'contactPhone' => $listing->contact_phone,
+                'fits' => $listing->fits()->get()->map(fn ($f) => ['make' => $f->make, 'model' => $f->model, 'from' => $f->year_from, 'to' => $f->year_to])->values(),
                 'photos' => $listing->photos->map(fn ($p) => ['id' => $p->id, 'url' => $p->url])->values(),
                 // Why it can't be edited right now, if it can't.
                 'locked' => $this->lockReason($listing),

@@ -221,11 +221,18 @@ class Listing extends Model
     public function canBuyNow(): bool
     {
         return \App\Support\BuyNow::open()
+            && ! \App\Support\ChatOnly::is($this)
             && $this->isActive()
             && ! $this->isPastBestBefore()
             && $this->quantity > 0
             && $this->user !== null
             && $this->user->canReceivePayments();
+    }
+
+    /** The vehicles a part fits. */
+    public function fits(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ListingFit::class)->orderBy('id');
     }
 
     public function isBoosted(): bool

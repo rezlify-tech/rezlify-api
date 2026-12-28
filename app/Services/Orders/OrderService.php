@@ -373,6 +373,9 @@ class OrderService
         if ($item->status !== ListingStatus::Active || $item->published_at === null) {
             $fail('This item is no longer available.', 410);
         }
+        if (\App\Support\ChatOnly::is($item)) {
+            $fail("Vehicles and parts aren't paid for on Rezlify. Chat or call the seller.");
+        }
         if (! \App\Support\BuyNow::open()) {
             $fail("Buy now isn't open yet. You can still chat with the seller.");
         }

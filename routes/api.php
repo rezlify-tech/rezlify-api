@@ -169,6 +169,7 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/features', [CatalogController::class, 'features']);
     Route::post('/search/photo', PhotoSearchController::class)->middleware('throttle:6,1,post-search-photo');
 
+    Route::get('/vehicles/lists', [\App\Http\Controllers\Api\VehicleController::class, 'lists']);
     Route::get('/listings', [ListingController::class, 'index']);
     Route::get('/listings/shelves', [ListingController::class, 'shelves']);
     Route::get('/listings/feed', [ListingController::class, 'feed']);
@@ -221,6 +222,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(
 /* ------------------------------ signed in only ----------------------------- */
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+    Route::get('/listings/{id}/phone', [\App\Http\Controllers\Api\VehicleController::class, 'phone'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:30,10,get-listing-phone');
     Route::post('/listings', [ListingController::class, 'store'])->middleware(['throttle:post-ad', EnsureEmailIsVerified::class]);
     Route::post('/listings/suggest', ListingSuggestionController::class)->middleware('throttle:10,1,post-listings-suggest');
     Route::post('/listings/improve', [ListingSuggestionController::class, 'improve'])->middleware('throttle:10,1,post-listings-improve');
@@ -640,6 +642,14 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
     Route::middleware($can('bookings.disputes'))->group(function () {
         Route::get('/bookings', [BookingDisputeController::class, 'index']);
         Route::post('/bookings/{id}/resolve', [BookingDisputeController::class, 'resolve'])->where('id', '[0-9A-Za-z]{26}');
+    });
+
+    Route::middleware($can('settings.manage'))->group(function () {
+        $v = \App\Http\Controllers\Api\Admin\VehicleItemController::class;
+        Route::get('/vehicle-items', [$v, 'index']);
+        Route::post('/vehicle-items', [$v, 'store']);
+        Route::patch('/vehicle-items/{id}', [$v, 'update'])->whereNumber('id');
+        Route::delete('/vehicle-items/{id}', [$v, 'destroy'])->whereNumber('id');
     });
 
     Route::middleware($can('towns.manage'))->group(function () {

@@ -51,6 +51,23 @@ class ListingSearch
             $this->applyDetails($query, (string) $filters['category'], $filters['f']);
         }
 
+        // "Parts that fit my car": the ad names that vehicle, or says it fits any.
+        if (! empty($filters['fit_make']) && is_string($filters['fit_make'])) {
+            $make = mb_strtolower(trim($filters['fit_make']));
+            $model = is_string($filters['fit_model'] ?? null) ? mb_strtolower(trim($filters['fit_model'])) : '';
+            $year = is_numeric($filters['fit_year'] ?? null) ? (int) $filters['fit_year'] : 0;
+            $query->where(fn ($w) => $w->where('specs->fit', 'Any vehicle')->orWhereHas('fits', function ($f) use ($make, $model, $year) {
+                $f->whereRaw('lower(make) = ?', [$make]);
+                if ($model !== '') {
+                    $f->where(fn ($m) => $m->whereNull('model')->orWhereRaw('lower(model) = ?', [$model]));
+                }
+                if ($year) {
+                    $f->where(fn ($y) => $y->whereNull('year_from')->orWhere('year_from', '<=', $year))
+                        ->where(fn ($y) => $y->whereNull('year_to')->orWhere('year_to', '>=', $year));
+                }
+            }));
+        }
+
         if (! empty($filters['seller']) && is_string($filters['seller'])) {
             $query->where('user_id', $filters['seller']);
         }
