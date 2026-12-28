@@ -7,6 +7,7 @@ use App\Support\SiteSamples;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Arr;
@@ -99,9 +100,14 @@ class Site extends Model
         return $this->hasMany(SitePreview::class);
     }
 
-    public function products(): HasMany
+    /** Where a product's place in one website's order is kept. */
+    public const PRODUCT_SORT = 'site_product_placements.sort';
+
+    /** The products on this website. One product can be on several. */
+    public function products(): BelongsToMany
     {
-        return $this->hasMany(SiteProduct::class)->orderBy('position');
+        return $this->belongsToMany(SiteProduct::class, 'site_product_placements')
+            ->using(SiteProductPlacement::class)->withPivot('sort')->orderBy(self::PRODUCT_SORT);
     }
 
     public function baskets(): HasMany

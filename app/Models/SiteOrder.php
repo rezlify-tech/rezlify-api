@@ -117,7 +117,7 @@ class SiteOrder extends Model
                     ? SiteProductVariant::query()->whereKey($line->site_product_variant_id)->lockForUpdate()->first()
                     : null;
 
-                if (! $product || ! $product->is_visible || ($line->site_product_variant_id && (! $variant || ! $variant->is_visible))) {
+                if (! $product || ! $basket->sells($product) || ! $product->is_visible || ($line->site_product_variant_id && (! $variant || ! $variant->is_visible))) {
                     throw new DomainException('Something in your basket is no longer available. Please check it and try again.');
                 }
                 if (! $product->acceptsQuantity($line->quantity, $variant)) {

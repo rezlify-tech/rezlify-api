@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\SiteUnits;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SiteProduct extends Model
@@ -24,16 +25,6 @@ class SiteProduct extends Model
         'track_stock', 'stock', 'photos', 'is_visible', 'is_featured', 'position', 'lead_days', 'note_label',
     ];
 
-    /** A product made on a website belongs to that website's owner, whoever made it. */
-    protected static function booted(): void
-    {
-        static::creating(function (self $product) {
-            if (! $product->user_id && $product->site_id) {
-                $product->user_id = Site::query()->whereKey($product->site_id)->value('user_id');
-            }
-        });
-    }
-
     protected function casts(): array
     {
         return [
@@ -50,9 +41,10 @@ class SiteProduct extends Model
         ];
     }
 
-    public function site(): BelongsTo
+    /** The websites it is on. */
+    public function sites(): BelongsToMany
     {
-        return $this->belongsTo(Site::class);
+        return $this->belongsToMany(Site::class, 'site_product_placements')->using(SiteProductPlacement::class)->withPivot('sort');
     }
 
     public function options(): HasMany
@@ -226,7 +218,8 @@ class SiteProduct extends Model
             'track_stock' => $this->track_stock,
             'stock' => $this->stock,
             'is_visible' => $this->is_visible,
-            'position' => $this->position,
+            'position' => (int) ($this->relationLoaded('pivot') ? $this->pivot->sort : $this->position),
+            'websites' => $this->sites()->count(),
         ] : []);
     }
 

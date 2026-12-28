@@ -27,7 +27,7 @@ it('keeps one list of website products and products that are on no website', fun
     $this->postJson('/api/me/products', ['name' => 'Sewing machine', 'price_naira' => 65000])->assertCreated();
 
     $new = SiteProduct::query()->where('name', 'Sewing machine')->sole();
-    expect($new->site_id)->toBeNull()
+    expect($new->sites()->count())->toBe(0)
         ->and($new->user_id)->toBe($user->id)
         ->and(SiteProduct::query()->where('name', 'Ankara gown')->sole()->user_id)->toBe($user->id)
         // Not on the website until the owner adds it.
@@ -70,7 +70,7 @@ it('keeps the products and their pictures when a website is deleted', function (
     $this->deleteJson("/api/me/sites/{$site->id}")->assertOk();
 
     $kept = SiteProduct::query()->sole();
-    expect($kept->site_id)->toBeNull();
+    expect($kept->sites()->count())->toBe(0);
     $disk->assertExists($kept->photos[0]);
     $disk->assertMissing("sites/{$site->id}/logo.png");
     $this->getJson('/api/me/products')->assertJsonPath('meta.total', 1);
@@ -97,4 +97,39 @@ it('shows the owner\'s marketplace ads in the same list, but not to a team membe
     \App\Models\TeamMember::query()->forceCreate(['owner_id' => $user->id, 'user_id' => $helper->id, 'email' => $helper->email, 'role' => 'editor', 'accepted_at' => now()]);
     Sanctum::actingAs($helper);
     $this->getJson('/api/me/products', ['X-Team' => $user->id])->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.name', 'Scarf');
+});
+
+it('puts one product on two websites, and takes it off one without losing it', function () {
+    Sanctum::actingAs($user = User::factory()->create());
+    $first = plSite($user);
+    $second = plSite($user, 'Ada Kids');
+    $gown = $first->products()->create(['name' => 'Gown', 'slug' => 'gown', 'price' => 1000000, 'track_stock' => true, 'stock' => 5]);
+    $second->products()->create(['name' => 'Other gown', 'slug' => 'gown', 'price' => 500000]);
+    $here = ['X-Site' => $second->id];
+
+    $this->getJson('/api/me/site/products/mine', $here)->assertOk()->assertJsonPath('meta.total', 2);
+    $this->postJson('/api/me/site/products/add', ['ids' => [$gown->id]], $here)->assertOk()->assertJsonPath('added', 1);
+    // Adding it again changes nothing.
+    $this->postJson('/api/me/site/products/add', ['ids' => [$gown->id]], $here)->assertJsonPath('added', 0);
+
+    expect($second->products()->count())->toBe(2)
+        ->and($gown->fresh()->slug)->toBe('gown-2')
+        ->and($gown->sites()->count())->toBe(2);
+    $this->getJson('/api/me/site/products', $here)->assertJsonPath('meta.total', 2)->assertJsonPath('data.1.id', $gown->id);
+
+    $this->postJson("/api/me/site/products/{$gown->id}/remove", [], $here)->assertOk();
+    expect($second->products()->count())->toBe(1)->and($first->products()->count())->toBe(1);
+
+    $this->postJson('/api/me/site/products/bulk', ['ids' => [$gown->id], 'action' => 'remove'], ['X-Site' => $first->id])->assertOk();
+    expect($first->products()->count())->toBe(0)->and($gown->fresh())->not->toBeNull();
+});
+
+it('does not put someone else\'s product on a website', function () {
+    Sanctum::actingAs(User::factory()->create());
+    $theirs = $this->postJson('/api/me/products', ['name' => 'Fan', 'price_naira' => 22000])->json('data.id');
+
+    Sanctum::actingAs($user = User::factory()->create());
+    $site = plSite($user);
+    $this->postJson('/api/me/site/products/add', ['ids' => [$theirs]], ['X-Site' => $site->id])->assertJsonPath('added', 0);
+    expect($site->products()->count())->toBe(0);
 });

@@ -113,7 +113,7 @@ class SiteBasket extends Model
 
         foreach ($this->items()->with(['product', 'variant'])->get() as $line) {
             $product = $line->product;
-            if (! $product || ! $product->is_visible || ($line->variant && ! $line->variant->is_visible)) {
+            if (! $product || ! $this->sells($product) || ! $product->is_visible || ($line->variant && ! $line->variant->is_visible)) {
                 continue;
             }
 
@@ -159,6 +159,12 @@ class SiteBasket extends Model
     }
 
     /** The line holding this same thing: same item, variant, choices and note. */
+    /** Whether the product is still on the basket's website. */
+    public function sells(SiteProduct $product): bool
+    {
+        return $product->sites()->whereKey($this->site_id)->exists();
+    }
+
     private function lineFor(SiteProduct $product, ?SiteProductVariant $variant, array $choiceIds = [], ?string $note = null): ?SiteBasketItem
     {
         return $this->items()
@@ -170,7 +176,7 @@ class SiteBasket extends Model
 
     private function checkAllowed(SiteProduct $product, float $quantity, ?SiteProductVariant $variant): void
     {
-        if ($product->site_id !== $this->site_id || ! $product->is_visible) {
+        if (! $this->sells($product) || ! $product->is_visible) {
             throw new DomainException('This item is not available.');
         }
 

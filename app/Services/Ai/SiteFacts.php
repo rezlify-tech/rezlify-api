@@ -304,15 +304,16 @@ class SiteFacts
         $priced = array_values(array_filter($items, fn (array $i) => $i['price'] !== null));
         $products = [];
         if (in_array($kind, ['shop', 'restaurant'], true) && $this->sections($site, 'products')->count()) {
-            $position = (int) $site->products()->max('position');
+            $position = (int) $site->products()->max(Site::PRODUCT_SORT);
             foreach ($priced as $item) {
                 $slug = $base = Str::slug($item['name']) ?: 'product';
                 for ($n = 2; $slug === 'order' || $site->products()->where('slug', $slug)->exists(); $n++) {
                     $slug = $base.'-'.$n;
                 }
                 $product = new SiteProduct(['name' => $item['name'], 'slug' => $slug, 'price' => $item['price'] * 100, 'position' => ++$position, 'track_stock' => false]);
-                $product->site_id = $site->id;
+                $product->user_id = $site->user_id;
                 $product->save();
+                $site->products()->attach($product->id, ['sort' => $position]);
                 $products[] = ['row' => $item['row'], 'id' => $product->id];
             }
         }

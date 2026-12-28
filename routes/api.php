@@ -331,6 +331,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/site/store-products', [\App\Http\Controllers\Api\SiteProductController::class, 'storeSlice']);
     Route::get('/me/site/products', [\App\Http\Controllers\Api\SiteProductController::class, 'index']);
     Route::post('/me/site/products', [\App\Http\Controllers\Api\SiteProductController::class, 'store'])->middleware('throttle:120,60,post-me-site-products');
+    Route::get('/me/site/products/mine', [\App\Http\Controllers\Api\SiteProductController::class, 'mine']);
+    Route::post('/me/site/products/add', [\App\Http\Controllers\Api\SiteProductController::class, 'add'])->middleware('throttle:60,60,post-me-site-products-add');
+    Route::post('/me/site/products/{id}/remove', [\App\Http\Controllers\Api\SiteProductController::class, 'remove'])->whereNumber('id');
     Route::post('/me/site/products/bulk', [\App\Http\Controllers\Api\SiteProductController::class, 'bulk'])->middleware('throttle:60,60,post-me-site-products-bulk');
     Route::post('/me/site/products/order', [\App\Http\Controllers\Api\SiteProductController::class, 'order']);
     Route::patch('/me/site/products/{id}', [\App\Http\Controllers\Api\SiteProductController::class, 'update'])->whereNumber('id')->middleware('throttle:300,60,patch-me-site-products-id');

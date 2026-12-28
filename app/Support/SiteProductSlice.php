@@ -78,7 +78,7 @@ class SiteProductSlice
             'name' => $query->reorder()->orderByRaw('LOWER(name)'),
             'price_low' => $query->reorder()->orderBy('price')->orderBy('id'),
             'price_high' => $query->reorder()->orderByDesc('price')->orderBy('id'),
-            default => $query->reorder()->orderBy('position')->orderBy('id'),
+            default => $query->reorder()->orderBy(\App\Models\Site::PRODUCT_SORT)->orderBy('id'),
         };
 
         $rows = $query->skip((int) $request->query('offset', 0))->take((int) $request->query('limit', 60))->get();
@@ -87,7 +87,8 @@ class SiteProductSlice
             $rows = $rows->sortBy(fn (SiteProduct $p) => array_search($p->id, $ids, true))->values();
         }
 
-        $categoryList = $visible()->reorder()->whereNotNull('category')->where('category', '!=', '')
+        // The plain query underneath, so only the category and its count are asked for.
+        $categoryList = $visible()->getQuery()->reorder()->whereNotNull('category')->where('category', '!=', '')
             ->selectRaw('category as name, COUNT(*) as count')->groupBy('category')->orderBy('category')->get()
             ->map(fn ($row) => ['name' => $row->name, 'count' => (int) $row->count])->values();
 

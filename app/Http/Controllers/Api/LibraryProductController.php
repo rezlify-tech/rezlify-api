@@ -57,7 +57,7 @@ class LibraryProductController extends SiteProductController
         if ($show !== 'market') {
             $query = $products();
             if ($show === 'website') {
-                $query->whereNotNull('site_id');
+                $query->whereExists(fn ($w) => $w->from('site_product_placements')->whereColumn('site_product_placements.site_product_id', 'site_products.id'));
             }
             if ($show === 'sold_out') {
                 $query->whereIn('id', $soldOut(SiteProduct::query()->where('user_id', $user->id))->select('id'));
@@ -85,11 +85,10 @@ class LibraryProductController extends SiteProductController
             $total = $found->total();
         }
 
-        $sites = Site::query()->where('user_id', $user->id)->get(['id', 'title'])->keyBy('id');
-        $mine = SiteProduct::query()->where('user_id', $user->id)->whereKey($rows->where('kind', 'product')->pluck('ref')->all())->get()->keyBy('id');
+        $mine = SiteProduct::query()->where('user_id', $user->id)->whereKey($rows->where('kind', 'product')->pluck('ref')->all())->with('sites:id,title')->get()->keyBy('id');
         $listed = Listing::query()->where('user_id', $user->id)->whereKey($rows->where('kind', 'ad')->pluck('ref')->all())->with('coverPhoto')->get()->keyBy('id');
 
-        $data = $rows->map(function (object $row) use ($mine, $listed, $sites) {
+        $data = $rows->map(function (object $row) use ($mine, $listed) {
             if ($row->kind === 'ad') {
                 $ad = $listed[$row->ref] ?? null;
 
@@ -110,7 +109,6 @@ class LibraryProductController extends SiteProductController
                 return null;
             }
             $full = $product->present(owner: true);
-            $site = $sites[$product->site_id ?? ''] ?? null;
 
             return [
                 'kind' => 'product',
@@ -120,7 +118,7 @@ class LibraryProductController extends SiteProductController
                 'photo' => $full['photos'][0]['url'] ?? null,
                 'stock' => $product->track_stock && $full['options'] === [] ? (float) ($product->stock ?? 0) : null,
                 'sold_out' => ! $full['in_stock'],
-                'websites' => $site ? [$site->title ?: 'Untitled website'] : [],
+                'websites' => $product->sites->map(fn (Site $site) => $site->title ?: 'Untitled website')->values()->all(),
                 'market' => null,
                 'product' => $full,
             ];

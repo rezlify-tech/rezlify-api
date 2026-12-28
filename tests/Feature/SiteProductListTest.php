@@ -28,9 +28,10 @@ function plProduct(Site $site, string $name, ?string $category, int $naira, arra
 {
     $product = new SiteProduct(['name' => $name, 'category' => $category, 'price' => $naira * 100, 'unit' => 'piece', 'min_quantity' => 1, 'quantity_step' => 1, 'track_stock' => false, 'is_visible' => true, ...$extra]);
     $product->slug = \Illuminate\Support\Str::slug($name).'-'.random_int(1000, 9999);
-    $product->position = (int) $site->products()->max('position') + 1;
-    $product->site_id = $site->id;
+    $product->position = (int) $site->products()->max(Site::PRODUCT_SORT) + 1;
+    $product->user_id = $site->user_id;
     $product->save();
+    $site->products()->attach($product->id, ['sort' => $product->position]);
 
     return $product;
 }

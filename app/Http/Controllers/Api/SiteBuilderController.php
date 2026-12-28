@@ -88,12 +88,11 @@ class SiteBuilderController extends Controller
         $site = OwnerSite::sites($request)->whereKey($id)->firstOrFail();
         abort_if($site->orders()->exists(), 422, 'This website has orders, so it cannot be deleted: you need them for your earnings records.');
 
-        $kept = $site->products()->get()->flatMap(fn ($product) => $product->photos ?? [])->all();
+        // Any of the owner's pictures kept under this website's folder, on this website or not.
+        $kept = \App\Models\SiteProduct::query()->where('user_id', $site->user_id)->get()->flatMap(fn ($product) => $product->photos ?? [])
+            ->filter(fn ($path) => str_starts_with($path, "sites/{$id}/"))->values()->all();
 
-        DB::transaction(function () use ($site) {
-            $site->products()->reorder()->update(['site_id' => null]);
-            $site->delete();
-        });
+        DB::transaction(fn () => $site->delete());
 
         try {
             $disk = Storage::disk(ImageStore::disk());

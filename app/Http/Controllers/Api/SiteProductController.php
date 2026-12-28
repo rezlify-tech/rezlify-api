@@ -98,13 +98,13 @@ class SiteProductController extends Controller
             'name' => $query->reorder()->orderByRaw('LOWER(name)'),
             'price_low' => $query->reorder()->orderBy('price')->orderBy('id'),
             'price_high' => $query->reorder()->orderByDesc('price')->orderBy('id'),
-            default => $query->reorder()->orderBy('position')->orderBy('id'),
+            default => $query->reorder()->orderBy($this->sortColumn($site))->orderBy('id'),
         };
 
         $page = $query->paginate((int) $request->query('per_page', self::PER_PAGE));
 
         $all = $site->products();
-        $categories = (clone $all)->reorder()->whereNotNull('category')->where('category', '!=', '')
+        $categories = (clone $all)->getQuery()->reorder()->whereNotNull('category')->where('category', '!=', '')
             ->selectRaw('category as name, COUNT(*) as count')->groupBy('category')->orderBy('category')->get()
             ->map(fn ($row) => ['name' => $row->name, 'count' => (int) $row->count])->values();
 
@@ -140,7 +140,7 @@ class SiteProductController extends Controller
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_BULK],
             'ids.*' => ['integer'],
-            'action' => ['required', 'in:show,hide,delete,feature,unfeature,top,category'],
+            'action' => ['required', 'in:show,hide,delete,remove,feature,unfeature,top,category'],
             'category' => ['nullable', 'string', 'max:40'],
         ]);
 
@@ -151,27 +151,34 @@ class SiteProductController extends Controller
             $ids = $products->pluck('id')->all();
             switch ($data['action']) {
                 case 'show':
-                    $site->products()->whereIn('id', $ids)->update(['is_visible' => true]);
+                    SiteProduct::query()->whereKey($ids)->update(['is_visible' => true]);
                     break;
                 case 'hide':
-                    $site->products()->whereIn('id', $ids)->update(['is_visible' => false]);
+                    SiteProduct::query()->whereKey($ids)->update(['is_visible' => false]);
                     break;
                 case 'feature':
-                    $site->products()->whereIn('id', $ids)->update(['is_featured' => true]);
+                    SiteProduct::query()->whereKey($ids)->update(['is_featured' => true]);
                     break;
                 case 'unfeature':
-                    $site->products()->whereIn('id', $ids)->update(['is_featured' => false]);
+                    SiteProduct::query()->whereKey($ids)->update(['is_featured' => false]);
                     break;
                 case 'category':
                     $name = trim((string) ($data['category'] ?? ''));
-                    $site->products()->whereIn('id', $ids)->update(['category' => $name === '' ? null : $name]);
+                    SiteProduct::query()->whereKey($ids)->update(['category' => $name === '' ? null : $name]);
                     break;
                 case 'top':
                     // They go first, in the order they were listed; everything else keeps its order after them.
-                    $first = $site->products()->whereIn('id', $ids)->orderBy('position')->orderBy('id')->pluck('id')->all();
-                    $rest = $site->products()->whereNotIn('id', $ids)->orderBy('position')->orderBy('id')->pluck('id')->all();
+                    $all = $site->products()->reorder()->orderBy($this->sortColumn($site))->orderBy('id')->pluck('site_products.id')->all();
+                    $first = array_values(array_intersect($all, $ids));
+                    $rest = array_values(array_diff($all, $ids));
                     foreach (array_merge($first, $rest) as $position => $id) {
-                        $site->products()->whereKey($id)->update(['position' => $position]);
+                        $this->place($site, $id, $position);
+                    }
+                    break;
+                case 'remove':
+                    // Off this website only; they stay in the owner's list.
+                    if ($site instanceof Site) {
+                        $site->products()->detach($ids);
                     }
                     break;
                 case 'delete':
@@ -205,10 +212,12 @@ class SiteProductController extends Controller
                 $product->applyUnitDefaults();
             }
             $product->slug = $this->freeSlug($site, Str::slug($data['name']) ?: 'product');
-            $product->position = (int) $site->products()->max('position') + 1;
-            $product->site_id = $site instanceof Site ? $site->id : null;
+            $product->position = (int) $site->products()->max($this->sortColumn($site)) + 1;
             $product->user_id = $site instanceof Site ? $site->user_id : $site->userId();
             $product->save();
+            if ($site instanceof Site) {
+                $site->products()->attach($product->id, ['sort' => $product->position]);
+            }
             $this->replaceOptions($product, $options);
 
             return $product;
@@ -395,7 +404,7 @@ class SiteProductController extends Controller
         $request->validate(['ids' => ['required', 'array', 'max:'.self::MAX_PRODUCTS], 'ids.*' => ['integer']]);
         $ids = array_map('intval', $request->input('ids'));
 
-        $mine = $site->products()->pluck('id')->all();
+        $mine = $site->products()->pluck('site_products.id')->all();
         sort($mine);
         $given = $ids;
         sort($given);
@@ -403,7 +412,7 @@ class SiteProductController extends Controller
             throw ValidationException::withMessages(['ids' => 'The list must have each product exactly once.']);
         }
         foreach ($ids as $position => $id) {
-            $site->products()->whereKey($id)->update(['position' => $position]);
+            $this->place($site, $id, $position);
         }
 
         return response()->json(['data' => $site->products()->get()->map(fn (SiteProduct $product) => $product->present(owner: true))->values()]);
@@ -421,7 +430,92 @@ class SiteProductController extends Controller
         return response()->json(['message' => 'Product removed.']);
     }
 
+    /**
+     * GET /api/me/site/products/mine   ?page &q : everything the owner has, to pick from for this website.
+     * "here" marks what is already on it.
+     */
+    public function mine(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $request->validate(['page' => ['sometimes', 'integer', 'min:1'], 'q' => ['sometimes', 'nullable', 'string', 'max:80']]);
+
+        $query = SiteProduct::query()->where('user_id', $site->user_id)->with('sites:id,title');
+        if (($q = trim((string) $request->query('q', ''))) !== '') {
+            $query->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($q).'%']);
+        }
+        $page = $query->orderByDesc('id')->paginate(self::PER_PAGE);
+
+        return response()->json([
+            'data' => $page->getCollection()->map(function (SiteProduct $product) use ($site) {
+                $full = $product->present(owner: true);
+
+                return [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'price' => $product->price,
+                    'photo' => $full['photos'][0]['url'] ?? null,
+                    'stock' => $product->track_stock && $full['options'] === [] ? (float) ($product->stock ?? 0) : null,
+                    'sold_out' => ! $full['in_stock'],
+                    'here' => $product->sites->contains('id', $site->id),
+                    'websites' => $product->sites->where('id', '!=', $site->id)->map(fn (Site $other) => $other->title ?: 'Untitled website')->values()->all(),
+                ];
+            })->values(),
+            'meta' => ['total' => $page->total(), 'page' => $page->currentPage(), 'last_page' => $page->lastPage()],
+        ]);
+    }
+
+    /** POST /api/me/site/products/add { ids[] } : put some of the owner's products on this website. */
+    public function add(Request $request): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_BULK], 'ids.*' => ['integer']]);
+
+        $products = SiteProduct::query()->where('user_id', $site->user_id)->whereKey(array_map('intval', $data['ids']))
+            ->whereDoesntHave('sites', fn ($w) => $w->whereKey($site->id))->orderBy('id')->get();
+        if ($site->products()->count() + $products->count() > self::MAX_PRODUCTS) {
+            throw ValidationException::withMessages(['ids' => 'A website can have up to '.self::MAX_PRODUCTS.' products.']);
+        }
+
+        DB::transaction(function () use ($site, $products) {
+            $sort = (int) $site->products()->max(Site::PRODUCT_SORT);
+            foreach ($products as $product) {
+                // Two products on one website can't share an address.
+                if ($site->products()->where('slug', $product->slug)->exists()) {
+                    $product->update(['slug' => $this->freeSlug($site, $product->slug)]);
+                }
+                $site->products()->attach($product->id, ['sort' => ++$sort]);
+            }
+        });
+        $site->touch();
+        $added = $products->count();
+
+        return response()->json(['added' => $added, 'message' => $added === 1 ? '1 product added.' : "{$added} products added."]);
+    }
+
+    /** POST /api/me/site/products/{id}/remove : take it off this website. It stays in the owner's list. */
+    public function remove(Request $request, int $id): JsonResponse
+    {
+        $site = $this->mySite($request);
+        $product = $this->myProduct($site, $id);
+        $site->products()->detach($product->id);
+        $site->touch();
+
+        return response()->json(['message' => 'Removed from this website.']);
+    }
+
     /* --------------------------------- helpers -------------------------------- */
+
+    private function sortColumn(Site|ProductLibrary $site): string
+    {
+        return $site instanceof Site ? Site::PRODUCT_SORT : 'position';
+    }
+
+    private function place(Site|ProductLibrary $site, int $id, int $at): void
+    {
+        $site instanceof Site
+            ? $site->products()->updateExistingPivot($id, ['sort' => $at])
+            : $site->products()->whereKey($id)->update(['position' => $at]);
+    }
 
     private function validated(Request $request, bool $creating): array
     {

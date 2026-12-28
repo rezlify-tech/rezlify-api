@@ -94,7 +94,7 @@ it('keeps products when their website goes, and removes options and variants wit
     $this->product->addOption('Size', 'size', ['S', 'M']);
     $this->site->delete();
 
-    expect($this->product->fresh()->site_id)->toBeNull();
+    expect($this->product->fresh()->sites()->count())->toBe(0);
     $this->product->fresh()->delete();
     expect(\App\Models\SiteProduct::count())->toBe(0)
         ->and(\App\Models\SiteProductVariant::count())->toBe(0)
