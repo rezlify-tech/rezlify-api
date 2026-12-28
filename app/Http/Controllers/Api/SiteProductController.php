@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Shop;
 use App\Models\Site;
+use App\Enums\ListingStatus;
+use App\Models\Listing;
 use App\Models\SiteProduct;
+use App\Services\Listings\ProductMarket;
 use App\Models\SiteProductOption;
 use App\Support\ImageStore;
 use App\Support\ProductLibrary;
@@ -237,7 +240,15 @@ class SiteProductController extends Controller
         if (isset($data['unit']) && ! array_key_exists('min_quantity', $data) && ! array_key_exists('quantity_step', $data) && $product->isDirty('unit')) {
             $product->applyUnitDefaults();
         }
+        $listed = $this->listed($product);
+        if ($listed) {
+            $this->keepListable($product, $listed);
+        }
+        $changed = $product->isDirty(['name', 'description', 'price']);
         $product->save();
+        if ($listed && $changed) {
+            app(ProductMarket::class)->follow($product);
+        }
         $site->touch();
 
         return response()->json(['data' => $product->fresh()->present(owner: true)]);
@@ -249,6 +260,7 @@ class SiteProductController extends Controller
         $product = $this->myProduct($site, $id);
 
         $request->validate(['options' => ['present', 'array', 'max:'.self::MAX_OPTIONS], ...$this->optionRules()]);
+        $this->noChoicesWhenListed($product, $request->input('options'));
         DB::transaction(fn () => $this->replaceOptions($product, $request->input('options')));
         $site->touch();
 
@@ -283,6 +295,8 @@ class SiteProductController extends Controller
             'groups.*.choices.required' => 'Give each group at least one choice.',
             'groups.*.name.required' => 'Name each group, for example Protein or Extras.',
         ]);
+
+        $this->noChoicesWhenListed($product, $request->input('groups'));
 
         foreach ($request->input('groups') as $i => $group) {
             if (($group['multiple'] ?? false) && isset($group['max_picks'], $group['min_picks']) && $group['max_picks'] < $group['min_picks']) {
@@ -369,6 +383,7 @@ class SiteProductController extends Controller
             'photos.*' => ['image', 'max:8192'],
         ], ['photos.*.image' => 'Photos must be pictures (JPG, PNG or WebP).', 'photos.*.max' => 'Each photo can be up to 8 MB.']);
 
+        $this->notWhileBuying($this->listed($product));
         $paths = $product->photos ?? [];
         if (count($paths) + count($request->file('photos')) > self::MAX_PHOTOS) {
             throw ValidationException::withMessages(['photos' => 'A product can have up to '.self::MAX_PHOTOS.' photos.']);
@@ -377,6 +392,7 @@ class SiteProductController extends Controller
             $paths[] = ImageStore::store($file, $site instanceof Site ? "sites/{$site->id}/products" : "products/{$site->userId()}")['path'];
         }
         $product->update(['photos' => $paths]);
+        app(ProductMarket::class)->follow($product);
         $site->touch();
 
         return response()->json(['data' => $product->fresh()->present(owner: true)], 201);
@@ -391,8 +407,15 @@ class SiteProductController extends Controller
         $current = $product->photos ?? [];
         $keep = collect($request->input('keep'))->filter(fn ($path) => in_array($path, $current, true))->unique()->values()->all();
 
+        if ($listed = $this->listed($product)) {
+            $this->notWhileBuying($listed);
+            if ($keep === []) {
+                throw ValidationException::withMessages(['keep' => 'It is in the marketplace, so it needs at least one photo.']);
+            }
+        }
         Storage::disk(ImageStore::disk())->delete(array_values(array_diff($current, $keep)));
         $product->update(['photos' => $keep]);
+        app(ProductMarket::class)->follow($product);
         $site->touch();
 
         return response()->json(['data' => $product->fresh()->present(owner: true)]);
@@ -504,6 +527,48 @@ class SiteProductController extends Controller
     }
 
     /* --------------------------------- helpers -------------------------------- */
+
+    private function listed(SiteProduct $product): ?Listing
+    {
+        $listing = ProductMarket::listingFor($product);
+
+        return $listing && $listing->status !== ListingStatus::Removed ? $listing : null;
+    }
+
+    /** An ad's words, price and photos stay as they are while someone is paying for it, or waiting to receive it. */
+    private function notWhileBuying(?Listing $listing): void
+    {
+        if ($listing && ProductMarket::busy($listing)) {
+            throw ValidationException::withMessages(['name' => 'Someone is buying this item in the marketplace. You can change it when that order is finished.']);
+        }
+    }
+
+    /** What a product must still have while it is in the marketplace. */
+    private function keepListable(SiteProduct $product, Listing $listing): void
+    {
+        if ($product->isDirty(['name', 'description', 'price'])) {
+            $this->notWhileBuying($listing);
+        }
+        $problem = match (true) {
+            ! $product->track_stock => 'keep counting the stock',
+            (float) $product->min_quantity !== 1.0 || (float) $product->quantity_step !== 1.0 => 'keep it sold in whole numbers',
+            (int) $product->lead_days > 0 => 'have no notice days',
+            $product->isDirty('name') && mb_strlen(trim($product->name)) < 5 => 'have a name of 5 letters or more',
+            $product->isDirty('description') && mb_strlen(trim((string) $product->description)) < 20 => 'have 20 letters or more in "About it"',
+            $product->isDirty('price') && $product->price < 10000 => 'cost ₦100 or more',
+            default => null,
+        };
+        if ($problem) {
+            throw ValidationException::withMessages(['name' => "It is in the marketplace, so it must {$problem}. Switch that off first to change this."]);
+        }
+    }
+
+    private function noChoicesWhenListed(SiteProduct $product, array $rows): void
+    {
+        if ($rows !== [] && $this->listed($product)) {
+            throw ValidationException::withMessages(['options' => 'Switch off "Sell in the marketplace" first. The marketplace has no sizes or choices yet.']);
+        }
+    }
 
     private function sortColumn(Site|ProductLibrary $site): string
     {

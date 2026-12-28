@@ -44,8 +44,11 @@ class LibraryProductController extends SiteProductController
 
             return $query;
         };
-        $ads = function () use ($user, $like) {
-            $query = Listing::query()->where('user_id', $user->id)->where('status', '!=', 'removed');
+        // An ad made from a product is shown on that product's line, not as a line of its own.
+        $ownAds = fn () => Listing::query()->where('user_id', $user->id)->where('status', '!=', 'removed')
+            ->where(fn ($w) => $w->whereNull('site_product_id')->orWhereNotIn('site_product_id', SiteProduct::query()->where('user_id', $user->id)->select('id')));
+        $ads = function () use ($ownAds, $like) {
+            $query = $ownAds();
             if ($like !== null) {
                 $query->whereRaw('LOWER(title) LIKE ?', [$like]);
             }
@@ -54,8 +57,12 @@ class LibraryProductController extends SiteProductController
         };
 
         $parts = [];
-        if ($show !== 'market') {
+        // Ads are the owner's, so a team member's "In marketplace" list is empty.
+        if ($show !== 'market' || $withAds) {
             $query = $products();
+            if ($show === 'market') {
+                $query->whereIn('id', Listing::query()->where('user_id', $user->id)->whereNotNull('site_product_id')->select('site_product_id'));
+            }
             if ($show === 'website') {
                 $query->whereExists(fn ($w) => $w->from('site_product_placements')->whereColumn('site_product_placements.site_product_id', 'site_products.id'));
             }
@@ -87,8 +94,10 @@ class LibraryProductController extends SiteProductController
 
         $mine = SiteProduct::query()->where('user_id', $user->id)->whereKey($rows->where('kind', 'product')->pluck('ref')->all())->with('sites:id,title')->get()->keyBy('id');
         $listed = Listing::query()->where('user_id', $user->id)->whereKey($rows->where('kind', 'ad')->pluck('ref')->all())->with('coverPhoto')->get()->keyBy('id');
+        $states = Listing::query()->where('user_id', $user->id)->whereIn('site_product_id', $mine->keys()->all())->oldest()->get(['site_product_id', 'status'])
+            ->mapWithKeys(fn (Listing $l) => [$l->site_product_id => $l->status->value]);
 
-        $data = $rows->map(function (object $row) use ($mine, $listed) {
+        $data = $rows->map(function (object $row) use ($mine, $listed, $states) {
             if ($row->kind === 'ad') {
                 $ad = $listed[$row->ref] ?? null;
 
@@ -119,7 +128,7 @@ class LibraryProductController extends SiteProductController
                 'stock' => $product->track_stock && $full['options'] === [] ? (float) ($product->stock ?? 0) : null,
                 'sold_out' => ! $full['in_stock'],
                 'websites' => $product->sites->map(fn (Site $site) => $site->title ?: 'Untitled website')->values()->all(),
-                'market' => null,
+                'market' => $states[$product->id] ?? null,
                 'product' => $full,
             ];
         })->filter()->values();
@@ -131,7 +140,7 @@ class LibraryProductController extends SiteProductController
             'data' => $data,
             'meta' => ['total' => $total, 'page' => $page, 'last_page' => max(1, (int) ceil($total / self::PER_PAGE))],
             'counts' => [
-                'all' => $this->scope($request)->products()->count() + ($withAds ? Listing::query()->where('user_id', $user->id)->where('status', '!=', 'removed')->count() : 0),
+                'all' => $this->scope($request)->products()->count() + ($withAds ? $ownAds()->count() : 0),
             ],
             'categories' => $categories,
             'units' => SiteUnits::options(),

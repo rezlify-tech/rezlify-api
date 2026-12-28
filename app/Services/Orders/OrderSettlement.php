@@ -311,6 +311,7 @@ class OrderSettlement
             $order->transitionTo(OrderStatus::Refunded, $actor, $note);
 
             // Back on sale (every product of a cart).
+            \App\Services\Listings\ProductMarket::lockProducts(array_keys($order->lines()));
             foreach ($order->lines() as $listingId => $quantity) {
                 $listing = Listing::query()->whereKey($listingId)->lockForUpdate()->first();
                 if ($listing) {
@@ -320,6 +321,7 @@ class OrderSettlement
                     }
                 }
             }
+            \App\Services\Listings\ProductMarket::quantitiesChanged(array_keys($order->lines()));
         });
 
         $naira = '₦'.number_format(intdiv($order->item_amount, 100));

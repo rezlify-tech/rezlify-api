@@ -11,6 +11,7 @@ use App\Events\MessageSent;
 use App\Models\Conversation;
 use App\Models\LedgerEntry;
 use App\Models\Listing;
+use App\Services\Listings\ProductMarket;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
@@ -53,6 +54,7 @@ class OrderService
         $minutes = (int) AppSettings::get('payment_expires_minutes');
 
         return DB::transaction(function () use ($buyer, $listing, $quantity, $delivery, $note, $minutes) {
+            ProductMarket::lockProducts([$listing->id]);
             /** @var Listing $item */
             $item = Listing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
             $item->load('user.defaultPayoutAccount');
@@ -71,6 +73,7 @@ class OrderService
 
             // Reserve the item(s) while the buyer pays.
             $item->forceFill(['quantity' => $item->quantity - $quantity])->save();
+            ProductMarket::quantitiesChanged([$item->id]);
 
             $this->openPayment($order, $minutes);
             $order->events()->create(['actor_id' => $buyer->id, 'from_status' => null, 'to_status' => OrderStatus::PendingPayment->value, 'note' => 'Order placed']);
@@ -129,6 +132,7 @@ class OrderService
         $minutes = (int) AppSettings::get('payment_expires_minutes');
 
         return DB::transaction(function () use ($buyer, $lines, $delivery, $note, $minutes, $pending) {
+            ProductMarket::lockProducts(array_merge(array_keys($lines), $pending->flatMap(fn (Order $old) => array_keys($old->lines()))->all()));
             // Lock in a fixed order so two checkouts can't wait on each other.
             $items = Listing::query()->whereIn('id', array_keys($lines))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             if ($items->count() !== count($lines)) {
@@ -175,6 +179,7 @@ class OrderService
                 // Reserve it while the buyer pays.
                 Listing::query()->whereKey($id)->decrement('quantity', $quantity);
             }
+            ProductMarket::quantitiesChanged(array_keys($lines));
 
             $this->openPayment($order, $minutes);
             $order->events()->create(['actor_id' => $buyer->id, 'from_status' => null, 'to_status' => OrderStatus::PendingPayment->value, 'note' => 'Order placed ('.count($lines).' products)']);
@@ -283,9 +288,11 @@ class OrderService
 
             $order->payments()->where('status', PaymentStatus::Pending)->update(['status' => PaymentStatus::Expired]);
 
+            ProductMarket::lockProducts(array_keys($order->lines()));
             foreach ($order->lines() as $listingId => $quantity) {
                 Listing::query()->whereKey($listingId)->increment('quantity', $quantity);
             }
+            ProductMarket::quantitiesChanged(array_keys($order->lines()));
 
             return $order;
         });

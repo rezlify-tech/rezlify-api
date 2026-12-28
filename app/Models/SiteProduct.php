@@ -25,6 +25,17 @@ class SiteProduct extends Model
         'track_stock', 'stock', 'photos', 'is_visible', 'is_featured', 'position', 'lead_days', 'note_label',
     ];
 
+    /** A product that is also in the marketplace takes its ad with it. */
+    protected static function booted(): void
+    {
+        static::saved(function (self $product) {
+            if (! $product->wasRecentlyCreated && $product->wasChanged('stock')) {
+                \App\Services\Listings\ProductMarket::stockChanged($product);
+            }
+        });
+        static::deleting(fn (self $product) => app(\App\Services\Listings\ProductMarket::class)->withdraw($product));
+    }
+
     protected function casts(): array
     {
         return [
@@ -39,6 +50,12 @@ class SiteProduct extends Model
             'is_visible' => 'boolean',
             'is_featured' => 'boolean',
         ];
+    }
+
+    /** Whose product it is. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     /** The websites it is on. */

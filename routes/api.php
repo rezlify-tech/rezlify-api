@@ -353,6 +353,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::put('/me/products/{id}/choices', [\App\Http\Controllers\Api\LibraryProductController::class, 'choices'])->whereNumber('id')->middleware('throttle:60,60,put-me-products-choices');
     Route::post('/me/products/{id}/photos', [\App\Http\Controllers\Api\LibraryProductController::class, 'addPhotos'])->whereNumber('id')->middleware('throttle:60,60,post-me-products-photos');
     Route::patch('/me/products/{id}/photos', [\App\Http\Controllers\Api\LibraryProductController::class, 'keepPhotos'])->whereNumber('id');
+    Route::get('/me/products/{id}/market', [\App\Http\Controllers\Api\ProductMarketController::class, 'show'])->whereNumber('id');
+    Route::put('/me/products/{id}/market', [\App\Http\Controllers\Api\ProductMarketController::class, 'update'])->whereNumber('id')->middleware('throttle:post-ad');
+    Route::delete('/me/products/{id}/market', [\App\Http\Controllers\Api\ProductMarketController::class, 'destroy'])->whereNumber('id');
     Route::get('/me/site/orders', [\App\Http\Controllers\Api\SiteOrderController::class, 'index']);
     Route::get('/me/site/enquiries', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'index']);
     Route::patch('/me/site/enquiries/{id}', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'update'])->where('id', '[0-9]{1,12}')->middleware('throttle:120,60,patch-me-site-enquiries-id');

@@ -74,6 +74,10 @@ class MyListingController extends Controller
             'active' => in_array($listing->status, [ListingStatus::Paused, ListingStatus::Sold], true),
         };
 
+        if ($data['status'] === 'sold' && $listing->site_product_id) {
+            abort(422, 'This ad comes from your Products. Change the stock there (Studio → Products).');
+        }
+
         if (! $allowed) {
             abort(422, "This ad can't be changed to {$data['status']} right now.");
         }
@@ -152,6 +156,10 @@ class MyListingController extends Controller
     /** Ads can't be edited once sold, or while someone is buying them. */
     private function lockReason(Listing $listing): ?string
     {
+        if ($listing->site_product_id) {
+            return 'This ad comes from your Products. Edit the product in Studio → Products and the ad changes with it.';
+        }
+
         if ($listing->status === ListingStatus::Sold) {
             return 'This ad is marked as sold. Repost it first if you want to change it.';
         }

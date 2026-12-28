@@ -265,6 +265,15 @@ class ListingSearch
             $query->orderByRaw("ts_rank(search_vector, websearch_to_tsquery('english', ?)) DESC", [$term]);
         }
 
+        // Browsing: each seller's first three of a day come before anyone's fourth, so one seller can't fill the screen.
+        if ($term === '') {
+            $query->orderByRaw('date(listings.published_at) DESC')->orderByRaw(
+                "(SELECT COUNT(*) FROM listings AS same WHERE same.user_id = listings.user_id AND same.status = 'active' AND same.deleted_at IS NULL"
+                .' AND date(same.published_at) = date(listings.published_at)'
+                .' AND (same.published_at > listings.published_at OR (same.published_at = listings.published_at AND same.id > listings.id))) / 3'
+            );
+        }
+
         $query->orderByDesc('published_at');
     }
 }
