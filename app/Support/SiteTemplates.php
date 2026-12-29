@@ -115,13 +115,12 @@ class SiteTemplates
         ],
         'lens' => [
             'name' => 'Lens',
-            'hidden' => true,
             'category' => 'Services',
-            'blurb' => 'Simple and editorial, for photographers: a full-screen photo hero, words that light up as you scroll, a list of what you shoot with hover photos, a filterable gallery with a lightbox, packages, open dates and a booking form.',
-            'accent' => '#5B6F60',
+            'blurb' => 'For photographers, in light and dark: an opening seen through a camera or with your own picture, a contact sheet of your work, before and after, sessions and prices, a booking calendar and private client albums.',
+            'accent' => '#121615',
             'mode' => 'light',
-            'sample_title' => 'Lens Studio',
-            'sample_tagline' => 'Light, held still.',
+            'sample_title' => 'Kemi Ade',
+            'sample_tagline' => 'Your day happens once.',
         ],
         'home' => [
             'name' => 'Home',

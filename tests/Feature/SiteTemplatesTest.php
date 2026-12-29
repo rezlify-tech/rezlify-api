@@ -23,7 +23,7 @@ it('lists only the finished designs, with their kinds and pages', function () {
 
     $keys = collect($response->json('data.templates'))->pluck('key');
     expect($keys)->toContain('orbit')->toContain('feast')->toContain('muse')
-        ->not->toContain('studio')->not->toContain('volt')->not->toContain('aura')->not->toContain('lens')
+        ->not->toContain('studio')->not->toContain('volt')->not->toContain('aura')->toContain('lens')
         ->not->toContain('anchor')->not->toContain('grace')->not->toContain('shiloh')->not->toContain('haven');
 });
 
@@ -61,7 +61,7 @@ it('starts an Aura services website with its seven pages and a hero with its pro
         ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'services', 'work', 'about', 'reviews', 'quote', 'contact']);
 });
 
-it('starts a Lens photographer website with its seven pages, a viewfinder hero, a photo grid, packages and open dates', function () {
+it('starts a Lens photographer website with its six pages, a viewfinder opening, a booking calendar and client albums', function () {
     $this->seed(StateCitySeeder::class);
     $state = State::first();
     $shop = new Shop(['name' => 'Lens Studio', 'description' => 'Photography.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Studio Road']);
@@ -69,18 +69,15 @@ it('starts a Lens photographer website with its seven pages, a viewfinder hero, 
     $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
     Sanctum::actingAs($shop->user->fresh());
 
-    $site = $this->postJson('/api/me/site', ['template_key' => 'lens', 'title' => 'Lens Studio'])->assertCreated()->assertJsonCount(7, 'data.pages')->json('data');
+    $site = $this->postJson('/api/me/site', ['template_key' => 'lens', 'title' => 'Lens Studio'])->assertCreated()->assertJsonCount(6, 'data.pages')->json('data');
     $home = collect($site['pages'][0]['sections']);
 
-    expect($home->pluck('type')->take(4)->all())->toBe(['hero', 'about', 'gallery', 'pricing'])
+    expect($home->pluck('type')->all())->toBe(['hero', 'gallery', 'pricing', 'about', 'steps'])
         ->and($home[0]['variant'])->toBe('reel')
-        ->and($home[2]['content']['items'])->toHaveCount(8)
-        ->and(collect($site['pages'][2]['sections'])->firstWhere('type', 'pricing')['content']['items'])->toHaveCount(3)
-        ->and($home->firstWhere('type', 'pricing')['variant'])->toBe('list')
-        ->and($home->firstWhere('type', 'pricing')['content']['items'])->toHaveCount(4)
-        ->and($home->firstWhere('type', 'booking')['content']['items'])->toHaveCount(4)
-        ->and(collect($site['pages'][1]['sections'])->pluck('variant')->all())->toBe(['work', 'strip'])
-        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'portfolio', 'packages', 'about', 'reviews', 'book', 'contact']);
+        ->and($home[0]['content']['font'])->toBe('jakarta')
+        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'portfolio', 'packages', 'about', 'book', 'albums'])
+        ->and(collect($site['pages'][4]['sections'])->first()['variant'])->toBe('calendar')
+        ->and(collect($site['pages'][5]['sections'])->first()['type'])->toBe('albums');
 });
 
 it('shows a design filled with its starter words, in the mode asked for', function () {

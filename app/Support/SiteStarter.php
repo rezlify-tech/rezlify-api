@@ -904,136 +904,106 @@ class SiteStarter
         ];
     }
 
-    /** Lens: a simple, editorial website for photographers: full-screen photos, a lit-up statement, a list of what you shoot with hover photos, a filterable grid, packages and open dates. Seven pages. */
+    /** Lens: a website for photographers, with private client albums and a booking calendar. Six pages. */
     private static function forLens(): array
     {
         $anim = ['animations' => true];
+        $moving = ['animations' => true, 'marquee' => true];
 
         $hero = ['hero', 'reel', [
-            'badge' => 'Booking [Month Year]',
-            'headlineStart' => 'Light,',
-            'headlineEnd' => 'held still.',
-            'intro' => '[What you shoot and who for, e.g. Weddings, portraits and events, photographed honestly and delivered fast.]',
-            'primaryLabel' => 'Book a shoot',
-            'secondaryLabel' => 'See the work',
-            'place' => '[City] · Available worldwide',
+            'headline' => 'Photographs you’ll keep looking at.',
+            'intro' => 'Portraits, weddings and events. [Say where you work.]',
+            'font' => 'jakarta',
             'photos' => [],
         ], $anim];
 
-        $ticker = ['text', 'ticker', [
-            'items' => array_map(fn ($w) => ['word' => $w], ['Weddings', 'Portraits', 'Events', 'Brands', 'Families', 'Newborns']),
-        ], ['animations' => true, 'marquee' => true]];
-
-        $kinds = ['Weddings', 'Portraits', 'Events', 'Brands'];
+        $kinds = ['Portraits', 'Weddings', 'Events', 'Fashion'];
         $work = ['gallery', 'work', [
-            'eyebrow' => 'Selected work',
-            'title' => 'Frames we love',
-            'buttonLabel' => 'See all work',
+            'eyebrow' => '',
+            'title' => 'The contact sheet',
+            'buttonLabel' => 'See all my work',
             'items' => array_map(fn ($n) => ['title' => '[Photo title]', 'category' => $kinds[($n - 1) % 4], 'photo' => ''], range(1, 8)),
         ], $anim];
 
         $strip = ['gallery', 'strip', [
-            'eyebrow' => 'Contact sheet',
+            'eyebrow' => '',
             'title' => 'The latest rolls',
             'items' => array_map(fn ($n) => ['title' => '[Photo title]', 'category' => $kinds[($n - 1) % 4], 'photo' => ''], range(1, 6)),
-        ], ['animations' => true, 'marquee' => true]];
+        ], $moving];
 
-        $numbers = [
-            ['value' => '[9]', 'label' => 'years behind the lens'],
-            ['value' => '[300]+', 'label' => 'shoots delivered'],
-            ['value' => '[48]h', 'label' => 'for your first sneak peek'],
-        ];
-        $statement = ['about', 'statement', [
-            'eyebrow' => 'Hello',
-            'text' => 'I photograph *real moments*, weddings, portraits and events, with a calm eye and an honest *style*. [Edit these words to tell people who you are.]',
-            'items' => $numbers,
+        $edit = ['beforeafter', 'slider', [
+            'title' => 'See the edit',
+            'intro' => 'Drag to compare the photo from the camera with the finished one.',
+            'items' => [],
         ], $anim];
 
         $about = ['about', 'portrait', [
             'eyebrow' => 'Behind the lens',
             'caption' => '[Your name]',
             'text' => '[A few honest lines about you: how you started, how you shoot, and what it feels like to be in front of your camera.]',
-            'items' => $numbers,
+            'items' => [
+                ['value' => '[9]', 'label' => 'years behind the lens'],
+                ['value' => '[300]+', 'label' => 'shoots delivered'],
+                ['value' => '[48]h', 'label' => 'for your first sneak peek'],
+            ],
         ], $anim];
 
-        $shoot = ['pricing', 'list', [
-            'eyebrow' => 'Services',
-            'title' => 'What I shoot',
-            'intro' => 'Hover a row to see a frame. Tap one to book it.',
-            'buttonLabel' => 'See all work',
+        $sessions = ['pricing', 'list', [
+            'eyebrow' => '',
+            'title' => 'Sessions',
+            'intro' => 'Tap one to book it.',
             'items' => [
-                ['name' => 'Weddings', 'text' => 'Full-day stories, told honestly.', 'price' => '[From ₦250,000]', 'photo' => ''],
-                ['name' => 'Portraits', 'text' => 'Relaxed, guided, never stiff.', 'price' => '[From ₦60,000]', 'photo' => ''],
-                ['name' => 'Events', 'text' => 'Birthdays, launches and parties.', 'price' => '[From ₦120,000]', 'photo' => ''],
-                ['name' => 'Brands', 'text' => 'Product and team photos that sell.', 'price' => '[From ₦150,000]', 'photo' => ''],
+                ['name' => 'Portrait', 'text' => '1 hour, 2 outfits, 10 edited photos', 'price' => '₦ [your price]', 'photo' => ''],
+                ['name' => 'Wedding', 'text' => 'Full day, online gallery and album', 'price' => '₦ [your price]', 'photo' => ''],
+                ['name' => 'Event', 'text' => 'Birthdays, launches and conferences', 'price' => '₦ [your price]', 'photo' => ''],
             ],
         ], $anim];
 
         $packages = ['pricing', 'cards', [
             'eyebrow' => 'Packages',
             'title' => 'Ways to work together',
-            'intro' => 'Every package is a starting point. Tell us what you need.',
+            'intro' => 'Every package is a starting point. Tell me what you need.',
             'badge' => 'Most booked',
             'buttonLabel' => 'Book this',
             'items' => [
-                ['name' => 'Essential', 'price' => '[From ₦100,000]', 'text' => "[1 hour shoot]\n[20 edited photos]\n[Online gallery to download]"],
-                ['name' => 'Signature', 'price' => '[From ₦250,000]', 'text' => "[Half-day shoot]\n[60 edited photos]\n[Sneak peek in 48 hours]\n[Online gallery and prints]"],
-                ['name' => 'Full story', 'price' => '[From ₦500,000]', 'text' => "[Full-day coverage]\n[150 edited photos]\n[Second photographer]\n[Printed album]"],
+                ['name' => 'Portrait', 'price' => '₦ [your price]', 'text' => "[1 hour shoot]\n[10 edited photos]\n[Online gallery to download]"],
+                ['name' => 'Wedding', 'price' => '₦ [your price]', 'text' => "[Full-day coverage]\n[150 edited photos]\n[Online gallery and album]"],
+                ['name' => 'Event', 'price' => '₦ [your price]', 'text' => "[Charged by the hour]\n[60 edited photos]\n[Online gallery]"],
             ],
         ], $anim];
 
         $steps = ['steps', 'cards', [
-            'eyebrow' => 'How it works',
-            'title' => 'From hello to gallery',
+            'eyebrow' => '',
+            'title' => 'From booking to album',
             'items' => [
-                ['title' => 'Say hello', 'text' => 'Send your date, place and what you have in mind.'],
-                ['title' => 'Plan it', 'text' => 'We agree the look, the timing and the package.'],
-                ['title' => 'Shoot', 'text' => 'Relaxed, guided and never stiff. You just show up.'],
-                ['title' => 'Receive', 'text' => 'A sneak peek in days, the full gallery soon after.'],
+                ['title' => 'Book', 'text' => 'Choose a session and a free date.'],
+                ['title' => 'Shoot', 'text' => 'We agree the place, outfits and mood first.'],
+                ['title' => 'Choose', 'text' => 'Pick favourites in your private gallery.'],
+                ['title' => 'Keep', 'text' => 'Download the finished photos.'],
             ],
-        ], $anim];
-
-        $team = ['team', 'cards', [
-            'eyebrow' => 'The team',
-            'title' => 'The people behind the lens',
-            'items' => [
-                ['name' => '[Your name]', 'role' => 'Lead photographer', 'text' => '[One line about you.]', 'photo' => ''],
-                ['name' => '[Name]', 'role' => 'Second shooter', 'text' => '[One line about them.]', 'photo' => ''],
-                ['name' => '[Name]', 'role' => 'Editor', 'text' => '[One line about them.]', 'photo' => ''],
-            ],
-        ], $anim];
-
-        $reviews = ['reviews', 'cards', [
-            'badge' => 'Kind words',
-            'title' => 'Kind words',
-            'intro' => 'Shows only after you have real reviews.',
-            'items' => array_map(fn ($n) => ['name' => '[Client name]', 'text' => '[A real review from one of your Rezlify clients shows here, in their own words.]', 'role' => '[Kind of shoot]'], range(1, 3)),
         ], $anim];
 
         $faq = ['faq', 'list', [
             'title' => 'Good to know',
             'items' => [
-                ['q' => 'How do I book my date?', 'a' => '[Your answer, e.g. send an enquiry, we confirm the date, and a deposit holds it.]'],
+                ['q' => 'How do I book my date?', 'a' => '[Your answer, e.g. send a request, we confirm the date, and a deposit holds it.]'],
                 ['q' => 'When do I get my photos?', 'a' => '[Your delivery time, e.g. a sneak peek in 48 hours and the full gallery in two weeks.]'],
                 ['q' => 'Do you travel?', 'a' => '[Where you shoot and any travel costs.]'],
-                ['q' => 'Can I get prints and albums?', 'a' => '[Your answer.]'],
             ],
         ], $anim];
 
-        $book = ['booking', 'enquiry', [
-            'eyebrow' => 'Book a shoot',
-            'title' => "Let's make something.",
-            'intro' => 'Tell us the date, the place and what you have in mind. We reply the same day.',
-            'datesTitle' => 'Open dates',
-            'buttonLabel' => 'Send enquiry',
-            'thanks' => 'Thank you. We will reply shortly to confirm your date.',
+        $book = ['booking', 'calendar', [
+            'title' => 'Pick your date',
+            'intro' => 'Choose a free day and send your request.',
+            'buttonLabel' => 'Send request',
+            'thanks' => 'Thank you. I will reply shortly to confirm your date.',
             'note' => 'No payment needed to ask.',
-            'items' => [
-                ['name' => '[Sat 12 Apr]', 'text' => 'Open'],
-                ['name' => '[Sun 20 Apr]', 'text' => 'Booked'],
-                ['name' => '[Sat 3 May]', 'text' => 'Open'],
-                ['name' => '[Sat 17 May]', 'text' => 'Open'],
-            ],
+            'items' => [],
+        ], $anim];
+
+        $albums = ['albums', 'cards', [
+            'title' => 'Client gallery',
+            'intro' => 'Find your album and enter the PIN you were given. Choose your favourites and download your photos.',
         ], $anim];
 
         $contact = ['contact', 'find', [
@@ -1043,13 +1013,12 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $statement, $work, $shoot, $about, $reviews, $faq, $book]],
-            ['key' => 'portfolio', 'slug' => 'portfolio', 'title' => 'Portfolio', 'sections' => [$work, $strip]],
-            ['key' => 'packages', 'slug' => 'packages', 'title' => 'Packages', 'sections' => [$packages, $steps, $faq]],
-            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$about, $team]],
-            ['key' => 'reviews', 'slug' => 'reviews', 'title' => 'Reviews', 'sections' => [$reviews]],
-            ['key' => 'book', 'slug' => 'book', 'title' => 'Book a shoot', 'sections' => [$book, $faq]],
-            ['key' => 'contact', 'slug' => 'contact', 'title' => 'Contact', 'sections' => [$contact, $book]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $work, $sessions, $about, $steps]],
+            ['key' => 'portfolio', 'slug' => 'portfolio', 'title' => 'Portfolio', 'sections' => [$work, $edit, $strip]],
+            ['key' => 'packages', 'slug' => 'packages', 'title' => 'Packages', 'sections' => [$packages, $faq]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$about, $steps]],
+            ['key' => 'book', 'slug' => 'book', 'title' => 'Book a date', 'sections' => [$book, $contact]],
+            ['key' => 'albums', 'slug' => 'client-gallery', 'title' => 'Client gallery', 'sections' => [$albums]],
         ];
     }
 
