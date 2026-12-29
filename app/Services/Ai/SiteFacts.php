@@ -219,6 +219,12 @@ class SiteFacts
                         $value = trim((string) preg_replace('/\[[^\]]*\]/u', '', $value));
                     }
                 });
+                // A gallery drawn row by row (Lens's contact sheet) gets one row for each of their photos.
+                $rows = array_filter((array) ($content['items'] ?? []), 'is_array');
+                if ($rows && array_key_exists('photo', reset($rows))) {
+                    $blank = array_map(fn () => '', reset($rows));
+                    $content['items'] = array_map(fn (string $url) => ['photo' => $url] + $blank, $photos);
+                }
                 $section->content = $content;
                 $section->is_visible = true;
                 $section->save();

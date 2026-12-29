@@ -50,7 +50,7 @@ class SiteArchitect
         Also decide "site_type", the kind of website: company, shop, restaurant, church, service, beauty, school, charity,
         property, portfolio, hotel or clinic.
 
-        A "company" must use a Services design. A Store design is only for a "shop". A "company" uses the orbit design. So does a "service", unless it is a beauty or fashion business.
+        A "company" must use a Services design. A Store design is only for a "shop". A "company" uses the orbit design. So does a "service", unless it is a beauty or fashion business, which may use its own design, or a photographer, videographer or photo studio, which is a "service" and uses the lens design.
 
         Rules:
         - "title" is the business name only if the owner gave one. Otherwise an empty string.
@@ -82,16 +82,21 @@ class SiteArchitect
             'required' => ['business_kind', 'template_key', 'mode', 'accent'],
         ]);
 
-        return $this->fitDesign($brief);
+        return $this->fitDesign($brief, $description);
     }
 
     /** A company or a service never ends up on a shop, whatever the AI picked. */
-    private function fitDesign(array $brief): array
+    private function fitDesign(array $brief, string $description): array
     {
         $kind = $brief['business_kind'] ?? '';
         $category = SiteTemplates::category((string) ($brief['template_key'] ?? ''));
         // Companies and most services get Orbit. A salon or a tailor may have a beauty design; nothing gets a retired one.
-        if ($kind === 'company' || ($kind === 'service' && $category !== 'Beauty & Fashion')) {
+        // A photographer gets Lens, which has a portfolio, a booking calendar and private client albums.
+        $photographer = $kind === 'service' && $category !== 'Beauty & Fashion'
+            && (($brief['template_key'] ?? '') === 'lens' || preg_match('/\b(photograph(y|er|ers)|photo ?studio|videograph(y|er|ers))\b/i', $description) === 1);
+        if ($photographer) {
+            $brief['template_key'] = 'lens';
+        } elseif ($kind === 'company' || ($kind === 'service' && $category !== 'Beauty & Fashion')) {
             $brief['template_key'] = 'orbit';
         } elseif (in_array($brief['template_key'] ?? '', ['orbit', 'studio', 'volt', 'aura', 'lens'], true)) {
             $brief['template_key'] = ['shop' => 'mall', 'food' => 'feast', 'church' => 'hearth'][$kind] ?? 'orbit';

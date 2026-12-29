@@ -31,7 +31,7 @@ class SiteFinisher
     private const NO_PICTURES = ['team', 'reviews', 'logos', 'books', 'events', 'sermons', 'albums', 'gallery'];
 
     /** Looks whose one photo is meant to be the owner or their pastor. */
-    private const PERSON_LOOKS = ['welcome', 'portrait', 'card', 'book', 'author'];
+    private const PERSON_LOOKS = ['welcome', 'portrait', 'card', 'book', 'author', 'you', 'justme'];
 
     private const PER_CALL = 45;
 
@@ -621,7 +621,9 @@ class SiteFinisher
         }
 
         // An empty gallery waits, hidden, for the owner's own photos.
-        if ($section->type === 'gallery' && array_filter((array) ($content['photos'] ?? $content['items'] ?? [])) === []) {
+        // Rows that only name a photo are still empty.
+        if ($section->type === 'gallery' && array_filter((array) ($content['photos'] ?? [])) === []
+            && array_filter(array_column(array_filter((array) ($content['items'] ?? []), 'is_array'), 'photo')) === []) {
             $section->is_visible = false;
         }
 
