@@ -71,9 +71,8 @@ it('starts a Lens photographer website with its six pages, a viewfinder opening,
 
     $site = $this->postJson('/api/me/site', ['template_key' => 'lens', 'title' => 'Lens Studio'])->assertCreated()->assertJsonCount(6, 'data.pages')->json('data');
     $home = collect($site['pages'][0]['sections']);
-
-    expect($home->pluck('type')->all())->toBe(['hero', 'gallery', 'pricing', 'about', 'steps'])
-        ->and($home[0]['variant'])->toBe('reel')
+    expect($home->pluck('type')->all())->toBe(['hero', 'gallery', 'beforeafter', 'about', 'pricing', 'booking', 'albums', 'steps']);
+    expect($home[0]['variant'])->toBe('reel')
         ->and($home[0]['content']['font'])->toBe('jakarta')
         ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'portfolio', 'packages', 'about', 'book', 'albums'])
         ->and(collect($site['pages'][4]['sections'])->first()['variant'])->toBe('calendar')

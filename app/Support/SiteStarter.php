@@ -1013,7 +1013,7 @@ class SiteStarter
         ], $anim];
 
         return [
-            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $work, $sessions, $about, $steps]],
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $work, $edit, $about, $sessions, $book, $albums, $steps]],
             ['key' => 'portfolio', 'slug' => 'portfolio', 'title' => 'Portfolio', 'sections' => [$work, $edit, $strip]],
             ['key' => 'packages', 'slug' => 'packages', 'title' => 'Packages', 'sections' => [$packages, $faq]],
             ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$about, $steps]],
