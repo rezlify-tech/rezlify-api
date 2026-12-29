@@ -50,7 +50,7 @@ class SiteArchitect
         Also decide "site_type", the kind of website: company, shop, restaurant, church, service, beauty, school, charity,
         property, portfolio, hotel or clinic.
 
-        A "company" must use a Services design. A Store design is only for a "shop". A "company" uses the orbit design. So does a "service", unless it is a beauty or fashion business, which may use its own design, or a photographer, videographer or photo studio, which is a "service" and uses the lens design.
+        A "company" must use a Services design. A Store design is only for a "shop". A "company" uses the orbit design. So does a "service", unless it is a beauty or fashion business, which may use its own design, or a photographer, videographer or photo studio, which is a "service" and uses the lens design. A house agent, estate agent or letting agency is a "service" and uses the dwell design.
 
         Rules:
         - "title" is the business name only if the owner gave one. Otherwise an empty string.
@@ -96,13 +96,26 @@ class SiteArchitect
             && (($brief['template_key'] ?? '') === 'lens' || preg_match('/\b(photograph(y|er|ers)|photo ?studio|videograph(y|er|ers))\b/i', $description) === 1);
         if ($photographer) {
             $brief['template_key'] = 'lens';
+        } elseif ($this->isHouseAgent($kind, $brief, $description)) {
+            $brief['template_key'] = 'dwell';
         } elseif ($kind === 'company' || ($kind === 'service' && $category !== 'Beauty & Fashion')) {
             $brief['template_key'] = 'orbit';
-        } elseif (in_array($brief['template_key'] ?? '', ['orbit', 'studio', 'volt', 'aura', 'lens'], true)) {
+        } elseif (in_array($brief['template_key'] ?? '', ['orbit', 'studio', 'volt', 'aura', 'lens', 'dwell'], true)) {
             $brief['template_key'] = ['shop' => 'mall', 'food' => 'feast', 'church' => 'hearth'][$kind] ?? 'orbit';
         }
 
         return $brief;
+    }
+
+    /** An agent who lets or sells houses gets Haven. A software product made for agents is still a company. */
+    private function isHouseAgent(string $kind, array $brief, string $description): bool
+    {
+        if (! in_array($kind, ['service', 'company'], true) || preg_match('/\b(platform|software|app|marketplace|saas)\b/i', $description) === 1) {
+            return false;
+        }
+        $said = preg_match('/\b((house|estate|property|letting|real ?estate)[ -]?(agent|agents|agency)|realtor|we (let|rent out|sell) (houses|flats|properties))\b/i', $description) === 1;
+
+        return $said || ($kind === 'service' && ($brief['template_key'] ?? '') === 'dwell');
     }
 
     /**

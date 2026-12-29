@@ -904,6 +904,116 @@ class SiteStarter
         ];
     }
 
+    /**
+     * Haven: a website for house agents. Five pages. Prices and fees are left as hints: a home's move-in total is
+     * only shown once the agent has written the price and every fee.
+     */
+    private static function forDwell(): array
+    {
+        $anim = ['animations' => true];
+
+        $hero = ['hero', 'finder', [
+            'headline' => 'Houses in [your town], with the full cost on the door.',
+            'intro' => 'Rent, agency fee, agreement, caution and service charge, added up before you come to see it.',
+            'font' => 'jakarta',
+            'photo' => '',
+        ], $anim];
+
+        $home = fn (string $name, string $details) => [
+            'name' => $name, 'place' => '[Area]', 'price' => '₦ [rent] a year', 'status' => 'For rent',
+            'agency' => '₦ [amount]', 'agreement' => '₦ [amount]', 'caution' => '₦ [amount]', 'service' => '₦ [amount]',
+            'details' => $details, 'photo' => '',
+        ];
+        $homes = ['listings', 'homes', [
+            'title' => 'Homes to rent',
+            'intro' => '',
+            'buttonLabel' => 'All homes',
+            'items' => [
+                $home('[2 bedroom flat]', '[2 bed], [2 bath], [prepaid meter]'),
+                $home('[Self contain]', '[1 room], [own bath], [borehole]'),
+                $home('[3 bedroom flat]', '[3 bed], [3 bath], [parking]'),
+            ],
+        ], $anim];
+
+        $cost = ['listings', 'movein', [
+            'title' => 'What will you pay on day one?',
+            'intro' => 'Pick a home. Every fee is listed, and a fee that does not apply shows as zero.',
+            'items' => [],
+        ], $anim];
+
+        $viewing = ['booking', 'viewing', [
+            'title' => 'See it before you pay.',
+            'intro' => '',
+            'buttonLabel' => 'Ask',
+            'times' => '10:00 am, 1:00 pm, 4:00 pm',
+            'thanks' => 'Thank you. We will call you to confirm the time.',
+            'note' => '',
+            'items' => [
+                ['title' => 'Pick a day.', 'text' => 'Choose a day and a time that suit you.'],
+                ['title' => 'Visit the house.', 'text' => 'Check the water, the light and the road.'],
+                ['title' => 'Pay and collect keys.', 'text' => 'Only after you have seen it and agreed.'],
+            ],
+        ], $anim];
+
+        $areas = ['services', 'areas', [
+            'title' => 'Where we work',
+            'intro' => '',
+            'items' => array_map(fn (int $n) => ['name' => "[Area {$n}]", 'text' => '', 'link' => ''], range(1, 4)),
+        ], $anim];
+
+        $agent = ['about', 'agent', [
+            'title' => 'Meet [your name]',
+            'text' => '[A few lines about you: how long you have been letting houses, the areas you know, and what a client can expect.]',
+            'quote' => '',
+            'quoteBy' => '',
+            'photo' => '',
+        ], $anim];
+
+        $landlords = ['cta', 'landlord', [
+            'title' => 'Have a house to let or sell?',
+            'text' => 'Send the area, a few photos and your price.',
+            'buttonLabel' => 'List your property',
+        ], $anim];
+
+        $how = ['steps', 'cards', [
+            'title' => 'How we let your house',
+            'items' => [
+                ['title' => 'Send the details', 'text' => 'Tell us the area, the rooms and your price.'],
+                ['title' => 'We visit', 'text' => 'We see the house and take photos.'],
+                ['title' => 'We show it', 'text' => 'We take people round and keep you informed.'],
+            ],
+        ], $anim];
+
+        $tell = ['contact', 'form', [
+            'title' => 'Tell us about your house',
+            'buttonLabel' => 'Send',
+            'note' => '',
+        ], $anim];
+
+        $faq = ['faq', 'list', [
+            'title' => 'Good to know',
+            'items' => [
+                ['q' => 'What do I pay before I see a house?', 'a' => '[Your answer, e.g. nothing, or your inspection fee and what it covers.]'],
+                ['q' => 'Is the caution deposit returned?', 'a' => '[When it is returned and what can be taken from it.]'],
+                ['q' => 'How long does it take to get the keys?', 'a' => '[Your usual time after payment.]'],
+            ],
+        ], $anim];
+
+        $find = ['contact', 'find', [
+            'title' => 'Come and see us.',
+            'buttonLabel' => 'Get directions',
+            'note' => '',
+        ], $anim];
+
+        return [
+            ['key' => 'home', 'slug' => '', 'title' => 'Home', 'sections' => [$hero, $homes, $cost, $viewing, $areas, $agent, $landlords]],
+            ['key' => 'homes', 'slug' => 'homes', 'title' => 'Homes', 'sections' => [$homes, $cost]],
+            ['key' => 'book', 'slug' => 'book', 'title' => 'Book a viewing', 'sections' => [$viewing, $faq]],
+            ['key' => 'landlords', 'slug' => 'landlords', 'title' => 'Landlords', 'sections' => [$how, $tell]],
+            ['key' => 'about', 'slug' => 'about', 'title' => 'About', 'sections' => [$agent, $areas, $find]],
+        ];
+    }
+
     /** Lens: a website for photographers, with private client albums and a booking calendar. Six pages. */
     private static function forLens(): array
     {

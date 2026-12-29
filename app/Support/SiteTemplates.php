@@ -122,6 +122,15 @@ class SiteTemplates
             'sample_title' => 'Kemi Ade',
             'sample_tagline' => 'Your day happens once.',
         ],
+        'dwell' => [
+            'name' => 'Haven',
+            'category' => 'Services',
+            'blurb' => 'For house and estate agents, in light and dark: a search by area and budget, homes that show the full cost to move in, what you pay on day one, viewing times to pick, the areas you cover and a To Let footer.',
+            'accent' => '#1F4BD8',
+            'mode' => 'light',
+            'sample_title' => 'Femi Homes',
+            'sample_tagline' => 'See the full cost first.',
+        ],
         'home' => [
             'name' => 'Home',
             'category' => 'Store',

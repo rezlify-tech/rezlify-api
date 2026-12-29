@@ -79,6 +79,24 @@ it('starts a Lens photographer website with its six pages, a viewfinder opening,
         ->and(collect($site['pages'][5]['sections'])->first()['type'])->toBe('albums');
 });
 
+it('starts a Haven house agent website with its five pages, homes with their fees, and a viewing picker', function () {
+    $this->seed(StateCitySeeder::class);
+    $state = State::first();
+    $shop = new Shop(['name' => 'Femi Homes', 'description' => 'House agent.', 'kind' => 'shop', 'state_id' => $state->id, 'city_id' => City::where('state_id', $state->id)->value('id'), 'address' => '1 Market Road']);
+    $shop->user_id = User::factory()->create()->id;
+    $shop->forceFill(['status' => ShopStatus::Active, 'approved_at' => now()])->save();
+    Sanctum::actingAs($shop->user->fresh());
+
+    $site = $this->postJson('/api/me/site', ['template_key' => 'dwell', 'title' => 'Femi Homes'])->assertCreated()->assertJsonCount(5, 'data.pages')->json('data');
+    $home = collect($site['pages'][0]['sections']);
+
+    expect($home->pluck('type')->all())->toBe(['hero', 'listings', 'listings', 'booking', 'services', 'about', 'cta'])
+        ->and($home->pluck('variant')->all())->toBe(['finder', 'homes', 'movein', 'viewing', 'areas', 'agent', 'landlord'])
+        ->and($home[1]['content']['items'][0])->toHaveKeys(['price', 'agency', 'agreement', 'caution', 'service'])
+        ->and(collect($site['pages'])->pluck('key')->all())->toBe(['home', 'homes', 'book', 'landlords', 'about'])
+        ->and($site['pages'][1]['sections'][0]['content'])->toBe($home[1]['content']);
+});
+
 it('shows a design filled with its starter words, in the mode asked for', function () {
     $light = $this->getJson('/api/site-templates/hearth/preview?mode=light')->assertOk()->json('data');
 
