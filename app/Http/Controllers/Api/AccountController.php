@@ -200,6 +200,7 @@ class AccountController extends Controller
         });
 
         \App\Services\Hosting\Hosting::forget($me);
+        \App\Services\Rezai\Projects::forget($me);
 
         if ($avatar) {
             Storage::disk(ImageStore::disk())->delete($avatar);

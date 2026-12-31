@@ -1,0 +1,216 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Jobs\BuildRezaiSite;
+use App\Models\HostedSite;
+use App\Models\RezaiProject;
+use App\Services\Hosting\Hosting;
+use App\Services\Rezai\Llm;
+use App\Services\Rezai\Projects;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+/** Rezlify AI: the websites a person makes by describing them. */
+class RezaiController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user()->id;
+
+        return response()->json(['data' => [
+            'projects' => RezaiProject::query()->with('site')->where('user_id', $user)->latest('updated_at')->get()->map->present()->all(),
+            'left_today' => Projects::left($user),
+            'domain' => config('hosting.domain'),
+        ]]);
+    }
+
+    public function show(Request $request, string $id): JsonResponse
+    {
+        return $this->answer($this->mine($request, $id));
+    }
+
+    /** POST /api/me/rezai: a new website. */
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate(['request' => ['required', 'string', 'min:8', 'max:2000']], [
+            'request.min' => 'Tell us a little more about the website you want.',
+        ]);
+        $user = $request->user()->id;
+
+        $project = $this->oneAtATime($user, function () use ($user, $data) {
+            if (RezaiProject::query()->where('user_id', $user)->count() >= config('rezai.projects_per_user')) {
+                throw ValidationException::withMessages(['request' => 'You have '.config('rezai.projects_per_user').' websites here. Delete one to start another.']);
+            }
+            $project = new RezaiProject(['user_id' => $user, 'title' => Str::limit(Str::squish($data['request']), 60, '…'), 'preview_token' => Str::random(40)]);
+            $this->begin($project, $data['request']);
+
+            return $project;
+        });
+        BuildRezaiSite::dispatchAfterResponse($project->id, $data['request']);
+
+        return $this->answer($project, 202);
+    }
+
+    /** POST /api/me/rezai/{id}/changes */
+    public function change(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate(['request' => ['required', 'string', 'min:2', 'max:1000']]);
+        $user = $request->user()->id;
+
+        $project = $this->oneAtATime($user, function () use ($request, $id, $data) {
+            $project = $this->mine($request, $id);
+            $this->begin($project, $data['request']);
+
+            return $project;
+        });
+        BuildRezaiSite::dispatchAfterResponse($project->id, $data['request']);
+
+        return $this->answer($project, 202);
+    }
+
+    /** Goes back one version. */
+    public function undo(Request $request, string $id): JsonResponse
+    {
+        $project = $this->mine($request, $id);
+        $this->notBusy($project);
+        if (! $project->present()['can_undo']) {
+            throw ValidationException::withMessages(['request' => 'There is nothing earlier to go back to.']);
+        }
+        $project->say('ai', 'I put the website back the way it was before your last change.');
+        $project->forceFill(['version' => $project->version - 1, 'status' => 'ready', 'error' => null])->save();
+
+        return $this->answer($project);
+    }
+
+    /** Puts the website at name.sites.rezlify.com, or updates it there. */
+    public function publish(Request $request, string $id): JsonResponse
+    {
+        $project = $this->mine($request, $id);
+        $this->notBusy($project);
+        if ($project->version < 1) {
+            throw ValidationException::withMessages(['name' => 'Build the website first.']);
+        }
+        $site = $project->site;
+        abort_if($site?->removed_at !== null, 403, 'Rezlify removed this website, so it cannot be published. Contact support.');
+
+        $new = $site === null;
+        if ($new) {
+            $name = strtolower(trim((string) $request->input('name')));
+            if (HostedSite::query()->where('user_id', $project->user_id)->count() >= config('hosting.sites_per_user')) {
+                throw ValidationException::withMessages(['name' => 'You can have up to '.config('hosting.sites_per_user').' published websites. Delete one first.']);
+            }
+            if ($problem = Hosting::nameProblem($name)) {
+                throw ValidationException::withMessages(['name' => $problem]);
+            }
+            try {
+                $site = HostedSite::create(['user_id' => $project->user_id, 'name' => $name]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages(['name' => 'That address is taken.']);
+            }
+        }
+
+        $from = $project->folder($project->version);
+        try {
+            Hosting::publish($site, 'ai', function (string $to) use ($from) {
+                File::copyDirectory($from, $to);
+                $files = File::allFiles($to);
+
+                return ['files' => count($files), 'bytes' => (int) array_sum(array_map(fn ($f) => $f->getSize(), $files))];
+            });
+        } catch (\Throwable $e) {
+            if ($new) {
+                $site->delete();
+            }
+            throw $e;
+        }
+        $project->forceFill(['hosted_site_id' => $site->id, 'published_version' => $project->version])->save();
+
+        return $this->answer($project->load('site'));
+    }
+
+    /** The project goes. A published website stays up; it is managed with the person's other websites. */
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        Projects::delete($this->mine($request, $id));
+
+        return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    /**
+     * An unpublished website's file. The pages were written by AI from a stranger's words, and this is the API's own
+     * address, so the browser is told to treat them as belonging to nowhere (sandbox without same-origin).
+     */
+    public function preview(string $token, string $path): BinaryFileResponse
+    {
+        $project = RezaiProject::query()->where('preview_token', $token)->firstOrFail();
+        $root = realpath($project->folder($project->version));
+        $file = $root ? realpath($root.'/'.$path) : false;
+        abort_unless($file && str_starts_with($file, $root.'/') && is_file($file), 404);
+
+        $type = ['html' => 'text/html; charset=utf-8', 'css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8',
+            'svg' => 'image/svg+xml', 'json' => 'application/json', 'txt' => 'text/plain; charset=utf-8', 'jpg' => 'image/jpeg'][pathinfo($file, PATHINFO_EXTENSION)];
+
+        $response = response()->file($file, [
+            'Content-Type' => $type,
+            'Content-Security-Policy' => 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox; frame-ancestors https://*.rezlify.com http://localhost:3000',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex, nofollow',
+            'Referrer-Policy' => 'no-referrer',
+        ]);
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
+    }
+
+    private function begin(RezaiProject $project, string $request): void
+    {
+        abort_unless(in_array(Str::before((string) config('rezai.model'), ':'), Llm::providers(), true), 503, 'Rezlify AI is not switched on yet.');
+        if (Projects::left($project->user_id) < 1) {
+            throw ValidationException::withMessages(['request' => "You have used today's free builds. Please come back tomorrow."]);
+        }
+        $project->say('you', $request);
+        $project->forceFill(['status' => 'working', 'step' => 'design', 'pages' => [], 'error' => null])->save();
+        // A change to a failed project must restart the clock even if nothing else differs.
+        $project->touch();
+        Projects::spend($project->user_id);
+    }
+
+    /** One build per person at a time, even if two requests arrive together. */
+    private function oneAtATime(string $user, \Closure $work): RezaiProject
+    {
+        return Cache::lock('rezai:start:'.$user, 20)->block(5, function () use ($user, $work) {
+            $busy = RezaiProject::query()->where('user_id', $user)->where('status', 'working')
+                ->where('updated_at', '>=', now()->subMinutes(RezaiProject::STUCK_MINUTES))->exists();
+            if ($busy) {
+                throw ValidationException::withMessages(['request' => 'Wait for the website that is being built to finish.']);
+            }
+
+            return $work();
+        });
+    }
+
+    private function notBusy(RezaiProject $project): void
+    {
+        if ($project->present()['status'] === 'working') {
+            throw ValidationException::withMessages(['request' => 'Wait for the build to finish.']);
+        }
+    }
+
+    private function mine(Request $request, string $id): RezaiProject
+    {
+        return RezaiProject::query()->with('site')->where('user_id', $request->user()->id)->findOrFail($id);
+    }
+
+    private function answer(RezaiProject $project, int $status = 200): JsonResponse
+    {
+        return response()->json(['data' => $project->present() + ['left_today' => Projects::left($project->user_id)]], $status);
+    }
+}

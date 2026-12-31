@@ -11,7 +11,7 @@ class SiteBuilder
      * @param  array<string, string>  $current  the website's text files now, when changing it
      * @return array{files: array<string, string>, changed: list<string>, input: int, output: int}
      */
-    public static function build(string $request, string $model, array $current = []): array
+    public static function build(string $request, string $model, array $current = [], ?\Closure $onText = null): array
     {
         $prompt = "What the person asks for:\n".$request;
         if ($current !== []) {
@@ -22,7 +22,7 @@ class SiteBuilder
             $prompt .= "Change it as follows, and return only the files that change or are new:\n".$request;
         }
 
-        $answer = Llm::write($model, (string) file_get_contents(resource_path('rezai/guide.md')), $prompt);
+        $answer = Llm::write($model, (string) file_get_contents(resource_path('rezai/guide.md')), $prompt, $onText);
         $changed = self::read($answer['text']);
         $files = $changed + $current;
         self::check($files);

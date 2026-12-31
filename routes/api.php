@@ -196,6 +196,10 @@ Route::post('/events/{slug}/flyer-made', [\App\Http\Controllers\Api\PublicEventC
 Route::post('/events/{slug}/orders/{reference}/check', [\App\Http\Controllers\Api\PublicEventController::class, 'checkOrder'])->where(['slug' => '[a-z0-9-]{3,90}', 'reference' => 'EV-[A-Z0-9]{12}'])->middleware('throttle:event-paid');
 
 // The organiser.
+// An unpublished Rezlify AI website, shown beside the chat. The long random token is the permission.
+Route::get('/rezai-preview/{token}/{path}', [\App\Http\Controllers\Api\RezaiController::class, 'preview'])
+    ->where(['token' => '[A-Za-z0-9]{40}', 'path' => '[A-Za-z0-9_\-/]{1,120}\.(html|css|js|svg|json|txt|jpg)'])->middleware('throttle:600,1,get-rezai-preview');
+
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(function () {
     $events = \App\Http\Controllers\Api\EventController::class;
     Route::get('/', [$events, 'index']);
@@ -254,6 +258,16 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/hosted-sites/{id}/versions', [$hosted, 'update'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-hosted-publish', EnsureEmailIsVerified::class]);
     Route::post('/me/hosted-sites/{id}/versions/{number}/restore', [$hosted, 'restore'])->where(['id' => '[0-9A-Za-z]{26}', 'number' => '[0-9]{1,9}']);
     Route::post('/me/hosted-sites/{id}/take-down', [$hosted, 'takeDown'])->where('id', '[0-9A-Za-z]{26}');
+
+    // Rezlify AI: describe a website, it is built in the background, then changed and published.
+    $rezai = \App\Http\Controllers\Api\RezaiController::class;
+    Route::get('/me/rezai', [$rezai, 'index']);
+    Route::post('/me/rezai', [$rezai, 'store'])->middleware(['throttle:20,60,post-me-rezai', EnsureEmailIsVerified::class]);
+    Route::get('/me/rezai/{id}', [$rezai, 'show'])->where('id', '[0-9A-Za-z]{26}')->withoutMiddleware('throttle:api')->middleware('throttle:120,1,get-me-rezai');
+    Route::post('/me/rezai/{id}/changes', [$rezai, 'change'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-me-rezai-changes', EnsureEmailIsVerified::class]);
+    Route::post('/me/rezai/{id}/undo', [$rezai, 'undo'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/me/rezai/{id}/publish', [$rezai, 'publish'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-me-rezai-publish', EnsureEmailIsVerified::class]);
+    Route::delete('/me/rezai/{id}', [$rezai, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/me/sites', [\App\Http\Controllers\Api\SiteBuilderController::class, 'sites']);
     Route::delete('/me/sites/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'destroySite'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'show'])->middleware(\App\Http\Middleware\RecordSiteHistory::class.':read');

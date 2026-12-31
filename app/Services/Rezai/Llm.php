@@ -38,9 +38,10 @@ class Llm
 
     /**
      * @param  string  $model  "provider:model"
+     * @param  \Closure(string): void|null  $onText  told what has been written so far, as it is written (Gemini)
      * @return array{text: string, input: int, output: int}
      */
-    public static function write(string $model, string $system, string $prompt): array
+    public static function write(string $model, string $system, string $prompt, ?\Closure $onText = null): array
     {
         [$provider, $name] = array_pad(explode(':', $model, 2), 2, '');
         if (! in_array($provider, self::providers(), true) || $name === '') {
@@ -49,11 +50,16 @@ class Llm
         $max = (int) config('rezai.max_output_tokens');
 
         if ($provider === 'gemini') {
-            $res = self::ok(self::http($provider)->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($name).':generateContent', [
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($name);
+            $body = [
                 'systemInstruction' => ['parts' => [['text' => $system]]],
                 'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
                 'generationConfig' => ['maxOutputTokens' => $max],
-            ]), $provider);
+            ];
+            if ($onText) {
+                return self::stream(self::ok(self::http($provider)->withOptions(['stream' => true])->post($url.':streamGenerateContent?alt=sse', $body), $provider), $onText);
+            }
+            $res = self::ok(self::http($provider)->post($url.':generateContent', $body), $provider);
             $text = collect($res->json('candidates.0.content.parts', []))->reject(fn ($p) => ! empty($p['thought']))->pluck('text')->implode('');
             $cut = $res->json('candidates.0.finishReason') === 'MAX_TOKENS';
             $used = [(int) $res->json('usageMetadata.promptTokenCount'), (int) $res->json('usageMetadata.candidatesTokenCount') + (int) $res->json('usageMetadata.thoughtsTokenCount')];
@@ -84,6 +90,51 @@ class Llm
             throw new RezaiProblem("The answer was cut off before the website was finished ({$used[1]} tokens written). Try a smaller request or another model.");
         }
 
+        if ($onText) {
+            $onText($text);
+        }
+
+        return ['text' => $text, 'input' => $used[0], 'output' => $used[1]];
+    }
+
+    /**
+     * Reads Gemini's answer as it arrives.
+     *
+     * @return array{text: string, input: int, output: int}
+     */
+    private static function stream(Response $res, \Closure $onText): array
+    {
+        $body = $res->toPsrResponse()->getBody();
+        $buffer = $text = '';
+        $finish = null;
+        $used = [0, 0];
+        while (! $body->eof() || $buffer !== '') {
+            $buffer .= $body->eof() ? "\n" : $body->read(2048);
+            while (($end = strpos($buffer, "\n")) !== false) {
+                $line = trim(substr($buffer, 0, $end));
+                $buffer = substr($buffer, $end + 1);
+                if (! str_starts_with($line, 'data:') || ! is_array($part = json_decode(trim(substr($line, 5)), true))) {
+                    continue;
+                }
+                $more = collect(data_get($part, 'candidates.0.content.parts', []))->reject(fn ($p) => ! empty($p['thought']))->pluck('text')->implode('');
+                $finish = data_get($part, 'candidates.0.finishReason', $finish);
+                $used = [
+                    (int) data_get($part, 'usageMetadata.promptTokenCount', $used[0]),
+                    (int) data_get($part, 'usageMetadata.candidatesTokenCount', 0) + (int) data_get($part, 'usageMetadata.thoughtsTokenCount', 0) ?: $used[1],
+                ];
+                if ($more !== '') {
+                    $text .= $more;
+                    $onText($text);
+                }
+            }
+        }
+        if ($finish === 'MAX_TOKENS') {
+            throw new RezaiProblem("The answer was cut off before the website was finished ({$used[1]} tokens written). Try a smaller request.");
+        }
+        if ($finish === null) {
+            throw new RezaiProviderProblem('gemini stopped answering before it finished.');
+        }
+
         return ['text' => $text, 'input' => $used[0], 'output' => $used[1]];
     }
 
@@ -107,7 +158,7 @@ class Llm
     private static function ok(Response $res, string $provider): Response
     {
         if (! $res->successful()) {
-            throw new RezaiProblem("{$provider} said {$res->status()}: ".Str::limit($res->body(), 300));
+            throw new RezaiProviderProblem("{$provider} said {$res->status()}: ".Str::limit($res->body(), 300));
         }
 
         return $res;
