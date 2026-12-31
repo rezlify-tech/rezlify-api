@@ -250,6 +250,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::put('/me/hosted-sites/uploads/{upload}/{index}', [$hosted, 'piece'])->where(['upload' => '[a-z0-9]{26}', 'index' => '[0-9]{1,3}'])->middleware('throttle:600,60,put-hosted-piece');
     Route::post('/me/hosted-sites', [$hosted, 'store'])->middleware(['throttle:30,60,post-hosted-publish', EnsureEmailIsVerified::class]);
     Route::get('/me/hosted-sites/{id}', [$hosted, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::delete('/me/hosted-sites/{id}', [$hosted, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/me/hosted-sites/{id}/versions', [$hosted, 'update'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-hosted-publish', EnsureEmailIsVerified::class]);
     Route::post('/me/hosted-sites/{id}/versions/{number}/restore', [$hosted, 'restore'])->where(['id' => '[0-9A-Za-z]{26}', 'number' => '[0-9]{1,9}']);
     Route::post('/me/hosted-sites/{id}/take-down', [$hosted, 'takeDown'])->where('id', '[0-9A-Za-z]{26}');

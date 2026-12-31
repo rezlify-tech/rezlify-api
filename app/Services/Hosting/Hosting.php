@@ -99,6 +99,19 @@ class Hosting
         rename($next, $link);
     }
 
+    /** The owner deletes a website for good: files, versions and reports go, and the address is free again. */
+    public static function delete(HostedSite $site): void
+    {
+        Cache::lock('hosting:'.$site->id, 120)->block(10, function () use ($site) {
+            $link = self::folder($site).'/live';
+            if (is_link($link)) {
+                unlink($link);
+            }
+            File::deleteDirectory(self::folder($site));
+            $site->delete();
+        });
+    }
+
     public static function syncFor(User $user): void
     {
         HostedSite::query()->where('user_id', $user->id)->get()->each(fn (HostedSite $site) => self::sync($site));

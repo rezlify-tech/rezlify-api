@@ -178,3 +178,23 @@ it('publishes a zip sent in pieces', function () {
     expect(File::get($this->hostingFolder.'/pieces/live/index.html'))->toContain('Pieces');
     expect(Illuminate\Support\Facades\Storage::disk('local')->allFiles('hosted-uploads'))->toBe([]);
 });
+
+it('deletes a website for good and frees its address', function () {
+    $id = $this->postJson('/api/me/hosted-sites', ['name' => 'bye', 'code' => hostedPage('x')])->assertCreated()->json('data.id');
+    $this->postJson('/api/hosted-reports', ['address' => 'bye', 'reason' => 'Testing this'])->assertCreated();
+
+    Sanctum::actingAs(User::factory()->create(['email_verified_at' => now()]));
+    $this->deleteJson("/api/me/hosted-sites/{$id}")->assertNotFound();
+
+    Sanctum::actingAs($this->owner);
+    $this->deleteJson("/api/me/hosted-sites/{$id}")->assertOk()->assertJsonPath('data.deleted', true);
+    expect(is_dir($this->hostingFolder.'/bye'))->toBeFalse()->and(HostedSite::count())->toBe(0);
+    $this->getJson('/api/me/hosted-sites/check?name=bye')->assertJsonPath('data.free', true);
+});
+
+it('keeps a website Rezlify removed, even if its owner tries to delete it', function () {
+    $id = $this->postJson('/api/me/hosted-sites', ['name' => 'kept', 'code' => hostedPage('x')])->assertCreated()->json('data.id');
+    HostedSite::findOrFail($id)->forceFill(['removed_at' => now(), 'removed_reason' => 'Fake'])->save();
+    $this->deleteJson("/api/me/hosted-sites/{$id}")->assertForbidden();
+    expect(HostedSite::count())->toBe(1)->and(is_dir($this->hostingFolder.'/kept'))->toBeTrue();
+});

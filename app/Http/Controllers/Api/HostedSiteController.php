@@ -122,6 +122,16 @@ class HostedSiteController extends Controller
         return response()->json(['data' => $site->present(true)]);
     }
 
+    /** DELETE /api/me/hosted-sites/{id}: gone for good. A site Rezlify removed stays on record. */
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $site = $this->mine($request, $id);
+        abort_if($site->removed_at !== null, 403, 'Rezlify removed this website, so it cannot be deleted. Contact support.');
+        Hosting::delete($site);
+
+        return response()->json(['data' => ['deleted' => true]]);
+    }
+
     private function mine(Request $request, string $id): HostedSite
     {
         return HostedSite::query()->where('user_id', $request->user()->id)->findOrFail($id);
