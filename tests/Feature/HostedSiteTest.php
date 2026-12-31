@@ -198,3 +198,10 @@ it('keeps a website Rezlify removed, even if its owner tries to delete it', func
     $this->deleteJson("/api/me/hosted-sites/{$id}")->assertForbidden();
     expect(HostedSite::count())->toBe(1)->and(is_dir($this->hostingFolder.'/kept'))->toBeTrue();
 });
+
+it('says how big a website is once unzipped when it is over the limit', function () {
+    config(['hosting.max_bytes' => 1024 * 1024]);
+    $answer = $this->post('/api/me/hosted-sites', ['name' => 'heavy', 'file' => hostedZip(['index.html' => str_repeat('a', 2 * 1024 * 1024)])], ['Accept' => 'application/json'])
+        ->assertStatus(422);
+    expect($answer->json('errors.file.0'))->toBe('Your website is 2.0 MB after unzipping. The limit is 1 MB.');
+});

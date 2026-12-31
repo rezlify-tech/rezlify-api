@@ -132,6 +132,12 @@ class SiteBundle
             self::fail('file', 'A website can hold up to '.number_format(config('hosting.max_files')).' files.');
         }
 
+        // Say the real size early. The count below still guards against a zip that understates it.
+        $declared = array_sum(array_map(fn ($index) => (int) ($zip->statIndex($index)['size'] ?? 0), $entries));
+        if ($declared > config('hosting.max_bytes')) {
+            self::fail('file', 'Your website is '.number_format(ceil($declared / 1048576 * 10) / 10, 1).' MB after unzipping. The limit is '.intdiv(config('hosting.max_bytes'), 1024 * 1024).' MB.');
+        }
+
         $total = 0;
         foreach ($entries as $name => $index) {
             $target = $to.'/'.$name;
@@ -151,7 +157,7 @@ class SiteBundle
                 if ($total > config('hosting.max_bytes')) {
                     fclose($in);
                     fclose($out);
-                    self::fail('file', 'Your website is bigger than '.intdiv(config('hosting.max_bytes'), 1024 * 1024).' MB.');
+                    self::fail('file', 'Your website is bigger than '.intdiv(config('hosting.max_bytes'), 1024 * 1024).' MB after unzipping.');
                 }
                 fwrite($out, $chunk);
             }
