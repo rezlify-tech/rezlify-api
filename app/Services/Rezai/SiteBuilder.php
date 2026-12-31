@@ -84,12 +84,13 @@ class SiteBuilder
         }
 
         $photos = [];
+        $used = [];
         $missing = [];
         foreach ($files as $path => $body) {
             $up = str_repeat('../', substr_count($path, '/'));
-            $body = preg_replace_callback('/(["\'(])stock:([^"\'()]{2,120})(["\')])/', function ($m) use (&$photos, &$missing, $to, $up) {
+            $body = preg_replace_callback('/(["\'(])stock:([^"\'()]{2,120})(["\')])/', function ($m) use (&$photos, &$used, &$missing, $to, $up) {
                 $words = trim($m[2]);
-                $photos[$words] ??= self::photo($words, $to, count($photos), $missing);
+                $photos[$words] ??= self::photo($words, $to, count($photos), $missing, $used);
 
                 return $m[1].$up.$photos[$words].$m[3];
             }, $body);
@@ -103,11 +104,12 @@ class SiteBuilder
     }
 
     /** Downloads one photo and says where it is. A plain grey picture stands in when none can be had. */
-    private static function photo(string $words, string $to, int $n, array &$missing): string
+    private static function photo(string $words, string $to, int $n, array &$missing, array &$used): string
     {
         File::ensureDirectoryExists($to.'/images', 0755);
-        $got = $n < config('rezai.max_photos') ? Photos::get($words) : ['body' => null, 'why' => ['too many photos asked for']];
+        $got = $n < config('rezai.max_photos') ? Photos::get($words, $used) : ['body' => null, 'why' => ['too many photos asked for']];
         if ($got['body'] !== null) {
+            $used[] = $got['id'];
             $name = 'images/'.substr(md5($words), 0, 10).'.jpg';
             File::put($to.'/'.$name, $got['body']);
 

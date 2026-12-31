@@ -82,3 +82,17 @@ it('uses Pixabay when Pexels has no key, and says why when neither works', funct
     $this->artisan('rezai:photos')->expectsOutputToContain('Photos work, from Pixabay.')->assertSuccessful();
     $this->artisan('rezai:photos')->expectsOutputToContain('Pixabay: the search was refused (400)')->assertFailed();
 });
+
+it('never puts the same photo on a website twice', function () {
+    config(['pexels.key' => null, 'pixabay.key' => 'pb', 'pixabay.base_url' => 'https://pixabay.com/api/']);
+    $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    Http::fake([
+        'pixabay.com/api/*' => Http::response(['hits' => [['id' => 1, 'largeImageURL' => 'https://pixabay.com/get/one.jpg'], ['id' => 2, 'largeImageURL' => 'https://pixabay.com/get/two.jpg']]]),
+        'pixabay.com/get/*' => Http::response($png),
+    ]);
+
+    SiteBuilder::save(['index.html' => '<img src="stock:african hair"><img src="stock:african salon">'], $this->rezaiFolder.'/two');
+
+    Http::assertSent(fn ($r) => str_ends_with($r->url(), '/get/one.jpg'));
+    Http::assertSent(fn ($r) => str_ends_with($r->url(), '/get/two.jpg'));
+});
