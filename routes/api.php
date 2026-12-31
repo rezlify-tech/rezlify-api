@@ -119,6 +119,7 @@ Route::middleware('throttle:api')->group(function () {
     // "Talk to our experts": a custom website built and hosted by our team
     Route::get('/site-requests/options', [\App\Http\Controllers\Api\SiteRequestController::class, 'options']);
     Route::post('/site-requests', [\App\Http\Controllers\Api\SiteRequestController::class, 'store'])->middleware('throttle:5,60,post-site-requests');
+    Route::post('/hosted-reports', [\App\Http\Controllers\Api\HostedReportController::class, 'store'])->middleware('throttle:5,60,post-hosted-reports');
     // A business website, as published.
     Route::get('/site-templates', [\App\Http\Controllers\Api\SiteTemplateController::class, 'index']);
     Route::get('/site-templates/{key}/preview', [\App\Http\Controllers\Api\SiteTemplateController::class, 'preview'])->where('key', '[a-z0-9-]{2,40}');
@@ -241,6 +242,17 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/lawyer', [LawyerController::class, 'store'])->middleware('throttle:10,60,post-me-lawyer');
     Route::post('/me/lawyer/payment', [LawyerController::class, 'requestPayment'])->middleware('throttle:5,60,post-me-lawyer-payment');
     // The website builder
+    // "Bring your own code": websites people paste or upload.
+    $hosted = \App\Http\Controllers\Api\HostedSiteController::class;
+    Route::get('/me/hosted-sites', [$hosted, 'index']);
+    Route::get('/me/hosted-sites/check', [$hosted, 'check'])->middleware('throttle:60,1,get-hosted-check');
+    Route::post('/me/hosted-sites/uploads', [$hosted, 'startUpload'])->middleware(['throttle:60,60,post-hosted-upload', EnsureEmailIsVerified::class]);
+    Route::put('/me/hosted-sites/uploads/{upload}/{index}', [$hosted, 'piece'])->where(['upload' => '[a-z0-9]{26}', 'index' => '[0-9]{1,3}'])->middleware('throttle:600,60,put-hosted-piece');
+    Route::post('/me/hosted-sites', [$hosted, 'store'])->middleware(['throttle:30,60,post-hosted-publish', EnsureEmailIsVerified::class]);
+    Route::get('/me/hosted-sites/{id}', [$hosted, 'show'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/me/hosted-sites/{id}/versions', [$hosted, 'update'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-hosted-publish', EnsureEmailIsVerified::class]);
+    Route::post('/me/hosted-sites/{id}/versions/{number}/restore', [$hosted, 'restore'])->where(['id' => '[0-9A-Za-z]{26}', 'number' => '[0-9]{1,9}']);
+    Route::post('/me/hosted-sites/{id}/take-down', [$hosted, 'takeDown'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/me/sites', [\App\Http\Controllers\Api\SiteBuilderController::class, 'sites']);
     Route::delete('/me/sites/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'destroySite'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/me/site', [\App\Http\Controllers\Api\SiteBuilderController::class, 'show'])->middleware(\App\Http\Middleware\RecordSiteHistory::class.':read');
@@ -628,6 +640,15 @@ Route::prefix('admin')->middleware(['auth:sanctum', EnsureStaff::class, RequireA
     Route::middleware($can('money.confirm'))->get('/book-payments', [\App\Http\Controllers\Api\Admin\BookPaymentsController::class, 'index']);
     Route::middleware($can('users.view'))->get('/books', [\App\Http\Controllers\Api\Admin\AdminBooksController::class, 'index']);
     Route::middleware($can('users.view'))->get('/books/{id}', [\App\Http\Controllers\Api\Admin\AdminBooksController::class, 'show'])->whereNumber('id');
+
+    // Websites people brought themselves, and reports about them.
+    Route::middleware($can('businesses.review'))->group(function () {
+        $h = \App\Http\Controllers\Api\Admin\HostedSiteController::class;
+        Route::get('/hosted-sites', [$h, 'index']);
+        Route::post('/hosted-sites/{id}/remove', [$h, 'remove'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/hosted-sites/{id}/allow', [$h, 'allow'])->where('id', '[0-9A-Za-z]{26}');
+        Route::post('/hosted-sites/{id}/dismiss', [$h, 'dismiss'])->where('id', '[0-9A-Za-z]{26}');
+    });
 
     // Custom website requests ("Talk to our experts")
     Route::middleware($can('businesses.review'))->group(function () {

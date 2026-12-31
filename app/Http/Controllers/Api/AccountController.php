@@ -199,6 +199,8 @@ class AccountController extends Controller
             $me->delete(); // soft delete: can't sign in, hidden everywhere
         });
 
+        \App\Services\Hosting\Hosting::forget($me);
+
         if ($avatar) {
             Storage::disk(ImageStore::disk())->delete($avatar);
         }

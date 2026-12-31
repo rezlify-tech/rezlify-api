@@ -9,6 +9,7 @@ use App\Models\Listing;
 use App\Models\ModerationLog;
 use App\Models\StaffRole;
 use App\Models\User;
+use App\Services\Hosting\Hosting;
 use App\Support\Emails;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -36,6 +37,9 @@ class UserModeration
 
             ModerationLog::record($by, 'user', $user->id, 'suspended', $note, ['paused_listings' => $paused->all()]);
         });
+
+        // Their own-code websites go offline with them.
+        Hosting::syncFor($user);
 
         Emails::accountSuspended($user, $note);
     }
@@ -68,6 +72,8 @@ class UserModeration
 
             ModerationLog::record($by, 'user', $user->id, 'reinstated', $note, ['restored_listings' => $restored]);
         });
+
+        Hosting::syncFor($user);
 
         Emails::accountReinstated($user);
 

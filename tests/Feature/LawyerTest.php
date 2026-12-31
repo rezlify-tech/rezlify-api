@@ -209,7 +209,7 @@ it('lists a lawyer only once their payment is confirmed, for the set period', fu
     $this->postJson("/api/admin/lawyers/{$p->id}/payment/confirm")->assertUnauthorized();
     Sanctum::actingAs($this->admin);
     $this->postJson("/api/admin/lawyers/{$p->id}/payment/confirm")->assertOk();
-    expect($p->fresh()->listed_until->toDateString())->toBe(now('Africa/Lagos')->startOfDay()->addMonthsNoOverflow(12)->toDateString());
+    expect($p->fresh()->listed_until->toDateString())->toBe(now('Africa/Lagos')->startOfDay()->addMonthsNoOverflow(6)->addMonthsNoOverflow(6)->toDateString());
 
     // Past the end, they drop out of the directory (the badge and page stay).
     $this->travelTo(now()->addMonths(13));
