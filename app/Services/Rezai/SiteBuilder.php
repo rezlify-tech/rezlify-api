@@ -2,10 +2,7 @@
 
 namespace App\Services\Rezai;
 
-use App\Services\Stock\PexelsPhotos;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Http;
-use Throwable;
 
 /** Turns a request into a website's files, or changes the files of one. */
 class SiteBuilder
@@ -77,7 +74,7 @@ class SiteBuilder
      *
      * @param  array<string, string>  $files
      * @param  string|null  $previous  the folder of the version being changed, whose photos are kept
-     * @return array{files: int, bytes: int}
+     * @return array{files: int, bytes: int, missing: array<string, string>}
      */
     public static function save(array $files, string $to, ?string $previous = null): array
     {
@@ -87,11 +84,12 @@ class SiteBuilder
         }
 
         $photos = [];
+        $missing = [];
         foreach ($files as $path => $body) {
             $up = str_repeat('../', substr_count($path, '/'));
-            $body = preg_replace_callback('/(["\'(])stock:([^"\'()]{2,120})(["\')])/', function ($m) use (&$photos, $to, $up) {
+            $body = preg_replace_callback('/(["\'(])stock:([^"\'()]{2,120})(["\')])/', function ($m) use (&$photos, &$missing, $to, $up) {
                 $words = trim($m[2]);
-                $photos[$words] ??= self::photo($words, $to, count($photos));
+                $photos[$words] ??= self::photo($words, $to, count($photos), $missing);
 
                 return $m[1].$up.$photos[$words].$m[3];
             }, $body);
@@ -101,29 +99,21 @@ class SiteBuilder
 
         $all = File::allFiles($to);
 
-        return ['files' => count($all), 'bytes' => (int) array_sum(array_map(fn ($f) => $f->getSize(), $all))];
+        return ['files' => count($all), 'bytes' => (int) array_sum(array_map(fn ($f) => $f->getSize(), $all)), 'missing' => $missing];
     }
 
     /** Downloads one photo and says where it is. A plain grey picture stands in when none can be had. */
-    private static function photo(string $words, string $to, int $n): string
+    private static function photo(string $words, string $to, int $n, array &$missing): string
     {
         File::ensureDirectoryExists($to.'/images', 0755);
-        $pexels = app(PexelsPhotos::class);
-        try {
-            if ($pexels->enabled() && $n < config('rezai.max_photos')) {
-                $first = $pexels->search($words, 1, 3, null)['photos'][0]['id'] ?? null;
-                $found = $first ? $pexels->find($first) : null;
-                $got = $found ? Http::timeout(20)->get($found['source']) : null;
-                if ($got?->successful() && strlen($got->body()) < 3 * 1024 * 1024 && @getimagesizefromstring($got->body())) {
-                    $name = 'images/'.substr(md5($words), 0, 10).'.jpg';
-                    File::put($to.'/'.$name, $got->body());
+        $got = $n < config('rezai.max_photos') ? Photos::get($words) : ['body' => null, 'why' => ['too many photos asked for']];
+        if ($got['body'] !== null) {
+            $name = 'images/'.substr(md5($words), 0, 10).'.jpg';
+            File::put($to.'/'.$name, $got['body']);
 
-                    return $name;
-                }
-            }
-        } catch (Throwable $e) {
-            report($e);
+            return $name;
         }
+        $missing[$words] = implode('; ', $got['why']);
         File::put($to.'/images/blank.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="100%" height="100%" fill="#d9dbdf"/></svg>');
 
         return 'images/blank.svg';

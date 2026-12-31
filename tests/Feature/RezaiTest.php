@@ -72,3 +72,13 @@ it('lists the models a key can use', function () {
     ]])]);
     expect(Llm::models('gemini'))->toBe(['writer']);
 });
+
+it('uses Pixabay when Pexels has no key, and says why when neither works', function () {
+    config(['pexels.key' => null, 'pixabay.key' => 'pb', 'pixabay.base_url' => 'https://pixabay.com/api/']);
+    Http::fake([
+        'pixabay.com/api/*' => Http::sequence()->push(['hits' => [['largeImageURL' => 'https://pixabay.com/get/a.png']]])->push('', 400),
+        'pixabay.com/get/*' => Http::response(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')),
+    ]);
+    $this->artisan('rezai:photos')->expectsOutputToContain('Photos work, from Pixabay.')->assertSuccessful();
+    $this->artisan('rezai:photos')->expectsOutputToContain('Pixabay: the search was refused (400)')->assertFailed();
+});

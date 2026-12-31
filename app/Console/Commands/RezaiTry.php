@@ -54,12 +54,21 @@ class RezaiTry extends Command
         }
 
         $site ??= HostedSite::create(['user_id' => $user->id, 'name' => $name]);
-        Hosting::publish($site, 'ai', fn (string $to) => SiteBuilder::save($made['files'], $to, $previous));
+        $missing = [];
+        Hosting::publish($site, 'ai', function (string $to) use ($made, $previous, &$missing) {
+            $saved = SiteBuilder::save($made['files'], $to, $previous);
+            $missing = $saved['missing'];
+
+            return ['files' => $saved['files'], 'bytes' => $saved['bytes']];
+        });
 
         $this->info('Live at '.$site->url());
         $this->table(['Seconds', 'Tokens in', 'Tokens out', 'Files written'], [[
             (int) (microtime(true) - $started), $made['input'], $made['output'], implode(', ', $made['changed']),
         ]]);
+        if ($missing !== []) {
+            $this->warn(count($missing).' photo(s) could not be fetched. '.reset($missing));
+        }
 
         return self::SUCCESS;
     }
