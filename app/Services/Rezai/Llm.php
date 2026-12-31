@@ -57,7 +57,7 @@ class Llm
                 'generationConfig' => ['maxOutputTokens' => $max],
             ];
             if ($onText) {
-                return self::stream(self::ok(self::http($provider)->withOptions(['stream' => true])->post($url.':streamGenerateContent?alt=sse', $body), $provider), $onText);
+                return self::stream($url.':streamGenerateContent?alt=sse', $body, $onText);
             }
             $res = self::ok(self::http($provider)->post($url.':generateContent', $body), $provider);
             $text = collect($res->json('candidates.0.content.parts', []))->reject(fn ($p) => ! empty($p['thought']))->pluck('text')->implode('');
@@ -98,44 +98,55 @@ class Llm
     }
 
     /**
-     * Reads Gemini's answer as it arrives.
+     * Gemini's answer, followed as it arrives. This goes through cURL like every other call: PHP's own
+     * downloader (Guzzle's "stream" option) could not open the connection on our server.
      *
      * @return array{text: string, input: int, output: int}
      */
-    private static function stream(Response $res, \Closure $onText): array
+    private static function stream(string $url, array $body, \Closure $onText): array
     {
-        $body = $res->toPsrResponse()->getBody();
-        $buffer = $text = '';
-        $finish = null;
-        $used = [0, 0];
-        while (! $body->eof() || $buffer !== '') {
-            $buffer .= $body->eof() ? "\n" : $body->read(2048);
-            while (($end = strpos($buffer, "\n")) !== false) {
-                $line = trim(substr($buffer, 0, $end));
-                $buffer = substr($buffer, $end + 1);
-                if (! str_starts_with($line, 'data:') || ! is_array($part = json_decode(trim(substr($line, 5)), true))) {
-                    continue;
-                }
-                $more = collect(data_get($part, 'candidates.0.content.parts', []))->reject(fn ($p) => ! empty($p['thought']))->pluck('text')->implode('');
-                $finish = data_get($part, 'candidates.0.finishReason', $finish);
-                $used = [
-                    (int) data_get($part, 'usageMetadata.promptTokenCount', $used[0]),
-                    (int) data_get($part, 'usageMetadata.candidatesTokenCount', 0) + (int) data_get($part, 'usageMetadata.thoughtsTokenCount', 0) ?: $used[1],
-                ];
-                if ($more !== '') {
-                    $text .= $more;
-                    $onText($text);
-                }
+        $start = ['buffer' => '', 'text' => '', 'finish' => null, 'input' => 0, 'output' => 0];
+        $live = $start;
+        $file = fopen('php://temp', 'w+b');
+        Tap::on($file, function (string $chunk) use (&$live, $onText) {
+            $before = strlen($live['text']);
+            self::events($chunk, $live);
+            if (strlen($live['text']) > $before) {
+                $onText($live['text']);
             }
+        });
+
+        $res = self::ok(self::http('gemini')->sink($file)->post($url, $body), 'gemini');
+
+        // The whole answer once more, so the result never depends on how it was cut into pieces.
+        $got = $start;
+        self::events($res->body()."\n", $got);
+        if ($got['finish'] === 'MAX_TOKENS') {
+            throw new RezaiProblem("The answer was cut off before the website was finished ({$got['output']} tokens written). Try a smaller request.");
         }
-        if ($finish === 'MAX_TOKENS') {
-            throw new RezaiProblem("The answer was cut off before the website was finished ({$used[1]} tokens written). Try a smaller request.");
-        }
-        if ($finish === null) {
+        if ($got['finish'] === null) {
             throw new RezaiProviderProblem('gemini stopped answering before it finished.');
         }
 
-        return ['text' => $text, 'input' => $used[0], 'output' => $used[1]];
+        return ['text' => $got['text'], 'input' => $got['input'], 'output' => $got['output']];
+    }
+
+    /** Adds the complete "data:" lines of a piece to what has been read so far. */
+    private static function events(string $piece, array &$got): void
+    {
+        $got['buffer'] .= $piece;
+        while (($end = strpos($got['buffer'], "\n")) !== false) {
+            $line = trim(substr($got['buffer'], 0, $end));
+            $got['buffer'] = substr($got['buffer'], $end + 1);
+            if (! str_starts_with($line, 'data:') || ! is_array($part = json_decode(trim(substr($line, 5)), true))) {
+                continue;
+            }
+            $got['text'] .= collect(data_get($part, 'candidates.0.content.parts', []))->reject(fn ($p) => ! empty($p['thought']))->pluck('text')->implode('');
+            $got['finish'] = data_get($part, 'candidates.0.finishReason', $got['finish']);
+            $got['input'] = (int) data_get($part, 'usageMetadata.promptTokenCount', $got['input']);
+            $written = (int) data_get($part, 'usageMetadata.candidatesTokenCount', 0) + (int) data_get($part, 'usageMetadata.thoughtsTokenCount', 0);
+            $got['output'] = $written ?: $got['output'];
+        }
     }
 
     private static function base(string $provider): string

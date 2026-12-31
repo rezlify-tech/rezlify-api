@@ -8,6 +8,7 @@ use App\Services\Rezai\RezaiProblem;
 use App\Services\Rezai\RezaiProviderProblem;
 use App\Services\Rezai\SiteBuilder;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Throwable;
@@ -52,7 +53,7 @@ class BuildRezaiSite
             $project->say('ai', $next === 1 ? 'Your website is ready. Look through it, tell me what to change, or publish it.' : 'Done. I changed what you asked for.');
             $project->forceFill(['status' => 'ready', 'step' => null, 'error' => null, 'version' => $next])->save();
             File::deleteDirectory($project->folder($next - (int) config('rezai.versions_kept')));
-        } catch (RezaiProviderProblem $e) {
+        } catch (RezaiProviderProblem|ConnectionException $e) {
             report($e);
             $this->fail($project, 'The builder is busy right now. Please try again in a few minutes.');
         } catch (RezaiProblem $e) {

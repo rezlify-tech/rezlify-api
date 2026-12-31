@@ -113,7 +113,7 @@ it('checks the details', function () {
     Sanctum::actingAs($this->owner);
 
     $this->post('/api/me/lawyer', lawyerDetails(['enrolment_number' => '']), ['Accept' => 'application/json'])->assertJsonValidationErrors('enrolment_number');
-    $this->post('/api/me/lawyer', lawyerDetails(['call_year' => now()->year + 1]), ['Accept' => 'application/json'])->assertJsonValidationErrors('call_year');
+    $this->post('/api/me/lawyer', lawyerDetails(['call_year' => now('Africa/Lagos')->year + 1]), ['Accept' => 'application/json'])->assertJsonValidationErrors('call_year');
     $this->post('/api/me/lawyer', lawyerDetails(['practice_areas' => ['Space law']]), ['Accept' => 'application/json'])->assertJsonValidationErrors('practice_areas.0');
     $this->post('/api/me/lawyer', lawyerDetails(['consults' => []]), ['Accept' => 'application/json'])->assertJsonValidationErrors('consults');
     $this->post('/api/me/lawyer', lawyerDetails(['contact_phone' => '12345']), ['Accept' => 'application/json'])->assertJsonValidationErrors('contact_phone');
