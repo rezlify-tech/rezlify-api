@@ -2,7 +2,7 @@
 # A failing test stops the deploy, so broken code never reaches rezlify.com.
 #
 # Needs three repository secrets (Settings → Secrets and variables → Actions):
-#   SSH_HOST         the server's IP, 13.48.214.218
+#   SSH_HOST         the server's IP, 18.134.81.139
 #   SSH_USER         ubuntu
 #   SSH_PRIVATE_KEY  the private key made for GitHub on the server (see deploy/README.md)
 
