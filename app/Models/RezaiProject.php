@@ -98,7 +98,8 @@ class RezaiProject extends Model
             'version' => $this->version,
             'can_undo' => $this->version > 1 && is_dir($this->folder($this->version - 1)),
             'preview_url' => $this->version > 0 ? url("/api/rezai-preview/{$this->preview_token}/index.html") : null,
-            'site' => $site ? ['name' => $site->name, 'url' => $site->url(), 'status' => $site->status()] : null,
+            'site' => $site ? ['name' => $site->name, 'url' => $site->url(), 'status' => $site->status(),
+                'new_messages' => RezaiEnquiry::query()->where('hosted_site_id', $site->id)->whereNull('read_at')->count()] : null,
             'unpublished_changes' => $site !== null && $this->published_version !== $this->version,
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

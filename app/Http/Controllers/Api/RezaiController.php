@@ -8,6 +8,7 @@ use App\Jobs\PlanRezaiSite;
 use App\Models\HostedSite;
 use App\Models\RezaiProject;
 use App\Services\Hosting\Hosting;
+use App\Services\Rezai\Forms;
 use App\Services\Rezai\Llm;
 use App\Services\Rezai\Pictures;
 use App\Services\Rezai\RezaiProblem;
@@ -404,8 +405,10 @@ class RezaiController extends Controller
 
         $from = $project->folder($project->version);
         try {
-            Hosting::publish($site, 'ai', function (string $to) use ($from) {
+            Hosting::publish($site, 'ai', function (string $to) use ($from, $site) {
                 File::copyDirectory($from, $to);
+                // Forms on the live website send their messages to its owner.
+                Forms::wireFolder($to, url('/api/site-forms/'.$site->name));
                 $files = File::allFiles($to);
 
                 return ['files' => count($files), 'bytes' => (int) array_sum(array_map(fn ($f) => $f->getSize(), $files))];
@@ -458,6 +461,11 @@ class RezaiController extends Controller
                 $editing = false;
             }
         }
+        // A form in the preview says it is a preview instead of sending anything.
+        $made = $editing ? $marked : null;
+        if (str_ends_with($file, '.html') && str_contains($html = $made ?? File::get($file), 'data-rz-form')) {
+            $made = Forms::wire($html, url('/api/site-forms-preview'));
+        }
         $headers = [
             'Content-Type' => $type,
             'Content-Security-Policy' => 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox; frame-ancestors https://*.rezlify.com http://localhost:3000',
@@ -465,7 +473,7 @@ class RezaiController extends Controller
             'X-Robots-Tag' => 'noindex, nofollow',
             'Referrer-Policy' => 'no-referrer',
         ];
-        $response = $editing ? response($marked, 200, $headers) : response()->file($file, $headers);
+        $response = $made !== null ? response($made, 200, $headers) : response()->file($file, $headers);
         $response->headers->set('Cache-Control', 'no-store, private');
 
         return $response;

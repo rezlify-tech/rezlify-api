@@ -22,6 +22,21 @@ class Emails
 
     /* --------------------------------- orders --------------------------------- */
 
+    /** Someone filled a form on a website made with Rezlify AI. The words are a stranger's, so nothing in them is made a link. */
+    public static function rezaiEnquiry(\App\Models\HostedSite $site, \App\Models\RezaiEnquiry $entry, bool $last): void
+    {
+        $plain = fn (string $words) => str_replace(['://', 'www.'], [': //', 'www .'], preg_replace('/[\[\]()<>*_`#|!\\\\]+/', ' ', preg_replace('/\s+/', ' ', $words)));
+        $lines = ["Someone wrote to you from {$site->name}.".config('hosting.domain')];
+        foreach ($entry->fields as [$label, $value]) {
+            $lines[] = $plain($label).': '.$plain($value);
+        }
+        if ($last) {
+            $lines[] = 'More messages today will not be emailed. You will find them all in Rezlify AI.';
+        }
+
+        self::send($site->user, new RezlifyEmail('rezai_enquiry', 'New message from your website', 'You have a new message', $lines));
+    }
+
     /* ----------------------------- website orders ----------------------------- */
 
     /** A visitor wrote to the business from its website: the owner hears at once, and the sender gets a short thank-you if they left an email. */

@@ -142,6 +142,9 @@ Route::middleware('throttle:api')->group(function () {
     Route::get('/galleries/{token}/download-all', [\App\Http\Controllers\Api\SiteGalleryController::class, 'downloadAll'])->where('token', '[a-z0-9]{24}')->middleware('throttle:6,1,get-gallery-zip');
     Route::put('/galleries/{token}/photos/{photo}/favourite', [\App\Http\Controllers\Api\SiteGalleryController::class, 'favourite'])->where(['token' => '[a-z0-9]{24}', 'photo' => '[0-9]+'])->middleware('throttle:120,1,put-gallery-favourite');
     Route::get('/galleries/{token}/photos/{photo}/download', [\App\Http\Controllers\Api\SiteGalleryController::class, 'download'])->where(['token' => '[a-z0-9]{24}', 'photo' => '[0-9]+'])->middleware('throttle:60,1,get-gallery-download');
+    // A visitor fills a form on a website made with Rezlify AI.
+    Route::post('/site-forms/{name}', [\App\Http\Controllers\Api\RezaiEnquiryController::class, 'store'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-forms');
+    Route::post('/site-forms-preview', [\App\Http\Controllers\Api\RezaiEnquiryController::class, 'preview'])->middleware('throttle:30,1,post-site-forms-preview');
     Route::post('/sites/{name}/enquiries', [\App\Http\Controllers\Api\SiteEnquiryController::class, 'store'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-enquiries');
     Route::post('/sites/{name}/checkout', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'checkout'])->where('name', '[a-z0-9-]{3,30}')->middleware('throttle:10,1,post-site-checkout');
     Route::get('/sites/{name}/orders/{code}', [\App\Http\Controllers\Api\SiteStorefrontController::class, 'order'])->where(['name' => '[a-z0-9-]{3,30}', 'code' => '[A-Za-z0-9]{6,8}'])->middleware('throttle:30,1,get-site-orders-code');
@@ -275,6 +278,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/rezai/{id}/edit', [$rezai, 'edit'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:200,60,post-me-rezai-edit', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/{id}/stop', [$rezai, 'stop'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/me/rezai/{id}/publish', [$rezai, 'publish'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-me-rezai-publish', EnsureEmailIsVerified::class]);
+    $inbox = \App\Http\Controllers\Api\RezaiEnquiryController::class;
+    Route::get('/me/rezai/{id}/inbox', [$inbox, 'index'])->where('id', '[0-9A-Za-z]{26}');
+    Route::delete('/me/rezai/{id}/inbox/{entry}', [$inbox, 'destroy'])->where(['id' => '[0-9A-Za-z]{26}', 'entry' => '[0-9A-Za-z]{26}']);
     Route::delete('/me/rezai/{id}', [$rezai, 'destroy'])->where('id', '[0-9A-Za-z]{26}');
     Route::get('/me/sites', [\App\Http\Controllers\Api\SiteBuilderController::class, 'sites']);
     Route::delete('/me/sites/{id}', [\App\Http\Controllers\Api\SiteBuilderController::class, 'destroySite'])->where('id', '[0-9A-Za-z]{26}');
