@@ -67,7 +67,8 @@ class BuildRezaiSite implements ShouldQueue
             if ($next === 1 && preg_match('#<title>\s*([^<|–—-]{2,80})#u', $made['files']['index.html'], $title)) {
                 $project->title = Str::limit(trim(html_entity_decode($title[1])), 76, '');
             }
-            $project->say('ai', $next === 1 ? 'Your website is ready. Look through it, tell me what to change, or publish it.' : 'Done. I changed what you asked for.');
+            $usual = $next === 1 ? 'Your website is ready. Look through it, tell me what to change, or publish it.' : 'Done. I changed what you asked for.';
+            $project->say('ai', ($made['note'] ?? '') ?: $usual, ['label' => $made['title'] ?? '', 'version' => $next]);
             $project->forceFill(['status' => 'ready', 'step' => null, 'error' => null, 'version' => $next])->save();
             File::deleteDirectory($project->folder($next - (int) config('rezai.versions_kept')));
         } catch (RezaiProviderProblem|ConnectionException $e) {

@@ -23,6 +23,8 @@ class SiteBuilder
     One EDIT section can hold several FIND blocks. Use a whole FILE section only for a new file, or when most of a file changes.
     Send nothing for files that stay the same.
 
+    After the last section, add the NOTE section as described above, about this change only.
+
     What the person asks for:
 
     TEXT;
@@ -73,7 +75,27 @@ class SiteBuilder
         $files = $changed + $current;
         self::check($files);
 
-        return ['files' => $files, 'changed' => array_keys($changed), 'input' => $answer['input'], 'output' => $answer['output']];
+        return ['files' => $files, 'changed' => array_keys($changed), 'input' => $answer['input'], 'output' => $answer['output']] + self::note($answer['text']);
+    }
+
+    /**
+     * What the builder has to say about its work: a short name for it, and a few lines for the owner.
+     *
+     * @return array{title: string, note: string}
+     */
+    public static function note(string $text): array
+    {
+        if (! preg_match('/^=== NOTE ===[ \t]*\r?\n(.*?)\r?\n=== END NOTE ===/ms', $text, $found)) {
+            return ['title' => '', 'note' => ''];
+        }
+        $note = trim(str_replace(["\r\n", '**', '`'], ["\n", '', ''], $found[1]));
+        $title = '';
+        if (preg_match('/^TITLE:[ \t]*([^\n]*)\n?/i', $note, $first)) {
+            $title = mb_substr(trim($first[1], " \t.\"'"), 0, 60);
+            $note = trim(substr($note, strlen($first[0])));
+        }
+
+        return ['title' => $title, 'note' => mb_strimwidth($note, 0, 1200, '…')];
     }
 
     /**

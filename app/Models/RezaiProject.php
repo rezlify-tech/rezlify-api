@@ -31,9 +31,22 @@ class RezaiProject extends Model
         return rtrim(config('rezai.path'), '/').'/'.$this->id.($version === null ? '' : '/v'.$version);
     }
 
-    public function say(string $from, string $text): void
+    /** @param  array<string, mixed>  $more */
+    public function say(string $from, string $text, array $more = []): void
     {
-        $this->messages = array_slice([...($this->messages ?? []), ['from' => $from, 'text' => $text]], -40);
+        $this->messages = array_slice([...($this->messages ?? []), ['from' => $from, 'text' => $text, 'at' => now()->toIso8601String()] + $more], -40);
+    }
+
+    /** @return list<string> every page of the version on show, the home page first */
+    public function sitePages(): array
+    {
+        if ($this->version < 1 || ! is_dir($folder = $this->folder($this->version))) {
+            return [];
+        }
+        $pages = array_map('basename', glob($folder.'/*.html') ?: []);
+        usort($pages, fn ($a, $b) => [$a !== 'index.html', $a] <=> [$b !== 'index.html', $b]);
+
+        return array_values($pages);
     }
 
     /** @return array<string, mixed> */
@@ -49,6 +62,7 @@ class RezaiProject extends Model
             'status' => $stuck ? 'failed' : $this->status,
             'step' => $stuck ? null : ($this->step === 'queued' ? 'design' : $this->step),
             'pages' => $this->pages ?? [],
+            'site_pages' => $this->sitePages(),
             'messages' => $this->messages ?? [],
             'error' => $stuck ? 'The build stopped before it finished. Please try again.' : $this->error,
             'version' => $this->version,
