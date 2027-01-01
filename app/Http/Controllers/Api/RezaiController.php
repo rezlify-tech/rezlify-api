@@ -15,7 +15,8 @@ use App\Services\Rezai\Pictures;
 use App\Services\Rezai\RezaiProblem;
 use App\Services\Rezai\VisualEdit;
 use App\Services\Rezai\Projects;
-use App\Support\AiAllowance;
+use App\Models\RezaiPlan;
+use App\Services\Rezai\Credits;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,8 +36,11 @@ class RezaiController extends Controller
         return response()->json(['data' => [
             'projects' => RezaiProject::query()->with('site')->where('user_id', $user)->latest('updated_at')->get()->map->present()->all(),
             'left_today' => Projects::left($user),
-            'paid_left' => AiAllowance::left($user, 'rezai'),
-            'offer' => AiAllowance::onSale('rezai') ? ['price' => AiAllowance::price('rezai'), 'uses' => AiAllowance::pack('rezai')] : null,
+            'paid_left' => Credits::paidLeft($user),
+            'costs' => ['new' => Credits::costNew(), 'change' => Credits::costChange()],
+            'offer' => Credits::offer(),
+            'free_returns' => Credits::freeReturns($user),
+            'plan' => RezaiPlan::query()->where('user_id', $user)->first()?->present(),
             'domain' => config('hosting.domain'),
         ]]);
     }
@@ -184,7 +188,7 @@ class RezaiController extends Controller
         if ($waiting) {
             Projects::giveBack($project);
         }
-        $message = 'You stopped this build. Nothing was changed.'.($waiting ? '' : ' It still counts as one of your builds.');
+        $message = 'You stopped this build. Nothing was changed.'.($waiting ? '' : ' Its credits have been used.');
         $project->say('ai', $message);
         $project->forceFill(['status' => 'failed', 'step' => null, 'error' => $message])->save();
 
@@ -504,12 +508,7 @@ class RezaiController extends Controller
     private function begin(RezaiProject $project, string $request, array $pictures = []): void
     {
         abort_unless(in_array(Str::before((string) config('rezai.model'), ':'), Llm::providers(), true), 503, 'Rezlify AI is not switched on yet.');
-        if (Projects::left($project->user_id) < 1 && AiAllowance::left($project->user_id, 'rezai') < 1) {
-            $message = "You have used today's free builds. Please come back tomorrow.";
-            // With a price set, the answer also says what more would cost.
-            AiAllowance::offer('rezai', $message, 422, 'request');
-            throw ValidationException::withMessages(['request' => $message]);
-        }
+        Credits::mustHave($project->user_id, Credits::cost($project), $project->version > 0);
         $project->say('you', self::withNote($request, $pictures));
         $project->forceFill(['status' => 'working', 'step' => config('rezai.queue') ? 'queued' : 'design', 'pages' => [], 'error' => null])->save();
         // A change to a failed project must restart the clock even if nothing else differs.
@@ -545,6 +544,6 @@ class RezaiController extends Controller
 
     private function answer(RezaiProject $project, int $status = 200): JsonResponse
     {
-        return response()->json(['data' => $project->present() + ['left_today' => Projects::left($project->user_id), 'paid_left' => AiAllowance::left($project->user_id, 'rezai')]], $status);
+        return response()->json(['data' => $project->present() + ['left_today' => Projects::left($project->user_id), 'paid_left' => Credits::paidLeft($project->user_id)]], $status);
     }
 }

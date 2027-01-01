@@ -13,7 +13,7 @@ class RezaiProject extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['pages' => 'array', 'messages' => 'array', 'version' => 'integer', 'published_version' => 'integer'];
+    protected $casts = ['charge' => 'array', 'pages' => 'array', 'messages' => 'array', 'version' => 'integer', 'published_version' => 'integer'];
 
     /** A build that has said nothing for this long died with the server process. */
     public const STUCK_MINUTES = 17;

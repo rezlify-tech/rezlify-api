@@ -3,6 +3,7 @@
 namespace App\Services\Payments;
 
 use App\Models\AiTopUp;
+use App\Models\RezaiPlan;
 use App\Models\User;
 use App\Support\AiAllowance;
 use Illuminate\Support\Facades\DB;
@@ -50,10 +51,47 @@ class AiTopUpPayments
         return ['topUp' => $topUp, 'url' => $started['url'], 'access_code' => basename((string) parse_url($started['url'], PHP_URL_PATH))];
     }
 
+    /**
+     * Rezlify AI credits: a pack, or a month of the plan.
+     *
+     * @return array{topUp: AiTopUp, url: string, access_code: string}
+     *
+     * @throws PaymentUnavailable
+     */
+    public function startCredits(User $user, string $kind, int $price, int $credits): array
+    {
+        $topUp = $this->record($user, $kind, $price * 100, $credits);
+        $callback = rtrim((string) config('rezai.url'), '/').'/?aitopup='.$topUp->reference;
+
+        try {
+            $started = $this->paystack->initialize($topUp->reference, $topUp->amount, (string) $user->email, $callback, ['purpose' => 'ai_top_up', 'feature' => 'rezai']);
+        } catch (PaymentUnavailable $e) {
+            $topUp->delete();
+
+            throw $e;
+        }
+
+        return ['topUp' => $topUp, 'url' => $started['url'], 'access_code' => basename((string) parse_url($started['url'], PHP_URL_PATH))];
+    }
+
+    /** A payment we are waiting for. $kind is pack, plan (first month) or renewal. */
+    public function record(User $user, string $kind, int $kobo, int $credits): AiTopUp
+    {
+        return AiTopUp::create([
+            'user_id' => $user->id,
+            'feature' => 'rezai',
+            'kind' => $kind,
+            'uses' => $credits,
+            'amount' => $kobo,
+            'reference' => 'AI-'.Str::upper(Str::random(12)),
+            'status' => AiTopUp::PENDING,
+        ]);
+    }
+
     /** Safe to call any number of times. */
     public function sync(AiTopUp $topUp): AiTopUp
     {
-        if ($topUp->status !== AiTopUp::PENDING) {
+        if ($topUp->status === AiTopUp::PAID) {
             return $topUp;
         }
 
@@ -62,7 +100,12 @@ class AiTopUpPayments
             DB::transaction(function () use ($topUp, $seen) {
                 $locked = AiTopUp::whereKey($topUp->id)->lockForUpdate()->first();
                 if ($locked && $locked->status !== AiTopUp::PAID) {
-                    $locked->forceFill(['status' => AiTopUp::PAID, 'paid_at' => now(), 'expires_at' => now()->addHours(24), 'fees' => (int) ($seen['fees'] ?? 0)])->save();
+                    // Tries last a day. Bought credits last a year; the plan's are set when its month is recorded.
+                    $until = $locked->feature === 'rezai' ? now()->addMonths(12) : now()->addHours(24);
+                    $locked->forceFill(['status' => AiTopUp::PAID, 'paid_at' => now(), 'expires_at' => $until, 'fees' => (int) ($seen['fees'] ?? 0)])->save();
+                    if (in_array($locked->kind, ['plan', 'renewal'], true)) {
+                        RezaiPlan::paid($locked, (array) ($seen['authorization'] ?? []));
+                    }
                 }
             });
         }

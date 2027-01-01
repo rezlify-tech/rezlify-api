@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Setting;
 use App\Models\RezaiProject;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,8 +13,10 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     $this->root = sys_get_temp_dir().'/rz-aip-'.uniqid();
     config(['hosting.path' => $this->root.'/live', 'hosting.min_free_bytes' => 0, 'rezai.path' => $this->root.'/drafts',
-        'rezai.model' => 'gemini:test-model', 'rezai.daily_limit' => 3,
+        'rezai.model' => 'gemini:test-model',
         'rezai.keys' => ['gemini' => 'k', 'claude' => null, 'openai' => null, 'mistral' => null, 'groq' => null]]);
+    Setting::set('rezai_free_daily', '3');
+    Setting::set('rezai_cost_new', '1');
     Http::preventStrayRequests();
 });
 
@@ -95,10 +98,11 @@ it('refuses what the model refuses, stops at the daily limit, and says when it i
     $this->actingAs($me)->postJson('/api/me/rezai', ['request' => 'Copy my bank login page'])->assertStatus(202);
     expect(RezaiProject::first()->error)->toBe('We cannot copy a bank.');
 
-    config(['rezai.daily_limit' => 0]);
+    Setting::set('rezai_free_daily', '0');
     $this->postJson('/api/me/rezai', ['request' => 'A website for my salon'])->assertStatus(422);
 
-    config(['rezai.daily_limit' => 3, 'rezai.model' => null]);
+    Setting::set('rezai_free_daily', '3');
+    config(['rezai.model' => null]);
     $this->postJson('/api/me/rezai', ['request' => 'A website for my salon'])->assertStatus(503);
     expect(RezaiProject::count())->toBe(1);
 });

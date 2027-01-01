@@ -51,6 +51,8 @@ Schedule::command('property:check')->dailyAt('09:30')->timezone('Africa/Lagos')-
 Schedule::command('mailing:run')->everyMinute()->withoutOverlapping();
 
 // Event tickets: confirm payments, send refunds and pay organisers.
+// Rezlify AI monthly plans: charge saved cards, and remind those who pay by hand.
+Schedule::command('rezai:renew')->hourly()->withoutOverlapping();
 Schedule::command('eventtickets:run')->everyFiveMinutes()->withoutOverlapping();
 
 Schedule::command('sponsor:remind')->dailyAt('10:00')->timezone('Africa/Lagos');

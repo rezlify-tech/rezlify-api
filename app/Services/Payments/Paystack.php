@@ -98,7 +98,27 @@ class Paystack
             'currency' => (string) $response->json('data.currency', ''),
             // What Paystack charges us for this payment, in kobo.
             'fees' => (int) $response->json('data.fees', 0),
+            // For a card that may be charged again, when the person agreed to a plan.
+            'authorization' => (array) $response->json('data.authorization', []),
         ];
+    }
+
+    /**
+     * Charges a saved card again. What happened is then asked with verify(), never taken from this answer.
+     *
+     * @throws PaymentUnavailable when Paystack could not be reached or refused
+     */
+    public function chargeAuthorization(string $reference, int $amount, string $email, string $code): void
+    {
+        try {
+            $response = $this->http()->post('/transaction/charge_authorization', ['reference' => $reference, 'amount' => $amount, 'email' => $email, 'authorization_code' => $code, 'currency' => 'NGN']);
+        } catch (Throwable $e) {
+            throw new PaymentUnavailable('Could not reach Paystack: '.$e->getMessage(), 0, $e);
+        }
+
+        if (! $response->successful() || ! $response->json('status')) {
+            throw new PaymentUnavailable('Paystack refused the charge: '.($response->json('message') ?? $response->status()));
+        }
     }
 
     /**

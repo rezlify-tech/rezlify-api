@@ -22,18 +22,18 @@ class AiAllowance
         'listing_improve' => 'AI ad improvements',
         'book' => 'AI books',
         'video' => 'AI video scripts',
-        'rezai' => 'Rezlify AI website builds',
+        'rezai' => 'Rezlify AI credits',
     ];
 
-    /** Rezlify AI has its own price: writing a whole website costs far more than the other tries. */
+    /** Rezlify AI sells credits with its own prices: see App\Services\Rezai\Credits. */
     public static function price(string $feature = ''): int
     {
-        return (int) AppSettings::get($feature === 'rezai' ? 'rezai_price_naira' : 'ai_topup_price_naira');
+        return (int) AppSettings::get('ai_topup_price_naira');
     }
 
     public static function pack(string $feature = ''): int
     {
-        return (int) AppSettings::get($feature === 'rezai' ? 'rezai_price_uses' : 'ai_topup_uses');
+        return (int) AppSettings::get('ai_topup_uses');
     }
 
     /** Extra tries can be bought: the admin set a price and card payments are on. */

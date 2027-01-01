@@ -22,6 +22,12 @@ class Emails
 
     /* --------------------------------- orders --------------------------------- */
 
+    /** News about a Rezlify AI monthly plan. */
+    public static function rezaiPlan(\App\Models\User $user, string $subject, string $line): void
+    {
+        self::send($user, new RezlifyEmail('rezai_plan', $subject, $subject, [$line], 'Open Rezlify AI', (string) config('rezai.url')));
+    }
+
     /** Someone filled a form on a website made with Rezlify AI. The words are a stranger's, so nothing in them is made a link. */
     public static function rezaiEnquiry(\App\Models\HostedSite $site, \App\Models\RezaiEnquiry $entry, bool $last): void
     {

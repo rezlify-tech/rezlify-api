@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Setting;
 use App\Jobs\BuildRezaiSite;
 use App\Models\RezaiProject;
 use App\Models\User;
@@ -14,7 +15,9 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->root = sys_get_temp_dir().'/rz-reply-'.uniqid();
-    config(['rezai.path' => $this->root, 'rezai.model' => 'gemini:test-model', 'rezai.keys' => ['gemini' => 'k'], 'rezai.daily_limit' => 5]);
+    config(['rezai.path' => $this->root, 'rezai.model' => 'gemini:test-model', 'rezai.keys' => ['gemini' => 'k']]);
+    Setting::set('rezai_free_daily', '5');
+    Setting::set('rezai_cost_new', '1');
     Http::preventStrayRequests();
 });
 

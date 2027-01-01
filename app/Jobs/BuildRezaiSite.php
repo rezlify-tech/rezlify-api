@@ -92,7 +92,7 @@ class BuildRezaiSite implements ShouldQueue
             }
             $usual = $next === 1 ? 'Your website is ready. Look through it, tell me what to change, or publish it.' : 'Done. I changed what you asked for.';
             $project->say('ai', ($made['note'] ?? '') ?: $usual, ['label' => $made['title'] ?? '', 'version' => $next]);
-            $project->forceFill(['status' => 'ready', 'step' => null, 'error' => null, 'version' => $next])->save();
+            $project->forceFill(['status' => 'ready', 'step' => null, 'error' => null, 'version' => $next, 'charge' => null])->save();
             File::deleteDirectory($project->folder($next - (int) config('rezai.versions_kept')));
         } catch (RezaiProviderProblem|ConnectionException $e) {
             report($e);

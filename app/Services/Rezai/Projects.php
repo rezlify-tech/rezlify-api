@@ -2,59 +2,34 @@
 
 namespace App\Services\Rezai;
 
+use App\Models\RezaiPlan;
 use App\Models\RezaiProject;
 use App\Models\User;
-use App\Support\AiAllowance;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 
 /** The daily free allowance, and clearing up a project's files. */
 class Projects
 {
+    /** Free credits that can still be used today. */
     public static function left(string $userId): int
     {
-        return max(0, (int) config('rezai.daily_limit') - (int) Cache::get(self::key($userId), 0));
+        return Credits::freeLeft($userId);
     }
 
-    public static function spend(string $userId): void
-    {
-        Cache::add(self::key($userId), 0, now()->addDays(2));
-        Cache::increment(self::key($userId));
-    }
-
-    /** Takes a free build while today has one, otherwise a paid one. */
+    /** Takes the credits for this build, and remembers where they came from. */
     public static function charge(RezaiProject $project): void
     {
-        if (self::left($project->user_id) > 0) {
-            Cache::forget(self::paidKey($project->id));
-            self::spend($project->user_id);
-
-            return;
-        }
-        AiAllowance::spend($project->user_id, 'rezai');
-        Cache::put(self::paidKey($project->id), true, now()->addDays(2));
+        $project->forceFill(['charge' => Credits::spend($project->user_id, Credits::cost($project))])->save();
     }
 
-    /** The build failed: whatever it took goes back. */
+    /** The build failed: whatever it took goes back, once. */
     public static function giveBack(RezaiProject $project): void
     {
-        if (Cache::pull(self::paidKey($project->id))) {
-            AiAllowance::giveBack($project->user_id, 'rezai');
-        } else {
-            self::refund($project->user_id);
-        }
-    }
-
-    private static function paidKey(string $projectId): string
-    {
-        return 'rezai:paid:'.$projectId;
-    }
-
-    /** A build that failed does not count. */
-    public static function refund(string $userId): void
-    {
-        if ((int) Cache::get(self::key($userId), 0) > 0) {
-            Cache::decrement(self::key($userId));
+        $taken = $project->charge;
+        if ($taken) {
+            Credits::refund($project->user_id, $taken);
+            $project->forceFill(['charge' => null])->save();
         }
     }
 
@@ -88,6 +63,8 @@ class Projects
     {
         RezaiProject::query()->where('user_id', $user->id)->get()->each(fn (RezaiProject $p) => self::delete($p));
         Pictures::forget($user->id);
+        // No more charges for a closed account.
+        RezaiPlan::query()->where('user_id', $user->id)->delete();
     }
 
     private static function key(string $userId): string

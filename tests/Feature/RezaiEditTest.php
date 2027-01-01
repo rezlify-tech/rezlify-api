@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Setting;
 use App\Models\RezaiProject;
 use App\Models\User;
 use App\Services\Rezai\Pictures;
@@ -13,7 +14,9 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->root = sys_get_temp_dir().'/rz-edit-'.uniqid();
-    config(['rezai.path' => $this->root, 'rezai.daily_limit' => 5]);
+    config(['rezai.path' => $this->root]);
+    Setting::set('rezai_free_daily', '5');
+    Setting::set('rezai_cost_new', '1');
     Sanctum::actingAs($this->user = User::factory()->create());
     $this->project = RezaiProject::create(['user_id' => $this->user->id, 'title' => 'Salon', 'preview_token' => str_repeat('a', 40), 'status' => 'ready', 'version' => 1, 'messages' => []]);
     File::ensureDirectoryExists($this->project->folder(1).'/images');

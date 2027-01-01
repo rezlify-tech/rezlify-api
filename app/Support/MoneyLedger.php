@@ -160,7 +160,7 @@ class MoneyLedger
             [['flyer_mark_payments'], self::purchase('flyer', "'Rezlify mark removed: ' || p.title", 'flyer_mark_payments p')],
             [['property_fee_payments'], self::purchase('publishing', "'Property posting: ' || p.title", 'property_fee_payments p')],
             [['sponsor_payments'], self::purchase('publishing', "'Sponsored ad: ' || p.title", 'sponsor_payments p WHERE p.amount > 0')],
-            [['ai_top_ups'], self::purchase('ai', "'Extra AI tries'", 'ai_top_ups p')],
+            [['ai_top_ups'], self::purchase('ai', "CASE WHEN p.feature = 'rezai' THEN 'Rezlify AI credits' ELSE 'Extra AI tries' END", 'ai_top_ups p')],
             [['site_gallery_purchases'], self::purchase('photos', "'Photo gallery: ' || p.photos || ' photos'", 'site_gallery_purchases p')],
             [['site_payments', 'sites'], self::transfer('website_fee', 's.user_id', "'Website: ' || COALESCE(s.name, 'your website')",
                 "'paid'", 'site_payments t JOIN sites s ON s.id = t.site_id')],
