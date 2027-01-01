@@ -7,16 +7,24 @@ use App\Services\Rezai\Projects;
 use App\Services\Rezai\RezaiProblem;
 use App\Services\Rezai\RezaiProviderProblem;
 use App\Services\Rezai\SiteBuilder;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Throwable;
 
 /** Writes (or changes) one website, saying which page it is on as it goes. */
-class BuildRezaiSite
+class BuildRezaiSite implements ShouldQueue
 {
-    use Dispatchable;
+    use Dispatchable, InteractsWithQueue, Queueable;
+
+    /** One go only: a build that died is reported to the person, not quietly run again at their cost. */
+    public int $tries = 1;
+
+    public int $timeout = 900;
 
     public function __construct(public string $projectId, public string $request) {}
 
@@ -28,6 +36,9 @@ class BuildRezaiSite
         }
         @set_time_limit(0);
         ignore_user_abort(true);
+        // It has left the queue and the build has started.
+        $project->forceFill(['step' => 'design'])->save();
+        $project->touch();
 
         $from = $project->version > 0 ? $project->folder($project->version) : null;
         $next = $project->version + 1;
@@ -55,12 +66,21 @@ class BuildRezaiSite
             File::deleteDirectory($project->folder($next - (int) config('rezai.versions_kept')));
         } catch (RezaiProviderProblem|ConnectionException $e) {
             report($e);
-            $this->fail($project, 'The builder is busy right now. Please try again in a few minutes.');
+            $this->giveUp($project, 'The builder is busy right now. Please try again in a few minutes.');
         } catch (RezaiProblem $e) {
-            $this->fail($project, $e->getMessage());
+            $this->giveUp($project, $e->getMessage());
         } catch (Throwable $e) {
             report($e);
-            $this->fail($project, 'The website could not be built. Please try again.');
+            $this->giveUp($project, 'The website could not be built. Please try again.');
+        }
+    }
+
+    /** The worker stopped the build: it ran too long, or the server restarted under it. */
+    public function failed(?Throwable $e): void
+    {
+        $project = RezaiProject::find($this->projectId);
+        if ($project && $project->status === 'working') {
+            $this->giveUp($project, 'The build stopped before it finished. Please try again.');
         }
     }
 
@@ -78,7 +98,7 @@ class BuildRezaiSite
         }
     }
 
-    private function fail(RezaiProject $project, string $message): void
+    private function giveUp(RezaiProject $project, string $message): void
     {
         File::deleteDirectory($project->folder($project->version + 1));
         Projects::refund($project->user_id);

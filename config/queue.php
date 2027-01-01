@@ -35,6 +35,15 @@ return [
             'driver' => 'sync',
         ],
 
+        // Rezlify AI builds take minutes, so another worker must not pick one up again while it is still running.
+        'rezai' => [
+            'driver' => 'database',
+            'table' => 'jobs',
+            'queue' => 'rezai',
+            'retry_after' => 1000,
+            'after_commit' => false,
+        ],
+
         'database' => [
             'driver' => 'database',
             'connection' => env('DB_QUEUE_CONNECTION'),

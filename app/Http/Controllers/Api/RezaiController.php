@@ -54,7 +54,7 @@ class RezaiController extends Controller
 
             return $project;
         });
-        BuildRezaiSite::dispatchAfterResponse($project->id, $data['request']);
+        $this->start($project, $data['request']);
 
         return $this->answer($project, 202);
     }
@@ -71,7 +71,7 @@ class RezaiController extends Controller
 
             return $project;
         });
-        BuildRezaiSite::dispatchAfterResponse($project->id, $data['request']);
+        $this->start($project, $data['request']);
 
         return $this->answer($project, 202);
     }
@@ -170,6 +170,16 @@ class RezaiController extends Controller
         return $response;
     }
 
+    /** With a worker running, the build happens there. Without one, after this request has been answered. */
+    private function start(RezaiProject $project, string $request): void
+    {
+        if (config('rezai.queue')) {
+            BuildRezaiSite::dispatch($project->id, $request)->onConnection('rezai');
+        } else {
+            BuildRezaiSite::dispatchAfterResponse($project->id, $request);
+        }
+    }
+
     private function begin(RezaiProject $project, string $request): void
     {
         abort_unless(in_array(Str::before((string) config('rezai.model'), ':'), Llm::providers(), true), 503, 'Rezlify AI is not switched on yet.');
@@ -177,7 +187,7 @@ class RezaiController extends Controller
             throw ValidationException::withMessages(['request' => "You have used today's free builds. Please come back tomorrow."]);
         }
         $project->say('you', $request);
-        $project->forceFill(['status' => 'working', 'step' => 'design', 'pages' => [], 'error' => null])->save();
+        $project->forceFill(['status' => 'working', 'step' => config('rezai.queue') ? 'queued' : 'design', 'pages' => [], 'error' => null])->save();
         // A change to a failed project must restart the clock even if nothing else differs.
         $project->touch();
         Projects::spend($project->user_id);
@@ -187,8 +197,8 @@ class RezaiController extends Controller
     private function oneAtATime(string $user, \Closure $work): RezaiProject
     {
         return Cache::lock('rezai:start:'.$user, 20)->block(5, function () use ($user, $work) {
-            $busy = RezaiProject::query()->where('user_id', $user)->where('status', 'working')
-                ->where('updated_at', '>=', now()->subMinutes(RezaiProject::STUCK_MINUTES))->exists();
+            $busy = RezaiProject::query()->where('user_id', $user)->where('status', 'working')->get()
+                ->contains(fn (RezaiProject $p) => $p->present()['status'] === 'working');
             if ($busy) {
                 throw ValidationException::withMessages(['request' => 'Wait for the website that is being built to finish.']);
             }

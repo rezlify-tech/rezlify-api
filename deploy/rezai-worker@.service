@@ -1,0 +1,16 @@
+[Unit]
+Description=Rezlify AI build worker %i
+After=network.target postgresql.service
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/rezlify-api
+ExecStart=/usr/bin/php8.4 artisan queue:work rezai --queue=rezai --sleep=1 --tries=1 --timeout=900 --memory=256 --max-time=3600
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=960
+
+[Install]
+WantedBy=multi-user.target

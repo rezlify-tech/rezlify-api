@@ -16,7 +16,10 @@ class RezaiProject extends Model
     protected $casts = ['pages' => 'array', 'messages' => 'array', 'version' => 'integer', 'published_version' => 'integer'];
 
     /** A build that has said nothing for this long died with the server process. */
-    public const STUCK_MINUTES = 12;
+    public const STUCK_MINUTES = 17;
+
+    /** One still waiting for a free worker is given longer. */
+    public const QUEUED_MINUTES = 45;
 
     public function site(): BelongsTo
     {
@@ -36,14 +39,15 @@ class RezaiProject extends Model
     /** @return array<string, mixed> */
     public function present(): array
     {
-        $stuck = $this->status === 'working' && $this->updated_at?->lt(now()->subMinutes(self::STUCK_MINUTES));
+        $minutes = $this->step === 'queued' ? self::QUEUED_MINUTES : self::STUCK_MINUTES;
+        $stuck = $this->status === 'working' && $this->updated_at?->lt(now()->subMinutes($minutes));
         $site = $this->site;
 
         return [
             'id' => $this->id,
             'title' => $this->title,
             'status' => $stuck ? 'failed' : $this->status,
-            'step' => $stuck ? null : $this->step,
+            'step' => $stuck ? null : ($this->step === 'queued' ? 'design' : $this->step),
             'pages' => $this->pages ?? [],
             'messages' => $this->messages ?? [],
             'error' => $stuck ? 'The build stopped before it finished. Please try again.' : $this->error,

@@ -13,6 +13,8 @@ return [
     ],
     'max_output_tokens' => (int) env('REZAI_MAX_OUTPUT_TOKENS', 48000),
     'timeout' => 600,
+    // true once the rezai-worker service runs on the server (see deploy/rezai-worker@.service).
+    'queue' => (bool) env('REZAI_QUEUE', false),
     // How hard Gemini thinks before writing: low, medium or high. Empty leaves it to the model.
     'thinking' => env('REZAI_THINKING'),
     // A change to a finished website is a smaller job, so it starts writing much sooner.

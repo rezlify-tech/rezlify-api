@@ -3,6 +3,7 @@
 use App\Models\RezaiProject;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 
@@ -148,4 +149,35 @@ it('asks for the whole file when a small edit does not fit', function () {
     $project = RezaiProject::findOrFail($id);
     expect($project->version)->toBe(2)->and(File::get($project->folder(2).'/index.html'))->toContain('Welcome');
     Http::assertSentCount(3);
+});
+
+it('hands the build to the worker, which finishes it', function () {
+    config(['rezai.queue' => true]);
+    $me = User::factory()->create(['email_verified_at' => now()]);
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::response(rezaiStream(['index.html' => '<title>Sela Studio</title><h1>Hello</h1>']))]);
+
+    $id = $this->actingAs($me)->postJson('/api/me/rezai', ['request' => 'A website for my salon'])
+        ->assertStatus(202)->assertJsonPath('data.status', 'working')->assertJsonPath('data.step', 'design')->json('data.id');
+    expect(DB::table('jobs')->where('queue', 'rezai')->count())->toBe(1);
+    Http::assertNothingSent();
+
+    // Waiting in line for a long while is not the same as a build that died, and still blocks a second one.
+    $this->travel(30)->minutes();
+    $this->getJson("/api/me/rezai/{$id}")->assertJsonPath('data.status', 'working');
+    $this->postJson('/api/me/rezai', ['request' => 'Another website please'])->assertStatus(422);
+
+    $this->artisan('queue:work', ['connection' => 'rezai', '--queue' => 'rezai', '--once' => true]);
+    $this->getJson("/api/me/rezai/{$id}")->assertJsonPath('data.status', 'ready')->assertJsonPath('data.version', 1);
+    expect(DB::table('jobs')->count())->toBe(0);
+});
+
+it('tells the person and gives the build back when the worker stops it', function () {
+    config(['rezai.queue' => true]);
+    $me = User::factory()->create(['email_verified_at' => now()]);
+    $id = $this->actingAs($me)->postJson('/api/me/rezai', ['request' => 'A website for my salon'])->assertStatus(202)->json('data.id');
+
+    (new App\Jobs\BuildRezaiSite($id, 'A website for my salon'))->failed(new RuntimeException('timed out'));
+
+    $this->getJson("/api/me/rezai/{$id}")->assertJsonPath('data.status', 'failed')->assertJsonPath('data.left_today', 3)
+        ->assertJsonPath('data.error', 'The build stopped before it finished. Please try again.');
 });
