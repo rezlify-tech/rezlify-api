@@ -2,6 +2,7 @@
 
 namespace App\Services\Rezai;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -45,6 +46,26 @@ class Llm
      */
     public static function write(string $model, string $system, string $prompt, ?\Closure $onText = null, ?string $thinking = null, array $images = []): array
     {
+        $second = (string) config('rezai.fallback');
+        [$provider, $name] = array_pad(explode(':', $second, 2), 2, '');
+        // Only the builder's own model has a stand-in: one named by hand is tried as asked.
+        if ($name === '' || $second === $model || $model !== config('rezai.model') || ! in_array($provider, self::providers(), true)) {
+            return self::once($model, $system, $prompt, $onText, $thinking, $images);
+        }
+
+        try {
+            return self::once($model, $system, $prompt, $onText, $thinking, $images, (int) config('rezai.patience'));
+        } catch (RezaiProviderProblem|ConnectionException $e) {
+            // Busy, out of quota or silent. Logged, then the second model does the work.
+            report($e);
+
+            return self::once($second, $system, $prompt, $onText, $thinking, $images);
+        }
+    }
+
+    /** @param  int  $patience  seconds of silence after which we stop waiting; 0 waits the full time */
+    private static function once(string $model, string $system, string $prompt, ?\Closure $onText, ?string $thinking, array $images, int $patience = 0): array
+    {
         [$provider, $name] = array_pad(explode(':', $model, 2), 2, '');
         if (! in_array($provider, self::providers(), true) || $name === '') {
             throw new RezaiProblem('Choose a model as provider:model. Providers with a key: '.(implode(', ', self::providers()) ?: 'none').'.');
@@ -60,18 +81,18 @@ class Llm
                 ])->all()]]],
                 'generationConfig' => ['maxOutputTokens' => $max],
             ];
-            if ($thinking && preg_match('/^gemini-([3-9]|\d\d)/', $name)) {
+            if ($thinking && preg_match('/^gemini-([3-9]|\d\d|helium)/', $name)) {
                 $body['generationConfig']['thinkingConfig'] = ['thinkingLevel' => $thinking];
             }
             if ($onText) {
-                return self::stream($url.':streamGenerateContent?alt=sse', $body, $onText);
+                return self::stream($url.':streamGenerateContent?alt=sse', $body, $onText, $patience);
             }
-            $res = self::ok(self::http($provider)->post($url.':generateContent', $body), $provider);
+            $res = self::ok(self::http($provider, $patience)->post($url.':generateContent', $body), $provider);
             $text = collect($res->json('candidates.0.content.parts', []))->reject(fn ($p) => ! empty($p['thought']))->pluck('text')->implode('');
             $cut = $res->json('candidates.0.finishReason') === 'MAX_TOKENS';
             $used = [(int) $res->json('usageMetadata.promptTokenCount'), (int) $res->json('usageMetadata.candidatesTokenCount') + (int) $res->json('usageMetadata.thoughtsTokenCount')];
         } elseif ($provider === 'claude') {
-            $res = self::ok(self::http($provider)->post('https://api.anthropic.com/v1/messages', [
+            $res = self::ok(self::http($provider, $patience)->post('https://api.anthropic.com/v1/messages', [
                 'model' => $name,
                 'max_tokens' => $max,
                 'system' => $system,
@@ -84,7 +105,7 @@ class Llm
             $used = [(int) $res->json('usage.input_tokens'), (int) $res->json('usage.output_tokens')];
         } else {
             $limit = $provider === 'openai' ? 'max_completion_tokens' : 'max_tokens';
-            $res = self::ok(self::http($provider)->post(self::base($provider).'/chat/completions', [
+            $res = self::ok(self::http($provider, $patience)->post(self::base($provider).'/chat/completions', [
                 'model' => $name,
                 $limit => $max,
                 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $images === [] ? $prompt : [['type' => 'text', 'text' => $prompt], ...collect($images)->flatMap(fn ($i) => [
@@ -114,7 +135,7 @@ class Llm
      *
      * @return array{text: string, input: int, output: int}
      */
-    private static function stream(string $url, array $body, \Closure $onText): array
+    private static function stream(string $url, array $body, \Closure $onText, int $patience = 0): array
     {
         $start = ['buffer' => '', 'text' => '', 'finish' => null, 'input' => 0, 'output' => 0];
         $live = $start;
@@ -127,7 +148,7 @@ class Llm
             }
         });
 
-        $res = self::ok(self::http('gemini')->sink($file)->post($url, $body), 'gemini');
+        $res = self::ok(self::http('gemini', $patience)->sink($file)->post($url, $body), 'gemini');
 
         // The whole answer once more, so the result never depends on how it was cut into pieces.
         $got = $start;
@@ -165,10 +186,14 @@ class Llm
         return self::OPENAI_LIKE[$provider] ?? throw new RezaiProblem("Unknown provider: {$provider}.");
     }
 
-    private static function http(string $provider): PendingRequest
+    private static function http(string $provider, int $patience = 0): PendingRequest
     {
         $key = (string) config("rezai.keys.{$provider}");
         $http = Http::timeout((int) config('rezai.timeout'))->acceptJson();
+        if ($patience > 0) {
+            // Gives up when nothing at all has arrived for this long.
+            $http = $http->withOptions(['curl' => [CURLOPT_LOW_SPEED_LIMIT => 1, CURLOPT_LOW_SPEED_TIME => $patience]]);
+        }
 
         return match ($provider) {
             'gemini' => $http->withHeaders(['x-goog-api-key' => $key]),

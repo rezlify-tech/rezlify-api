@@ -13,6 +13,10 @@ return [
     ],
     // Where people use it: Paystack sends them back here.
     'url' => env('REZAI_URL', 'https://ai.rezlify.com'),
+    // Used when the model above is busy, out of quota or silent. Empty means no second try.
+    'fallback' => env('REZAI_FALLBACK_MODEL'),
+    // Seconds of silence before the first model is given up on.
+    'patience' => (int) env('REZAI_PATIENCE', 180),
     'max_output_tokens' => (int) env('REZAI_MAX_OUTPUT_TOKENS', 48000),
     'timeout' => 600,
     // true once the rezai-worker service runs on the server (see deploy/rezai-worker@.service).
