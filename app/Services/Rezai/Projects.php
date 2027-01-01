@@ -58,6 +58,25 @@ class Projects
         }
     }
 
+    public static function plansLeft(string $userId): int
+    {
+        return max(0, (int) config('rezai.daily_plans') - (int) Cache::get(self::key($userId).':plans', 0));
+    }
+
+    public static function planSpend(string $userId): void
+    {
+        Cache::add(self::key($userId).':plans', 0, now()->addDays(2));
+        Cache::increment(self::key($userId).':plans');
+    }
+
+    /** A plan that failed does not count. */
+    public static function planRefund(string $userId): void
+    {
+        if ((int) Cache::get(self::key($userId).':plans', 0) > 0) {
+            Cache::decrement(self::key($userId).':plans');
+        }
+    }
+
     public static function delete(RezaiProject $project): void
     {
         File::deleteDirectory($project->folder());

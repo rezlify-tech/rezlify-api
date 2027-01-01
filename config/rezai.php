@@ -30,4 +30,6 @@ return [
     // Free while there is no payment yet: builds and changes a person can ask for in a day.
     'daily_limit' => (int) env('REZAI_DAILY_LIMIT', 10),
     'projects_per_user' => 20,
+    // Plans a person can ask for in a day. A plan builds nothing and costs no build.
+    'daily_plans' => (int) env('REZAI_DAILY_PLANS', 15),
 ];

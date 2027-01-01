@@ -28,7 +28,13 @@ class BuildRezaiSite implements ShouldQueue
     public int $timeout = 900;
 
     /** @param  list<array{role: string, id: string}>  $pictures */
-    public function __construct(public string $projectId, public string $request, public array $pictures = []) {}
+    public function __construct(public string $projectId, public string $request, public array $pictures = [], ?string $brief = null)
+    {
+        $this->brief = $brief;
+    }
+
+    /** What the builder reads, when it is more than the message in the chat: an approved plan and what led to it. */
+    public ?string $brief = null;
 
     /** The person's message this build answers, to tell when it has been stopped or replaced. */
     private ?array $asked = null;
@@ -60,7 +66,7 @@ class BuildRezaiSite implements ShouldQueue
                 ->map(fn (array $p) => ['role' => $p['role'], 'path' => Pictures::find($project->user_id, $p['id'])])
                 ->filter(fn (array $p) => $p['path'] !== null)->values()->all();
             $theirs = $from ? array_map(fn ($f) => 'images/'.basename($f), glob($from.'/images/own-*') ?: []) : [];
-            $made = SiteBuilder::build($this->request, (string) config('rezai.model'), $from ? SiteBuilder::open($from) : [], fn (string $soFar) => $this->progress($project, $soFar), $pictures, $theirs);
+            $made = SiteBuilder::build($this->brief ?? $this->request, (string) config('rezai.model'), $from ? SiteBuilder::open($from) : [], fn (string $soFar) => $this->progress($project, $soFar), $pictures, $theirs);
 
             if ($this->overtaken($project)) {
                 $this->discard($project, $next);

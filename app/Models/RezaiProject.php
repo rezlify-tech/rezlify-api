@@ -62,6 +62,21 @@ class RezaiProject extends Model
         return array_values($pages);
     }
 
+    /** @return array<string, mixed>|null the plan waiting to be approved: no build has happened since it was written */
+    public function pendingPlan(): ?array
+    {
+        foreach (array_reverse($this->messages ?? []) as $message) {
+            if (($message['kind'] ?? '') === 'proposal') {
+                return $message;
+            }
+            if (isset($message['version']) && ($message['kind'] ?? '') !== 'edit') {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
     /** @return array<string, mixed> */
     public function present(): array
     {
@@ -77,7 +92,8 @@ class RezaiProject extends Model
             'pages' => $this->pages ?? [],
             'site_pages' => $this->sitePages(),
             'photos' => $this->photos($this->status === 'working' && ! $stuck),
-            'messages' => $this->messages ?? [],
+            'messages' => array_map(fn (array $m) => array_diff_key($m, ['brief' => 1, 'pictures' => 1]), $this->messages ?? []),
+            'plan_open' => $this->status !== 'working' && $this->pendingPlan() !== null,
             'error' => $stuck ? 'The build stopped before it finished. Please try again.' : $this->error,
             'version' => $this->version,
             'can_undo' => $this->version > 1 && is_dir($this->folder($this->version - 1)),

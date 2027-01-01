@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\BuildRezaiSite;
+use App\Jobs\PlanRezaiSite;
 use App\Models\HostedSite;
 use App\Models\RezaiProject;
 use App\Services\Hosting\Hosting;
@@ -105,6 +106,10 @@ class RezaiController extends Controller
         $user = $request->user()->id;
         $pictures = $this->pictures($request);
 
+        if ($request->boolean('plan')) {
+            return $this->planNew($user, $data['request'], $pictures);
+        }
+
         $project = $this->oneAtATime($user, function () use ($user, $data, $pictures) {
             if (RezaiProject::query()->where('user_id', $user)->count() >= config('rezai.projects_per_user')) {
                 throw ValidationException::withMessages(['request' => 'You have '.config('rezai.projects_per_user').' websites here. Delete one to start another.']);
@@ -126,6 +131,15 @@ class RezaiController extends Controller
         $user = $request->user()->id;
         $pictures = $this->pictures($request);
 
+        $before = $this->mine($request, $id);
+        if ($request->boolean('plan')) {
+            return $this->planChange($request, $id, $data['request'], $pictures);
+        }
+        // Nothing is built yet, so what they say now is added to the plan they were shown.
+        if ($before->version < 1 && $before->pendingPlan() !== null) {
+            return $this->buildPlan($request, $id, $data['request'], $pictures);
+        }
+
         $project = $this->oneAtATime($user, function () use ($request, $id, $data, $pictures) {
             $project = $this->mine($request, $id);
             $this->begin($project, $data['request'], $pictures);
@@ -144,6 +158,14 @@ class RezaiController extends Controller
         if ($project->present()['status'] !== 'working') {
             return $this->answer($project);
         }
+        if ($project->step === 'plan') {
+            Projects::planRefund($project->user_id);
+            $message = 'You stopped this. No plan was written.';
+            $project->say('ai', $message);
+            $project->forceFill(['status' => 'failed', 'step' => null, 'error' => $message])->save();
+
+            return $this->answer($project);
+        }
         // Only one still waiting for its turn has cost nothing.
         $waiting = $project->step === 'queued';
         if ($waiting) {
@@ -154,6 +176,101 @@ class RezaiController extends Controller
         $project->forceFill(['status' => 'failed', 'step' => null, 'error' => $message])->save();
 
         return $this->answer($project);
+    }
+
+    /** POST /api/me/rezai/{id}/build: they approve the plan. */
+    public function build(Request $request, string $id): JsonResponse
+    {
+        return $this->buildPlan($request, $id, null, []);
+    }
+
+    private function buildPlan(Request $request, string $id, ?string $also, array $pictures): JsonResponse
+    {
+        $user = $request->user()->id;
+        $said = $also ?? 'Build this plan.';
+
+        $all = [];
+        $brief = '';
+        $project = $this->oneAtATime($user, function () use ($request, $id, $also, $said, $pictures, &$all, &$brief) {
+            $project = $this->mine($request, $id);
+            $plan = $project->pendingPlan();
+            if ($plan === null) {
+                throw ValidationException::withMessages(['request' => 'There is no plan waiting to be built.']);
+            }
+            $all = $this->stillThere($project->user_id, [...($plan['pictures'] ?? []), ...$pictures]);
+            $brief = $plan['brief'].($also === null ? '' : "\nAlso: ".$also)."\n\nThe owner approved this plan. Follow it:\n".$plan['text'];
+            $this->begin($project, $said, $pictures);
+
+            return $project;
+        });
+        if (config('rezai.queue')) {
+            BuildRezaiSite::dispatch($project->id, $said, $all, $brief)->onConnection('rezai');
+        } else {
+            BuildRezaiSite::dispatchAfterResponse($project->id, $said, $all, $brief);
+        }
+
+        return $this->answer($project, 202);
+    }
+
+    private function planNew(string $user, string $asked, array $pictures): JsonResponse
+    {
+        $project = $this->oneAtATime($user, function () use ($user, $asked, $pictures) {
+            if (RezaiProject::query()->where('user_id', $user)->count() >= config('rezai.projects_per_user')) {
+                throw ValidationException::withMessages(['request' => 'You have '.config('rezai.projects_per_user').' websites here. Delete one to start another.']);
+            }
+            $project = new RezaiProject(['user_id' => $user, 'title' => Str::limit(Str::squish($asked), 60, '…'), 'preview_token' => Str::random(40)]);
+            $this->beginPlan($project, $asked, $pictures);
+
+            return $project;
+        });
+        $this->startPlan($project, $asked, $asked, null, $pictures);
+
+        return $this->answer($project, 202);
+    }
+
+    private function planChange(Request $request, string $id, string $asked, array $pictures): JsonResponse
+    {
+        $user = $request->user()->id;
+        $project = $this->oneAtATime($user, function () use ($request, $id, $asked, $pictures) {
+            $project = $this->mine($request, $id);
+            $this->beginPlan($project, $asked, $pictures);
+
+            return $project;
+        });
+        // Asked while a plan is waiting: that plan is being changed, not a new one started.
+        $old = $project->pendingPlan();
+        $brief = $old ? $old['brief']."\nAlso: ".$asked : $asked;
+        $all = $this->stillThere($user, [...($old['pictures'] ?? []), ...$pictures]);
+        $this->startPlan($project, $asked, $brief, $old['text'] ?? null, $all);
+
+        return $this->answer($project, 202);
+    }
+
+    private function beginPlan(RezaiProject $project, string $asked, array $pictures): void
+    {
+        abort_unless(in_array(Str::before((string) config('rezai.model'), ':'), Llm::providers(), true), 503, 'Rezlify AI is not switched on yet.');
+        if (Projects::plansLeft($project->user_id) < 1) {
+            throw ValidationException::withMessages(['request' => "You have used today's plans. Switch to Build, or come back tomorrow."]);
+        }
+        $project->say('you', self::withNote($asked, $pictures));
+        $project->forceFill(['status' => 'working', 'step' => 'plan', 'pages' => [], 'error' => null])->save();
+        $project->touch();
+        Projects::planSpend($project->user_id);
+    }
+
+    private function startPlan(RezaiProject $project, string $asked, string $brief, ?string $previous, array $pictures): void
+    {
+        if (config('rezai.queue')) {
+            PlanRezaiSite::dispatch($project->id, $asked, $brief, $previous, $pictures)->onConnection('rezai');
+        } else {
+            PlanRezaiSite::dispatchAfterResponse($project->id, $asked, $brief, $previous, $pictures);
+        }
+    }
+
+    /** Pictures are cleared after two days; a plan approved later is built without them. */
+    private function stillThere(string $user, array $pictures): array
+    {
+        return array_values(array_filter($pictures, fn (array $p) => Pictures::find($user, $p['id']) !== null));
     }
 
     /** Goes back one version. */
