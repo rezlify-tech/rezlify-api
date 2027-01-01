@@ -10,6 +10,7 @@ use App\Services\Hosting\Hosting;
 use App\Services\Rezai\Llm;
 use App\Services\Rezai\Pictures;
 use App\Services\Rezai\RezaiProblem;
+use App\Services\Rezai\VisualEdit;
 use App\Services\Rezai\Projects;
 use App\Support\AiAllowance;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -169,6 +170,94 @@ class RezaiController extends Controller
         return $this->answer($project);
     }
 
+    /** POST /api/me/rezai/{id}/edit: they changed a word or a picture themselves. It costs no build. */
+    public function edit(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate([
+            'page' => ['required', 'string', 'max:80'],
+            'kind' => ['required', 'in:text,image'],
+            'index' => ['required', 'integer', 'min:0', 'max:5000'],
+            'was' => ['required', 'string', 'max:3000'],
+            'text' => ['required_if:kind,text', 'string', 'max:1500'],
+            'photo' => ['required_if:kind,image', 'string'],
+            'everywhere' => ['sometimes', 'boolean'],
+        ], ['text.required_if' => 'Type the new words.']);
+        $user = $request->user()->id;
+
+        return Cache::lock('rezai:edit:'.$user, 20)->block(5, function () use ($request, $id, $data, $user) {
+            $project = $this->mine($request, $id);
+            $this->notBusy($project);
+            if (! in_array($data['page'], $project->sitePages(), true)) {
+                throw ValidationException::withMessages(['request' => 'That page is not on the website.']);
+            }
+            $own = null;
+            if ($data['kind'] === 'image') {
+                $own = Pictures::find($user, $data['photo']);
+                if ($own === null) {
+                    throw ValidationException::withMessages(['request' => 'That picture is no longer there. Choose it again.']);
+                }
+            }
+            $value = $own === null ? $data['text'] : Pictures::name($own);
+            if ($own === null && VisualEdit::plain(htmlspecialchars($value, ENT_NOQUOTES)) === '') {
+                throw ValidationException::withMessages(['request' => 'Type the new words.']);
+            }
+
+            try {
+                $this->rewrite($project, $data, $value, $own);
+            } catch (RezaiProblem $e) {
+                throw ValidationException::withMessages(['request' => $e->getMessage()]);
+            }
+
+            return $this->answer($project);
+        });
+    }
+
+    private function rewrite(RezaiProject $project, array $data, string $value, ?string $own): void
+    {
+        $image = $data['kind'] === 'image';
+        $html = File::get($project->folder($project->version).'/'.$data['page']);
+        $changed = $image
+            ? VisualEdit::image($html, (int) $data['index'], $data['was'], $value)
+            : VisualEdit::text($html, (int) $data['index'], $data['was'], $value);
+        if ($changed === null) {
+            throw new RezaiProblem('The page has changed since you tapped it. Tap it again.');
+        }
+
+        // Changes made by hand one after another are one version, so they do not push out the older ones.
+        $messages = $project->messages ?? [];
+        $last = end($messages) ?: [];
+        $more = ($last['kind'] ?? '') === 'edit' && ($last['version'] ?? 0) === $project->version && $project->published_version !== $project->version;
+        $next = $more ? $project->version : $project->version + 1;
+        if (! $more) {
+            File::deleteDirectory($project->folder($next));
+            File::copyDirectory($project->folder($project->version), $project->folder($next));
+        }
+        $folder = $project->folder($next);
+        if ($own !== null) {
+            File::ensureDirectoryExists($folder.'/images', 0755);
+            File::copy($own, $folder.'/'.$value);
+        }
+        File::put($folder.'/'.$data['page'], $changed);
+        if ($data['everywhere'] ?? false) {
+            foreach (File::glob($folder.'/*.html') as $file) {
+                if (basename($file) !== $data['page']) {
+                    $other = File::get($file);
+                    File::put($file, $image ? VisualEdit::everyImage($other, $data['was'], $value) : VisualEdit::everyText($other, $data['was'], $value));
+                }
+            }
+        }
+
+        $count = $more ? ($last['count'] ?? 1) + 1 : 1;
+        if ($more) {
+            array_pop($messages);
+            $project->messages = $messages;
+        }
+        $project->say('ai', $count === 1 ? 'You changed 1 thing yourself.' : "You changed {$count} things yourself.", ['kind' => 'edit', 'count' => $count, 'label' => 'Your own changes', 'version' => $next]);
+        $project->forceFill(['status' => 'ready', 'step' => null, 'error' => null, 'version' => $next])->save();
+        $project->touch();
+        File::deleteDirectory($project->folder($next - (int) config('rezai.versions_kept')));
+    }
+
     /** Puts the website at name.sites.rezlify.com, or updates it there. */
     public function publish(Request $request, string $id): JsonResponse
     {
@@ -227,7 +316,7 @@ class RezaiController extends Controller
      * An unpublished website's file. The pages were written by AI from a stranger's words, and this is the API's own
      * address, so the browser is told to treat them as belonging to nowhere (sandbox without same-origin).
      */
-    public function preview(string $token, string $path): BinaryFileResponse
+    public function preview(string $token, string $path): \Symfony\Component\HttpFoundation\Response
     {
         $project = RezaiProject::query()->where('preview_token', $token)->firstOrFail();
         $version = $project->version;
@@ -243,13 +332,23 @@ class RezaiController extends Controller
         $type = ['html' => 'text/html; charset=utf-8', 'css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8',
             'svg' => 'image/svg+xml', 'json' => 'application/json', 'txt' => 'text/plain; charset=utf-8', 'jpg' => 'image/jpeg', 'png' => 'image/png'][pathinfo($file, PATHINFO_EXTENSION)];
 
-        $response = response()->file($file, [
+        // While they edit by hand, the page also says what was tapped.
+        $editing = request()->boolean('edit') && str_ends_with($file, '.html');
+        if ($editing) {
+            try {
+                $marked = VisualEdit::mark(File::get($file));
+            } catch (RezaiProblem) {
+                $editing = false;
+            }
+        }
+        $headers = [
             'Content-Type' => $type,
             'Content-Security-Policy' => 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox; frame-ancestors https://*.rezlify.com http://localhost:3000',
             'X-Content-Type-Options' => 'nosniff',
             'X-Robots-Tag' => 'noindex, nofollow',
             'Referrer-Policy' => 'no-referrer',
-        ]);
+        ];
+        $response = $editing ? response($marked, 200, $headers) : response()->file($file, $headers);
         $response->headers->set('Cache-Control', 'no-store, private');
 
         return $response;
