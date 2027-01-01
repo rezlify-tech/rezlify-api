@@ -68,6 +68,7 @@ class Projects
     public static function forget(User $user): void
     {
         RezaiProject::query()->where('user_id', $user->id)->get()->each(fn (RezaiProject $p) => self::delete($p));
+        Pictures::forget($user->id);
     }
 
     private static function key(string $userId): string

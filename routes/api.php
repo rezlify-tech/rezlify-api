@@ -198,7 +198,7 @@ Route::post('/events/{slug}/orders/{reference}/check', [\App\Http\Controllers\Ap
 // The organiser.
 // An unpublished Rezlify AI website, shown beside the chat. The long random token is the permission.
 Route::get('/rezai-preview/{token}/{path}', [\App\Http\Controllers\Api\RezaiController::class, 'preview'])
-    ->where(['token' => '[A-Za-z0-9]{40}', 'path' => '[A-Za-z0-9_\-/]{1,120}\.(html|css|js|svg|json|txt|jpg)'])->middleware('throttle:600,1,get-rezai-preview');
+    ->where(['token' => '[A-Za-z0-9]{40}', 'path' => '[A-Za-z0-9_\-/]{1,120}\.(html|css|js|svg|json|txt|jpg|png)'])->middleware('throttle:600,1,get-rezai-preview');
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('me/events')->group(function () {
     $events = \App\Http\Controllers\Api\EventController::class;
@@ -262,6 +262,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Rezlify AI: describe a website, it is built in the background, then changed and published.
     $rezai = \App\Http\Controllers\Api\RezaiController::class;
     Route::get('/me/rezai', [$rezai, 'index']);
+    Route::post('/me/rezai/pictures', [$rezai, 'picture'])->middleware(['throttle:60,60,post-me-rezai-pictures', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/top-ups', [\App\Http\Controllers\Api\AiTopUpController::class, 'rezai'])->middleware(['throttle:20,60,post-me-rezai-top-up', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/top-ups/{reference}/check', [\App\Http\Controllers\Api\AiTopUpController::class, 'check'])->where('reference', 'AI-[A-Z0-9]{12}')->middleware('throttle:60,60,post-me-rezai-top-up-check');
     Route::get('/me/rezai/profile', [\App\Http\Controllers\Api\RezaiProfileController::class, 'show']);

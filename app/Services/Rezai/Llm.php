@@ -40,9 +40,10 @@ class Llm
      * @param  string  $model  "provider:model"
      * @param  \Closure(string): void|null  $onText  told what has been written so far, as it is written (Gemini)
      * @param  string|null  $thinking  low, medium or high (Gemini 3 and later)
+     * @param  list<array{label: string, mime: string, data: string}>  $images  pictures to look at, as base64
      * @return array{text: string, input: int, output: int}
      */
-    public static function write(string $model, string $system, string $prompt, ?\Closure $onText = null, ?string $thinking = null): array
+    public static function write(string $model, string $system, string $prompt, ?\Closure $onText = null, ?string $thinking = null, array $images = []): array
     {
         [$provider, $name] = array_pad(explode(':', $model, 2), 2, '');
         if (! in_array($provider, self::providers(), true) || $name === '') {
@@ -54,7 +55,9 @@ class Llm
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($name);
             $body = [
                 'systemInstruction' => ['parts' => [['text' => $system]]],
-                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
+                'contents' => [['role' => 'user', 'parts' => [['text' => $prompt], ...collect($images)->flatMap(fn ($i) => [
+                    ['text' => $i['label']], ['inlineData' => ['mimeType' => $i['mime'], 'data' => $i['data']]],
+                ])->all()]]],
                 'generationConfig' => ['maxOutputTokens' => $max],
             ];
             if ($thinking && preg_match('/^gemini-([3-9]|\d\d)/', $name)) {
@@ -72,7 +75,9 @@ class Llm
                 'model' => $name,
                 'max_tokens' => $max,
                 'system' => $system,
-                'messages' => [['role' => 'user', 'content' => $prompt]],
+                'messages' => [['role' => 'user', 'content' => $images === [] ? $prompt : [['type' => 'text', 'text' => $prompt], ...collect($images)->flatMap(fn ($i) => [
+                    ['type' => 'text', 'text' => $i['label']], ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $i['mime'], 'data' => $i['data']]],
+                ])->all()]]],
             ]), $provider);
             $text = collect($res->json('content', []))->where('type', 'text')->pluck('text')->implode('');
             $cut = $res->json('stop_reason') === 'max_tokens';
@@ -82,7 +87,9 @@ class Llm
             $res = self::ok(self::http($provider)->post(self::base($provider).'/chat/completions', [
                 'model' => $name,
                 $limit => $max,
-                'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $prompt]],
+                'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $images === [] ? $prompt : [['type' => 'text', 'text' => $prompt], ...collect($images)->flatMap(fn ($i) => [
+                    ['type' => 'text', 'text' => $i['label']], ['type' => 'image_url', 'image_url' => ['url' => 'data:'.$i['mime'].';base64,'.$i['data']]],
+                ])->all()]]],
             ]), $provider);
             $content = $res->json('choices.0.message.content');
             $text = is_array($content) ? collect($content)->where('type', 'text')->pluck('text')->implode('') : (string) $content;

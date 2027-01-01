@@ -29,14 +29,30 @@ class SiteBuilder
 
     /**
      * @param  array<string, string>  $current  the website's text files now, when changing it
+     * @param  list<array{role: string, path: string}>  $pictures  added with this request: their photos, or a look to follow
+     * @param  list<string>  $theirs  names of their photos already on the website
      * @return array{files: array<string, string>, changed: list<string>, input: int, output: int}
      */
-    public static function build(string $request, string $model, array $current = [], ?\Closure $onText = null): array
+    public static function build(string $request, string $model, array $current = [], ?\Closure $onText = null, array $pictures = [], array $theirs = []): array
     {
+        $images = [];
+        foreach ($pictures as $picture) {
+            $images[] = [
+                'label' => $picture['role'] === 'look'
+                    ? 'A design to follow. Take only its layout, spacing, type style and colours. Never copy its business name, logo, words, photos or figures; write the website from what the person asked. If it is the sign-in or payment page of a bank or another real organisation, refuse.'
+                    : 'The owner\'s own picture. Use it where it fits, with exactly src="'.Pictures::name($picture['path']).'". It is their photo, product or logo: do not invent facts about what it shows. Use stock photos only where none of theirs fits.',
+                'mime' => str_ends_with($picture['path'], '.png') ? 'image/png' : 'image/jpeg',
+                'data' => base64_encode((string) file_get_contents($picture['path'])),
+            ];
+        }
+        if ($theirs !== []) {
+            $request .= "\n\n(The owner's photos already on the website: ".implode(', ', $theirs).'.)';
+        }
+
         $system = (string) file_get_contents(resource_path('rezai/guide.md'));
 
         if ($current === []) {
-            $answer = Llm::write($model, $system, "What the person asks for:\n".$request, $onText, config('rezai.thinking'));
+            $answer = Llm::write($model, $system, "What the person asks for:\n".$request, $onText, config('rezai.thinking'), $images);
             $changed = self::read($answer['text']);
         } else {
             $now = "This is the website now:\n\n";
@@ -44,12 +60,12 @@ class SiteBuilder
                 $now .= "=== FILE: {$path} ===\n{$body}\n=== END FILE ===\n\n";
             }
             $thinking = config('rezai.thinking_changes');
-            $answer = Llm::write($model, $system, $now.self::EDITS.$request, $onText, $thinking);
+            $answer = Llm::write($model, $system, $now.self::EDITS.$request, $onText, $thinking, $images);
             try {
                 $changed = self::read($answer['text'], $current);
             } catch (EditMisfit) {
                 // Rare: ask once more, for the changed files whole.
-                $again = Llm::write($model, $system, $now."Change it as follows, and return only the files that change or are new, each one whole:\n".$request, $onText, $thinking);
+                $again = Llm::write($model, $system, $now."Change it as follows, and return only the files that change or are new, each one whole:\n".$request, $onText, $thinking, $images);
                 $answer = ['text' => $again['text'], 'input' => $answer['input'] + $again['input'], 'output' => $answer['output'] + $again['output']];
                 $changed = self::read($again['text']);
             }
@@ -129,11 +145,15 @@ class SiteBuilder
      * @param  string|null  $previous  the folder of the version being changed, whose photos are kept
      * @return array{files: int, bytes: int, missing: array<string, string>}
      */
-    public static function save(array $files, string $to, ?string $previous = null): array
+    public static function save(array $files, string $to, ?string $previous = null, array $own = []): array
     {
         File::ensureDirectoryExists($to, 0755);
         if ($previous && is_dir($previous.'/images')) {
             File::copyDirectory($previous.'/images', $to.'/images');
+        }
+        foreach ($own as $path) {
+            File::ensureDirectoryExists($to.'/images', 0755);
+            File::copy($path, $to.'/'.Pictures::name($path));
         }
 
         $photos = [];

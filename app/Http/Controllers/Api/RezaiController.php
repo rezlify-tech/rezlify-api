@@ -8,6 +8,8 @@ use App\Models\HostedSite;
 use App\Models\RezaiProject;
 use App\Services\Hosting\Hosting;
 use App\Services\Rezai\Llm;
+use App\Services\Rezai\Pictures;
+use App\Services\Rezai\RezaiProblem;
 use App\Services\Rezai\Projects;
 use App\Support\AiAllowance;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -40,6 +42,59 @@ class RezaiController extends Controller
         return $this->answer($this->mine($request, $id));
     }
 
+    /** POST /api/me/rezai/pictures (multipart: photo): a picture to use with the next request. */
+    public function picture(Request $request): JsonResponse
+    {
+        $request->validate(
+            ['photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192']],
+            ['photo.max' => 'The picture must be 8MB or smaller.', 'photo.image' => 'Choose a picture (JPG, PNG or WebP).', 'photo.mimes' => 'Choose a picture (JPG, PNG or WebP).'],
+        );
+        try {
+            $id = Pictures::keep($request->user()->id, $request->file('photo'));
+        } catch (RezaiProblem $e) {
+            throw ValidationException::withMessages(['photo' => $e->getMessage()]);
+        }
+
+        return response()->json(['data' => ['id' => $id]], 201);
+    }
+
+    /** @return list<array{role: string, id: string}> the pictures sent with a request, all of them this person's */
+    private function pictures(Request $request): array
+    {
+        $data = $request->validate([
+            'photos' => ['sometimes', 'array', 'max:'.Pictures::MAX_PHOTOS],
+            'look' => ['sometimes', 'array', 'max:'.Pictures::MAX_LOOKS],
+            'photos.*' => ['string'],
+            'look.*' => ['string'],
+        ]);
+        $all = [];
+        foreach (['photos' => 'photo', 'look' => 'look'] as $key => $role) {
+            foreach ($data[$key] ?? [] as $id) {
+                if (Pictures::find($request->user()->id, $id) === null) {
+                    throw ValidationException::withMessages(['request' => 'A picture you added is no longer there. Remove it and add it again.']);
+                }
+                $all[] = ['role' => $role, 'id' => $id];
+            }
+        }
+
+        return $all;
+    }
+
+    /** What the chat shows under a request that came with pictures. */
+    private static function withNote(string $request, array $pictures): string
+    {
+        $count = array_count_values(array_column($pictures, 'role'));
+        $parts = [];
+        if ($n = $count['photo'] ?? 0) {
+            $parts[] = $n.($n === 1 ? ' photo' : ' photos');
+        }
+        if ($n = $count['look'] ?? 0) {
+            $parts[] = $n === 1 ? 'a look to copy' : $n.' looks to copy';
+        }
+
+        return $parts ? $request."\n(Added: ".implode(' and ', $parts).')' : $request;
+    }
+
     /** POST /api/me/rezai: a new website. */
     public function store(Request $request): JsonResponse
     {
@@ -47,17 +102,18 @@ class RezaiController extends Controller
             'request.min' => 'Tell us a little more about the website you want.',
         ]);
         $user = $request->user()->id;
+        $pictures = $this->pictures($request);
 
-        $project = $this->oneAtATime($user, function () use ($user, $data) {
+        $project = $this->oneAtATime($user, function () use ($user, $data, $pictures) {
             if (RezaiProject::query()->where('user_id', $user)->count() >= config('rezai.projects_per_user')) {
                 throw ValidationException::withMessages(['request' => 'You have '.config('rezai.projects_per_user').' websites here. Delete one to start another.']);
             }
             $project = new RezaiProject(['user_id' => $user, 'title' => Str::limit(Str::squish($data['request']), 60, '…'), 'preview_token' => Str::random(40)]);
-            $this->begin($project, $data['request']);
+            $this->begin($project, $data['request'], $pictures);
 
             return $project;
         });
-        $this->start($project, $data['request']);
+        $this->start($project, $data['request'], $pictures);
 
         return $this->answer($project, 202);
     }
@@ -67,14 +123,15 @@ class RezaiController extends Controller
     {
         $data = $request->validate(['request' => ['required', 'string', 'min:2', 'max:1000']]);
         $user = $request->user()->id;
+        $pictures = $this->pictures($request);
 
-        $project = $this->oneAtATime($user, function () use ($request, $id, $data) {
+        $project = $this->oneAtATime($user, function () use ($request, $id, $data, $pictures) {
             $project = $this->mine($request, $id);
-            $this->begin($project, $data['request']);
+            $this->begin($project, $data['request'], $pictures);
 
             return $project;
         });
-        $this->start($project, $data['request']);
+        $this->start($project, $data['request'], $pictures);
 
         return $this->answer($project, 202);
     }
@@ -159,7 +216,7 @@ class RezaiController extends Controller
         abort_unless($file && str_starts_with($file, $root.'/') && is_file($file), 404);
 
         $type = ['html' => 'text/html; charset=utf-8', 'css' => 'text/css; charset=utf-8', 'js' => 'text/javascript; charset=utf-8',
-            'svg' => 'image/svg+xml', 'json' => 'application/json', 'txt' => 'text/plain; charset=utf-8', 'jpg' => 'image/jpeg'][pathinfo($file, PATHINFO_EXTENSION)];
+            'svg' => 'image/svg+xml', 'json' => 'application/json', 'txt' => 'text/plain; charset=utf-8', 'jpg' => 'image/jpeg', 'png' => 'image/png'][pathinfo($file, PATHINFO_EXTENSION)];
 
         $response = response()->file($file, [
             'Content-Type' => $type,
@@ -174,16 +231,16 @@ class RezaiController extends Controller
     }
 
     /** With a worker running, the build happens there. Without one, after this request has been answered. */
-    private function start(RezaiProject $project, string $request): void
+    private function start(RezaiProject $project, string $request, array $pictures = []): void
     {
         if (config('rezai.queue')) {
-            BuildRezaiSite::dispatch($project->id, $request)->onConnection('rezai');
+            BuildRezaiSite::dispatch($project->id, $request, $pictures)->onConnection('rezai');
         } else {
-            BuildRezaiSite::dispatchAfterResponse($project->id, $request);
+            BuildRezaiSite::dispatchAfterResponse($project->id, $request, $pictures);
         }
     }
 
-    private function begin(RezaiProject $project, string $request): void
+    private function begin(RezaiProject $project, string $request, array $pictures = []): void
     {
         abort_unless(in_array(Str::before((string) config('rezai.model'), ':'), Llm::providers(), true), 503, 'Rezlify AI is not switched on yet.');
         if (Projects::left($project->user_id) < 1 && AiAllowance::left($project->user_id, 'rezai') < 1) {
@@ -192,7 +249,7 @@ class RezaiController extends Controller
             AiAllowance::offer('rezai', $message, 422, 'request');
             throw ValidationException::withMessages(['request' => $message]);
         }
-        $project->say('you', $request);
+        $project->say('you', self::withNote($request, $pictures));
         $project->forceFill(['status' => 'working', 'step' => config('rezai.queue') ? 'queued' : 'design', 'pages' => [], 'error' => null])->save();
         // A change to a failed project must restart the clock even if nothing else differs.
         $project->touch();

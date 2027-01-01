@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\RezaiProject;
+use App\Services\Rezai\Pictures;
 use App\Services\Rezai\Projects;
 use App\Services\Rezai\RezaiProblem;
 use App\Services\Rezai\RezaiProviderProblem;
@@ -26,7 +27,8 @@ class BuildRezaiSite implements ShouldQueue
 
     public int $timeout = 900;
 
-    public function __construct(public string $projectId, public string $request) {}
+    /** @param  list<array{role: string, id: string}>  $pictures */
+    public function __construct(public string $projectId, public string $request, public array $pictures = []) {}
 
     public function handle(): void
     {
@@ -44,12 +46,16 @@ class BuildRezaiSite implements ShouldQueue
         $next = $project->version + 1;
 
         try {
-            $made = SiteBuilder::build($this->request, (string) config('rezai.model'), $from ? SiteBuilder::open($from) : [], fn (string $soFar) => $this->progress($project, $soFar));
+            $pictures = collect($this->pictures)
+                ->map(fn (array $p) => ['role' => $p['role'], 'path' => Pictures::find($project->user_id, $p['id'])])
+                ->filter(fn (array $p) => $p['path'] !== null)->values()->all();
+            $theirs = $from ? array_map(fn ($f) => 'images/'.basename($f), glob($from.'/images/own-*') ?: []) : [];
+            $made = SiteBuilder::build($this->request, (string) config('rezai.model'), $from ? SiteBuilder::open($from) : [], fn (string $soFar) => $this->progress($project, $soFar), $pictures, $theirs);
 
             $project->forceFill(['step' => 'photos'])->save();
             // Whatever was undone is replaced by this.
             File::deleteDirectory($project->folder($next));
-            SiteBuilder::save($made['files'], $project->folder($next), $from);
+            SiteBuilder::save($made['files'], $project->folder($next), $from, collect($pictures)->where('role', 'photo')->pluck('path')->all());
 
             // The person may have deleted the project while it was being built.
             if (! RezaiProject::whereKey($project->id)->exists()) {
