@@ -1,10 +1,14 @@
 /* Only in the builder's edit view: tapping a word or picture tells the builder which one it was. */
 (function () {
+  // Which tool is in the hand: "text" changes words here; "select" and "comment" point at parts; "draw" marks an area.
+  var tool = new URLSearchParams(location.search).get("tool") || "text";
   var selected = null;
   var style = document.createElement("style");
   style.textContent =
     "*{cursor:pointer!important}[data-rz-on]{outline:2px dashed #1dcf9f!important;outline-offset:2px!important}[data-rz-sel]{outline:3px solid #0a7a55!important;outline-offset:2px!important}img[data-rz-on],img[data-rz-sel]{outline-offset:-4px!important}";
   document.head.appendChild(style);
+  // Room to scroll the last part of the page above the builder's floating tools.
+  style.textContent += "body{padding-bottom:80px!important}";
 
   function number(node) {
     var before = node.previousSibling;
@@ -47,11 +51,65 @@
     if (el) el.setAttribute("data-rz-sel", "");
   }
 
+  function words(el) {
+    return (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  }
+
+  // A part of the page as its owner would name it.
+  function describe(el) {
+    var tag = el.tagName;
+    var said = words(el);
+    if (tag === "IMG") return "picture" + (el.alt ? " of \u201c" + el.alt.slice(0, 60) + "\u201d" : "");
+    var kind = /^H[1-6]$/.test(tag) ? "heading"
+      : tag === "BUTTON" ? "button"
+      : tag === "A" ? "link"
+      : /^(INPUT|TEXTAREA|SELECT|LABEL)$/.test(tag) ? "form field"
+      : tag === "FORM" ? "form"
+      : tag === "NAV" ? "menu"
+      : tag === "FOOTER" ? "footer"
+      : /^(P|LI|SPAN|STRONG|EM|SMALL|B|TD|TH)$/.test(tag) ? "text"
+      : "section";
+    if (kind === "section") {
+      var head = el.querySelector && el.querySelector("h1,h2,h3");
+      if (head) return "section headed \u201c" + words(head) + "\u201d";
+    }
+    if (kind === "form field") said = el.name || el.placeholder || said;
+    return kind + (said ? (kind === "section" ? " that says" : "") + " \u201c" + said + "\u201d" : "");
+  }
+
+  function pointed(x, y) {
+    var el = document.elementFromPoint(x, y);
+    if (!el || el === document.documentElement || el === document.body) return null;
+    return el.closest("a,button,h1,h2,h3,h4,h5,h6,p,li,label") || el;
+  }
+
+  // What sits inside the marked area.
+  function inside(box) {
+    var found = [];
+    var all = document.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,a,button,img,input,textarea,select,table,figure");
+    for (var i = 0; i < all.length && found.length < 4; i++) {
+      var r = all[i].getBoundingClientRect();
+      var x = r.left + r.width / 2;
+      var y = r.top + r.height / 2;
+      if (r.width && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) found.push(describe(all[i]));
+    }
+    if (!found.length) {
+      var el = pointed(box.x + box.w / 2, box.y + box.h / 2);
+      if (el) found.push(describe(el));
+    }
+    return found;
+  }
+
   window.addEventListener(
     "click",
     function (e) {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (tool !== "text") {
+        var part = pointed(e.clientX, e.clientY);
+        select(part);
+        return parent.postMessage({ rz: "point", what: part ? describe(part) : "" }, "*");
+      }
       var hit = find(e.clientX, e.clientY);
       select(hit && hit.el);
       if (!hit) return parent.postMessage({ rz: "miss" }, "*");
@@ -64,8 +122,8 @@
 
   var over = null;
   window.addEventListener("mousemove", function (e) {
-    var hit = find(e.clientX, e.clientY);
-    var el = hit ? hit.el : null;
+    var hit = tool === "text" ? find(e.clientX, e.clientY) : null;
+    var el = tool === "text" ? (hit ? hit.el : null) : tool === "draw" ? null : pointed(e.clientX, e.clientY);
     if (el === over) return;
     if (over) over.removeAttribute("data-rz-on");
     over = el;
@@ -77,6 +135,7 @@
     var data = e.data;
     if (e.source !== parent || !data) return;
     if (data.rz === "clear") return select(null);
+    if (data.rz === "area" && data.box) return parent.postMessage({ rz: "area", what: inside(data.box) }, "*");
     if (data.rz !== "set") return;
     if (data.kind === "image") {
       var img = document.querySelector('[data-rz-img="' + Number(data.index) + '"]');

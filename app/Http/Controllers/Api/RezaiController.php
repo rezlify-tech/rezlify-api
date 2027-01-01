@@ -8,6 +8,7 @@ use App\Jobs\PlanRezaiSite;
 use App\Models\HostedSite;
 use App\Models\RezaiProject;
 use App\Services\Hosting\Hosting;
+use App\Services\Rezai\SiteBuilder;
 use App\Services\Rezai\Forms;
 use App\Services\Rezai\Llm;
 use App\Services\Rezai\Pictures;
@@ -43,6 +44,17 @@ class RezaiController extends Controller
     public function show(Request $request, string $id): JsonResponse
     {
         return $this->answer($this->mine($request, $id));
+    }
+
+    /** GET /api/me/rezai/{id}/code: the files of the version on show, for the Code view. */
+    public function code(Request $request, string $id): JsonResponse
+    {
+        $project = $this->mine($request, $id);
+        $files = $project->version > 0 ? SiteBuilder::open($project->folder($project->version)) : [];
+        // Pages first, the home page before the others.
+        uksort($files, fn ($a, $b) => [! str_ends_with($a, '.html'), $a !== 'index.html', $a] <=> [! str_ends_with($b, '.html'), $b !== 'index.html', $b]);
+
+        return response()->json(['data' => array_map(fn ($path, $text) => ['path' => $path, 'text' => mb_scrub(substr($text, 0, 200_000))], array_keys($files), array_values($files))]);
     }
 
     /** POST /api/me/rezai/pictures (multipart: photo): a picture to use with the next request. */
