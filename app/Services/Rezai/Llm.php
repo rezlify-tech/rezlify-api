@@ -39,9 +39,10 @@ class Llm
     /**
      * @param  string  $model  "provider:model"
      * @param  \Closure(string): void|null  $onText  told what has been written so far, as it is written (Gemini)
+     * @param  string|null  $thinking  low, medium or high (Gemini 3 and later)
      * @return array{text: string, input: int, output: int}
      */
-    public static function write(string $model, string $system, string $prompt, ?\Closure $onText = null): array
+    public static function write(string $model, string $system, string $prompt, ?\Closure $onText = null, ?string $thinking = null): array
     {
         [$provider, $name] = array_pad(explode(':', $model, 2), 2, '');
         if (! in_array($provider, self::providers(), true) || $name === '') {
@@ -56,6 +57,9 @@ class Llm
                 'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]],
                 'generationConfig' => ['maxOutputTokens' => $max],
             ];
+            if ($thinking && preg_match('/^gemini-([3-9]|\d\d)/', $name)) {
+                $body['generationConfig']['thinkingConfig'] = ['thinkingLevel' => $thinking];
+            }
             if ($onText) {
                 return self::stream($url.':streamGenerateContent?alt=sse', $body, $onText);
             }

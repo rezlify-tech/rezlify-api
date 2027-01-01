@@ -109,3 +109,43 @@ it('builds a draft from the command line', function () {
     $this->artisan('rezai:draft', ['request' => 'A website for my salon', '--email' => 'cli@example.com'])
         ->expectsOutputToContain('/api/rezai-preview/')->assertSuccessful();
 });
+
+/** One streamed answer holding exactly this text. */
+function rezaiSays(string $text): string
+{
+    return 'data: '.json_encode(['candidates' => [['content' => ['parts' => [['text' => $text]]], 'finishReason' => 'STOP']], 'usageMetadata' => ['promptTokenCount' => 5, 'candidatesTokenCount' => 5]])."\r\n\r\n";
+}
+
+it('applies small edits for a change, thinking less', function () {
+    config(['rezai.model' => 'gemini:gemini-4-test']);
+    $me = User::factory()->create(['email_verified_at' => now()]);
+    $edit = "=== EDIT: styles.css ===\n<<<<<<< FIND\n  --brand: green;\n=======\n  --brand: navy;\n>>>>>>> END\n<<<<<<< FIND\n.gone { display: none }\n=======\n>>>>>>> END\n=== END EDIT ===";
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::sequence()
+        ->push(rezaiStream(['index.html' => '<h1>Hi</h1>', 'styles.css' => ":root {\n  --brand: green;\n}\n.gone { display: none }"]))
+        ->push(rezaiSays($edit))]);
+
+    $id = $this->actingAs($me)->postJson('/api/me/rezai', ['request' => 'A website for my salon'])->json('data.id');
+    $this->postJson("/api/me/rezai/{$id}/changes", ['request' => 'Make it navy'])->assertStatus(202);
+
+    $project = RezaiProject::findOrFail($id);
+    expect($project->version)->toBe(2)
+        ->and(File::get($project->folder(2).'/styles.css'))->toContain('--brand: navy;')->not->toContain('green')->not->toContain('.gone')
+        ->and(collect($project->pages)->pluck('done', 'file')->all())->toBe(['styles.css' => true]);
+    $sent = Http::recorded()->map(fn ($pair) => $pair[0]->data()['generationConfig']['thinkingConfig']['thinkingLevel'] ?? null);
+    expect($sent->values()->all())->toBe([null, 'low']);
+});
+
+it('asks for the whole file when a small edit does not fit', function () {
+    $me = User::factory()->create(['email_verified_at' => now()]);
+    Http::fake(['generativelanguage.googleapis.com/*' => Http::sequence()
+        ->push(rezaiStream(['index.html' => '<h1>Hi</h1>']))
+        ->push(rezaiSays("=== EDIT: index.html ===\n<<<<<<< FIND\nnot in the file\n=======\nx\n>>>>>>> END\n=== END EDIT ==="))
+        ->push(rezaiStream(['index.html' => '<h1>Welcome</h1>']))]);
+
+    $id = $this->actingAs($me)->postJson('/api/me/rezai', ['request' => 'A website for my salon'])->json('data.id');
+    $this->postJson("/api/me/rezai/{$id}/changes", ['request' => 'Greet people'])->assertStatus(202);
+
+    $project = RezaiProject::findOrFail($id);
+    expect($project->version)->toBe(2)->and(File::get($project->folder(2).'/index.html'))->toContain('Welcome');
+    Http::assertSentCount(3);
+});

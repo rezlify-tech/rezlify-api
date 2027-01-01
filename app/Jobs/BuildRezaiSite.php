@@ -67,8 +67,8 @@ class BuildRezaiSite
     /** Saves the list of pages only when it changes, not on every few words. */
     private function progress(RezaiProject $project, string $soFar): void
     {
-        preg_match_all('/^=== FILE: ([A-Za-z0-9_\-\/.]{1,120}) ===/m', $soFar, $started);
-        $ended = preg_match_all('/^=== END FILE ===/m', $soFar);
+        preg_match_all('/^=== (?:FILE|EDIT): ([A-Za-z0-9_\-\/.]{1,120}) ===/m', $soFar, $started);
+        $ended = preg_match_all('/^=== END (?:FILE|EDIT) ===/m', $soFar);
         $pages = [];
         foreach ($started[1] as $i => $file) {
             $pages[] = ['file' => $file, 'done' => $i < $ended];

@@ -7,49 +7,102 @@ use Illuminate\Support\Facades\File;
 /** Turns a request into a website's files, or changes the files of one. */
 class SiteBuilder
 {
+    /** Asking for small edits means a change is written in seconds, not by writing the files all over again. */
+    private const EDITS = <<<'TEXT'
+    Change the website as asked at the end. Write as little as possible: do not send back a whole file that already exists.
+    For a small change to an existing file, answer in this shape instead of a whole file:
+
+    === EDIT: styles.css ===
+    <<<<<<< FIND
+    lines copied exactly from the file now, enough of them to match only one place
+    =======
+    the lines that replace them
+    >>>>>>> END
+    === END EDIT ===
+
+    One EDIT section can hold several FIND blocks. Use a whole FILE section only for a new file, or when most of a file changes.
+    Send nothing for files that stay the same.
+
+    What the person asks for:
+
+    TEXT;
+
     /**
      * @param  array<string, string>  $current  the website's text files now, when changing it
      * @return array{files: array<string, string>, changed: list<string>, input: int, output: int}
      */
     public static function build(string $request, string $model, array $current = [], ?\Closure $onText = null): array
     {
-        $prompt = "What the person asks for:\n".$request;
-        if ($current !== []) {
-            $prompt = "This is the website now:\n\n";
-            foreach ($current as $path => $body) {
-                $prompt .= "=== FILE: {$path} ===\n{$body}\n=== END FILE ===\n\n";
-            }
-            $prompt .= "Change it as follows, and return only the files that change or are new:\n".$request;
-        }
+        $system = (string) file_get_contents(resource_path('rezai/guide.md'));
 
-        $answer = Llm::write($model, (string) file_get_contents(resource_path('rezai/guide.md')), $prompt, $onText);
-        $changed = self::read($answer['text']);
+        if ($current === []) {
+            $answer = Llm::write($model, $system, "What the person asks for:\n".$request, $onText, config('rezai.thinking'));
+            $changed = self::read($answer['text']);
+        } else {
+            $now = "This is the website now:\n\n";
+            foreach ($current as $path => $body) {
+                $now .= "=== FILE: {$path} ===\n{$body}\n=== END FILE ===\n\n";
+            }
+            $thinking = config('rezai.thinking_changes');
+            $answer = Llm::write($model, $system, $now.self::EDITS.$request, $onText, $thinking);
+            try {
+                $changed = self::read($answer['text'], $current);
+            } catch (EditMisfit) {
+                // Rare: ask once more, for the changed files whole.
+                $again = Llm::write($model, $system, $now."Change it as follows, and return only the files that change or are new, each one whole:\n".$request, $onText, $thinking);
+                $answer = ['text' => $again['text'], 'input' => $answer['input'] + $again['input'], 'output' => $answer['output'] + $again['output']];
+                $changed = self::read($again['text']);
+            }
+        }
         $files = $changed + $current;
         self::check($files);
 
         return ['files' => $files, 'changed' => array_keys($changed), 'input' => $answer['input'], 'output' => $answer['output']];
     }
 
-    /** @return array<string, string> */
-    public static function read(string $text): array
+    /**
+     * @param  array<string, string>  $current  the files that edits apply to
+     * @return array<string, string> the new and changed files, whole
+     */
+    public static function read(string $text, array $current = []): array
     {
         if (preg_match('/^\s*=== REFUSE: (.+?) ===/s', $text, $no)) {
             throw new RezaiProblem(trim($no[1]));
         }
-        preg_match_all('/^=== FILE: ([^\r\n]+?) ===\r?\n(.*?)\r?\n=== END FILE ===/ms', $text, $found, PREG_SET_ORDER);
+        preg_match_all('/^=== (FILE|EDIT): ([^\r\n]+?) ===\r?\n(.*?)\r?\n=== END \1 ===/ms', $text, $found, PREG_SET_ORDER);
         $files = [];
-        foreach ($found as [, $path, $body]) {
+        foreach ($found as [, $kind, $path, $body]) {
             $path = preg_replace('#^\./#', '', trim($path));
             if (! preg_match('#^([a-z0-9_-]+/){0,3}[a-z0-9_-]+\.(html|css|js|svg|json|txt)$#i', $path)) {
                 throw new RezaiProblem('The answer held a file with a name we cannot use.');
             }
-            $files[$path] = $body."\n";
+            $files[$path] = $kind === 'FILE' ? $body."\n" : self::edit($files[$path] ?? $current[$path] ?? null, $body);
         }
         if ($files === []) {
             throw new RezaiProblem('The model did not answer with website files. Try again.');
         }
 
         return $files;
+    }
+
+    /** Applies the FIND and replace blocks. Each FIND must match exactly one place. */
+    private static function edit(?string $file, string $blocks): string
+    {
+        $blocks = str_replace("\r\n", "\n", $blocks);
+        preg_match_all('/^<<<<<<< FIND\n(.*?)\n=======\n(?:(.*?)\n)??>>>>>>> END$/ms', $blocks, $found, PREG_SET_ORDER);
+        if ($file === null || $found === []) {
+            throw new EditMisfit('The change could not be applied. Please try again.');
+        }
+        $file = str_replace("\r\n", "\n", $file);
+        foreach ($found as $block) {
+            $find = $block[1];
+            if ($find === '' || substr_count($file, $find) !== 1) {
+                throw new EditMisfit('The change could not be applied. Please try again.');
+            }
+            $file = substr_replace($file, $block[2] ?? '', strpos($file, $find), strlen($find));
+        }
+
+        return $file;
     }
 
     /** @param  array<string, string>  $files */

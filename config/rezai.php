@@ -13,6 +13,10 @@ return [
     ],
     'max_output_tokens' => (int) env('REZAI_MAX_OUTPUT_TOKENS', 48000),
     'timeout' => 600,
+    // How hard Gemini thinks before writing: low, medium or high. Empty leaves it to the model.
+    'thinking' => env('REZAI_THINKING'),
+    // A change to a finished website is a smaller job, so it starts writing much sooner.
+    'thinking_changes' => env('REZAI_THINKING_CHANGES', 'low'),
     'max_files' => 20,
     'max_bytes' => 2 * 1024 * 1024,
     'max_photos' => 12,
