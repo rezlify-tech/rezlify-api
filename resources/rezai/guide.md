@@ -23,7 +23,7 @@ Reply with files only, each exactly like this, and nothing else:
 
 ## Pictures and figures
 - For photographs write src="stock:short search words", for example src="stock:african woman braided hair salon". Add alt text. Use different words, and a different subject, for every photo: never the same picture twice.
-- When the website is for people in Nigeria or elsewhere in Africa, every photo that shows people must start its words with "african" or "black" (for example "african woman hairstylist braiding"). Show adults, unless the business is for children. Where a person is not needed, ask for the place, tool or product instead. If you used any, put "Stock photos from Pexels and Pixabay" in the footer.
+- When the website is for people in Nigeria or elsewhere in Africa, every photo that shows people must start its words with "african" or "black" (for example "african woman hairstylist braiding"). Show adults, unless the business is for children. Where a person is not needed, ask for the place, tool or product instead. If you used any, put "Stock photos from Pixabay" in the footer.
 - Never draw fake app screens, fake phones, fake maps or fake charts with boxes. For a graph use Chart.js from https://cdn.jsdelivr.net/npm/chart.js with real axes and labels, and say "Example data" when the figures are not the owner's.
 
 ## Truth
