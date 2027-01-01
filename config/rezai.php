@@ -11,6 +11,8 @@ return [
         'mistral' => env('MISTRAL_API_KEY'),
         'groq' => env('GROQ_API_KEY'),
     ],
+    // Where people use it: Paystack sends them back here.
+    'url' => env('REZAI_URL', 'https://ai.rezlify.com'),
     'max_output_tokens' => (int) env('REZAI_MAX_OUTPUT_TOKENS', 48000),
     'timeout' => 600,
     // true once the rezai-worker service runs on the server (see deploy/rezai-worker@.service).

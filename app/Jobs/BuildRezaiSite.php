@@ -101,7 +101,7 @@ class BuildRezaiSite implements ShouldQueue
     private function giveUp(RezaiProject $project, string $message): void
     {
         File::deleteDirectory($project->folder($project->version + 1));
-        Projects::refund($project->user_id);
+        Projects::giveBack($project);
         $message = Str::limit($message, 280);
         $project->say('ai', $message);
         $project->forceFill(['status' => 'failed', 'step' => null, 'error' => $message])->save();

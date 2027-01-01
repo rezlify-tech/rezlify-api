@@ -9,6 +9,7 @@ use App\Models\RezaiProject;
 use App\Services\Hosting\Hosting;
 use App\Services\Rezai\Llm;
 use App\Services\Rezai\Projects;
+use App\Support\AiAllowance;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,8 @@ class RezaiController extends Controller
         return response()->json(['data' => [
             'projects' => RezaiProject::query()->with('site')->where('user_id', $user)->latest('updated_at')->get()->map->present()->all(),
             'left_today' => Projects::left($user),
+            'paid_left' => AiAllowance::left($user, 'rezai'),
+            'offer' => AiAllowance::onSale('rezai') ? ['price' => AiAllowance::price('rezai'), 'uses' => AiAllowance::pack('rezai')] : null,
             'domain' => config('hosting.domain'),
         ]]);
     }
@@ -183,14 +186,17 @@ class RezaiController extends Controller
     private function begin(RezaiProject $project, string $request): void
     {
         abort_unless(in_array(Str::before((string) config('rezai.model'), ':'), Llm::providers(), true), 503, 'Rezlify AI is not switched on yet.');
-        if (Projects::left($project->user_id) < 1) {
-            throw ValidationException::withMessages(['request' => "You have used today's free builds. Please come back tomorrow."]);
+        if (Projects::left($project->user_id) < 1 && AiAllowance::left($project->user_id, 'rezai') < 1) {
+            $message = "You have used today's free builds. Please come back tomorrow.";
+            // With a price set, the answer also says what more would cost.
+            AiAllowance::offer('rezai', $message, 422, 'request');
+            throw ValidationException::withMessages(['request' => $message]);
         }
         $project->say('you', $request);
         $project->forceFill(['status' => 'working', 'step' => config('rezai.queue') ? 'queued' : 'design', 'pages' => [], 'error' => null])->save();
         // A change to a failed project must restart the clock even if nothing else differs.
         $project->touch();
-        Projects::spend($project->user_id);
+        Projects::charge($project);
     }
 
     /** One build per person at a time, even if two requests arrive together. */
@@ -221,6 +227,6 @@ class RezaiController extends Controller
 
     private function answer(RezaiProject $project, int $status = 200): JsonResponse
     {
-        return response()->json(['data' => $project->present() + ['left_today' => Projects::left($project->user_id)]], $status);
+        return response()->json(['data' => $project->present() + ['left_today' => Projects::left($project->user_id), 'paid_left' => AiAllowance::left($project->user_id, 'rezai')]], $status);
     }
 }

@@ -19,7 +19,7 @@ class AiTopUpController extends Controller
     {
         $data = $request->validate(['feature' => ['required', 'string', Rule::in(array_keys(AiAllowance::FEATURES))]]);
 
-        if (! AiAllowance::onSale()) {
+        if (! AiAllowance::onSale($data['feature'])) {
             return response()->json(['message' => 'Extra tries are not on sale right now. Please come back tomorrow.'], 503);
         }
 
@@ -40,6 +40,14 @@ class AiTopUpController extends Controller
             'uses' => $topUp->uses,
             'price' => intdiv($topUp->amount, 100),
         ]], 201);
+    }
+
+    /** POST /api/me/rezai/top-ups: the same, for Rezlify AI. Kept apart so that builds are bought by whoever makes them. */
+    public function rezai(Request $request, AiTopUpPayments $payments): JsonResponse
+    {
+        $request->merge(['feature' => 'rezai']);
+
+        return $this->buy($request, $payments);
     }
 
     /** POST /api/me/ai-top-ups/{reference}/check: confirm it with Paystack. */

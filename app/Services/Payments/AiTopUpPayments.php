@@ -26,14 +26,15 @@ class AiTopUpPayments
         $topUp = AiTopUp::create([
             'user_id' => $user->id,
             'feature' => $feature,
-            'uses' => AiAllowance::pack(),
-            'amount' => AiAllowance::price() * 100,
+            'uses' => AiAllowance::pack($feature),
+            'amount' => AiAllowance::price($feature) * 100,
             'reference' => 'AI-'.Str::upper(Str::random(12)),
             'status' => AiTopUp::PENDING,
         ]);
 
         // Only used if the pay window can't open on the page itself.
-        $callback = rtrim((string) config('rezlify.web_url'), '/').'/?aitopup='.$topUp->reference;
+        $home = $feature === 'rezai' ? config('rezai.url') : config('rezlify.web_url');
+        $callback = rtrim((string) $home, '/').'/?aitopup='.$topUp->reference;
 
         try {
             $started = $this->paystack->initialize($topUp->reference, $topUp->amount, (string) $user->email, $callback, [

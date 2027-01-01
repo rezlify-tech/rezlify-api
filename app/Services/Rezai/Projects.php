@@ -4,6 +4,7 @@ namespace App\Services\Rezai;
 
 use App\Models\RezaiProject;
 use App\Models\User;
+use App\Support\AiAllowance;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 
@@ -19,6 +20,34 @@ class Projects
     {
         Cache::add(self::key($userId), 0, now()->addDays(2));
         Cache::increment(self::key($userId));
+    }
+
+    /** Takes a free build while today has one, otherwise a paid one. */
+    public static function charge(RezaiProject $project): void
+    {
+        if (self::left($project->user_id) > 0) {
+            Cache::forget(self::paidKey($project->id));
+            self::spend($project->user_id);
+
+            return;
+        }
+        AiAllowance::spend($project->user_id, 'rezai');
+        Cache::put(self::paidKey($project->id), true, now()->addDays(2));
+    }
+
+    /** The build failed: whatever it took goes back. */
+    public static function giveBack(RezaiProject $project): void
+    {
+        if (Cache::pull(self::paidKey($project->id))) {
+            AiAllowance::giveBack($project->user_id, 'rezai');
+        } else {
+            self::refund($project->user_id);
+        }
+    }
+
+    private static function paidKey(string $projectId): string
+    {
+        return 'rezai:paid:'.$projectId;
     }
 
     /** A build that failed does not count. */

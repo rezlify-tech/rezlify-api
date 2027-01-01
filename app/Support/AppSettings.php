@@ -474,6 +474,20 @@ class AppSettings
                 'type' => 'integer', 'min' => 1, 'max' => 100,
                 'default' => 5,
             ],
+            'rezai_price_naira' => [
+                'group' => 'Extra AI tries',
+                'label' => 'Rezlify AI: price of extra builds (₦)',
+                'hint' => 'Offered on ai.rezlify.com when the free builds for the day are used. A build or a change counts as one. Use at least ₦50, or 0 to sell none.',
+                'type' => 'integer', 'min' => 0, 'max' => 100_000,
+                'default' => 0,
+            ],
+            'rezai_price_uses' => [
+                'group' => 'Extra AI tries',
+                'label' => 'Rezlify AI: builds that price buys',
+                'hint' => 'Builds and changes, to use within 24 hours.',
+                'type' => 'integer', 'min' => 1, 'max' => 100,
+                'default' => 5,
+            ],
             'gallery_pack_months' => [
                 'group' => 'Gallery packs',
                 'label' => 'Months a pack lasts',

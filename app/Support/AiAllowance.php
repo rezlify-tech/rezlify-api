@@ -22,22 +22,24 @@ class AiAllowance
         'listing_improve' => 'AI ad improvements',
         'book' => 'AI books',
         'video' => 'AI video scripts',
+        'rezai' => 'Rezlify AI website builds',
     ];
 
-    public static function price(): int
+    /** Rezlify AI has its own price: writing a whole website costs far more than the other tries. */
+    public static function price(string $feature = ''): int
     {
-        return (int) AppSettings::get('ai_topup_price_naira');
+        return (int) AppSettings::get($feature === 'rezai' ? 'rezai_price_naira' : 'ai_topup_price_naira');
     }
 
-    public static function pack(): int
+    public static function pack(string $feature = ''): int
     {
-        return (int) AppSettings::get('ai_topup_uses');
+        return (int) AppSettings::get($feature === 'rezai' ? 'rezai_price_uses' : 'ai_topup_uses');
     }
 
     /** Extra tries can be bought: the admin set a price and card payments are on. */
-    public static function onSale(): bool
+    public static function onSale(string $feature = ''): bool
     {
-        return self::price() > 0 && Paystack::enabled();
+        return self::price($feature) > 0 && Paystack::enabled();
     }
 
     /** Paid tries still unused. */
@@ -97,10 +99,10 @@ class AiAllowance
      */
     public static function offer(string $feature, string $message, int $status = 429, ?string $field = null): void
     {
-        if (! self::onSale()) {
+        if (! self::onSale($feature)) {
             return;
         }
-        $body = ['message' => $message, 'top_up' => ['feature' => $feature, 'uses' => self::pack(), 'price' => self::price()]];
+        $body = ['message' => $message, 'top_up' => ['feature' => $feature, 'uses' => self::pack($feature), 'price' => self::price($feature)]];
         if ($field !== null) {
             $body['errors'] = [$field => [$message]];
         }
