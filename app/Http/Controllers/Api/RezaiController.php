@@ -136,6 +136,25 @@ class RezaiController extends Controller
         return $this->answer($project, 202);
     }
 
+    /** POST /api/me/rezai/{id}/stop */
+    public function stop(Request $request, string $id): JsonResponse
+    {
+        $project = $this->mine($request, $id);
+        if ($project->present()['status'] !== 'working') {
+            return $this->answer($project);
+        }
+        // Only one still waiting for its turn has cost nothing.
+        $waiting = $project->step === 'queued';
+        if ($waiting) {
+            Projects::giveBack($project);
+        }
+        $message = 'You stopped this build. Nothing was changed.'.($waiting ? '' : ' It still counts as one of your builds.');
+        $project->say('ai', $message);
+        $project->forceFill(['status' => 'failed', 'step' => null, 'error' => $message])->save();
+
+        return $this->answer($project);
+    }
+
     /** Goes back one version. */
     public function undo(Request $request, string $id): JsonResponse
     {
@@ -211,7 +230,13 @@ class RezaiController extends Controller
     public function preview(string $token, string $path): BinaryFileResponse
     {
         $project = RezaiProject::query()->where('preview_token', $token)->firstOrFail();
-        $root = realpath($project->folder($project->version));
+        $version = $project->version;
+        // Pictures of the website being built are shown as they arrive.
+        if ($project->status === 'working' && str_starts_with($path, 'building/images/')) {
+            $version++;
+            $path = substr($path, strlen('building/'));
+        }
+        $root = realpath($project->folder($version));
         $file = $root ? realpath($root.'/'.$path) : false;
         abort_unless($file && str_starts_with($file, $root.'/') && is_file($file), 404);
 

@@ -23,7 +23,7 @@ class SiteBuilder
     One EDIT section can hold several FIND blocks. Use a whole FILE section only for a new file, or when most of a file changes.
     Send nothing for files that stay the same.
 
-    After the last section, add the NOTE section as described above, about this change only.
+    Start with the PLAN section and end with the NOTE section, as described above, both about this change only.
 
     What the person asks for:
 
@@ -104,6 +104,7 @@ class SiteBuilder
      */
     public static function read(string $text, array $current = []): array
     {
+        $text = preg_replace('/^=== PLAN ===.*?^=== END PLAN ===/ms', '', $text, 1);
         if (preg_match('/^\s*=== REFUSE: (.+?) ===/s', $text, $no)) {
             throw new RezaiProblem(trim($no[1]));
         }

@@ -30,6 +30,11 @@ class BuildRezaiSite implements ShouldQueue
     /** @param  list<array{role: string, id: string}>  $pictures */
     public function __construct(public string $projectId, public string $request, public array $pictures = []) {}
 
+    /** The person's message this build answers, to tell when it has been stopped or replaced. */
+    private ?array $asked = null;
+
+    private bool $planned = false;
+
     public function handle(): void
     {
         $project = RezaiProject::find($this->projectId);
@@ -44,6 +49,11 @@ class BuildRezaiSite implements ShouldQueue
 
         $from = $project->version > 0 ? $project->folder($project->version) : null;
         $next = $project->version + 1;
+        $this->asked = self::lastAsked($project);
+        // Stopped, and something else asked for, while this one waited its turn.
+        if ($this->asked && ! str_starts_with($this->asked['text'], $this->request)) {
+            return;
+        }
 
         try {
             $pictures = collect($this->pictures)
@@ -52,17 +62,24 @@ class BuildRezaiSite implements ShouldQueue
             $theirs = $from ? array_map(fn ($f) => 'images/'.basename($f), glob($from.'/images/own-*') ?: []) : [];
             $made = SiteBuilder::build($this->request, (string) config('rezai.model'), $from ? SiteBuilder::open($from) : [], fn (string $soFar) => $this->progress($project, $soFar), $pictures, $theirs);
 
+            if ($this->overtaken($project)) {
+                $this->discard($project, $next);
+
+                return;
+            }
             $project->forceFill(['step' => 'photos'])->save();
             // Whatever was undone is replaced by this.
             File::deleteDirectory($project->folder($next));
             SiteBuilder::save($made['files'], $project->folder($next), $from, collect($pictures)->where('role', 'photo')->pluck('path')->all());
 
             // The person may have deleted the project while it was being built.
-            if (! RezaiProject::whereKey($project->id)->exists()) {
-                File::deleteDirectory($project->folder());
+            if ($this->overtaken($project)) {
+                $this->discard($project, $next);
 
                 return;
             }
+            // What was said while it was being built is kept.
+            $project->refresh();
 
             if ($next === 1 && preg_match('#<title>\s*([^<|–—-]{2,80})#u', $made['files']['index.html'], $title)) {
                 $project->title = Str::limit(trim(html_entity_decode($title[1])), 76, '');
@@ -91,9 +108,41 @@ class BuildRezaiSite implements ShouldQueue
         }
     }
 
+    private static function lastAsked(RezaiProject $project): ?array
+    {
+        return collect($project->messages)->where('from', 'you')->last();
+    }
+
+    /** Stopped, deleted, or followed by a newer request: this build's work is no longer wanted. */
+    private function overtaken(RezaiProject $project): bool
+    {
+        $now = RezaiProject::find($project->id);
+
+        return ! $now || $now->status !== 'working' || self::lastAsked($now) != $this->asked;
+    }
+
+    private function discard(RezaiProject $project, int $next): void
+    {
+        $now = RezaiProject::find($project->id);
+        if (! $now) {
+            File::deleteDirectory($project->folder());
+        } elseif ($now->status !== 'working') {
+            // With a newer build running, its folder is left alone.
+            File::deleteDirectory($project->folder($next));
+        }
+    }
+
     /** Saves the list of pages only when it changes, not on every few words. */
     private function progress(RezaiProject $project, string $soFar): void
     {
+        // The opening line is shown as soon as it has been written.
+        $plan = ! $this->planned && preg_match('/^=== PLAN ===[ \t]*\r?\n(.*?)\r?\n=== END PLAN ===/ms', $soFar, $found) ? trim($found[1]) : '';
+        if ($plan !== '' && ! $this->overtaken($project)) {
+            $this->planned = true;
+            $project->refresh();
+            $project->say('ai', mb_strimwidth(str_replace(['**', '`'], '', $plan), 0, 400, '…'), ['kind' => 'plan']);
+            $project->save();
+        }
         preg_match_all('/^=== (?:FILE|EDIT): ([A-Za-z0-9_\-\/.]{1,120}) ===/m', $soFar, $started);
         $ended = preg_match_all('/^=== END (?:FILE|EDIT) ===/m', $soFar);
         $pages = [];
@@ -107,6 +156,10 @@ class BuildRezaiSite implements ShouldQueue
 
     private function giveUp(RezaiProject $project, string $message): void
     {
+        if ($this->asked && $this->overtaken($project)) {
+            return;
+        }
+        $project->refresh();
         File::deleteDirectory($project->folder($project->version + 1));
         Projects::giveBack($project);
         $message = Str::limit($message, 280);

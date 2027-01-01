@@ -37,6 +37,19 @@ class RezaiProject extends Model
         $this->messages = array_slice([...($this->messages ?? []), ['from' => $from, 'text' => $text, 'at' => now()->toIso8601String()] + $more], -40);
     }
 
+    /** @return list<string> links to the pictures on the website, or arriving for the one being built */
+    public function photos(bool $building): array
+    {
+        if ($building && $this->step !== 'photos') {
+            return [];
+        }
+        $folder = $this->folder($this->version + ($building ? 1 : 0)).'/images/';
+        $files = array_merge(glob($folder.'*.jpg') ?: [], glob($folder.'*.png') ?: []);
+        $base = url("/api/rezai-preview/{$this->preview_token}/".($building ? 'building/' : '').'images');
+
+        return array_map(fn ($file) => $base.'/'.basename($file), $files);
+    }
+
     /** @return list<string> every page of the version on show, the home page first */
     public function sitePages(): array
     {
@@ -63,6 +76,7 @@ class RezaiProject extends Model
             'step' => $stuck ? null : ($this->step === 'queued' ? 'design' : $this->step),
             'pages' => $this->pages ?? [],
             'site_pages' => $this->sitePages(),
+            'photos' => $this->photos($this->status === 'working' && ! $stuck),
             'messages' => $this->messages ?? [],
             'error' => $stuck ? 'The build stopped before it finished. Please try again.' : $this->error,
             'version' => $this->version,
