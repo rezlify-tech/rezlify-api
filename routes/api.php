@@ -262,6 +262,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Rezlify AI: describe a website, it is built in the background, then changed and published.
     $rezai = \App\Http\Controllers\Api\RezaiController::class;
     Route::get('/me/rezai', [$rezai, 'index']);
+    Route::get('/me/rezai/profile', [\App\Http\Controllers\Api\RezaiProfileController::class, 'show']);
+    Route::put('/me/rezai/profile', [\App\Http\Controllers\Api\RezaiProfileController::class, 'update'])->middleware('throttle:60,60,put-me-rezai-profile');
     Route::post('/me/rezai', [$rezai, 'store'])->middleware(['throttle:20,60,post-me-rezai', EnsureEmailIsVerified::class]);
     Route::get('/me/rezai/{id}', [$rezai, 'show'])->where('id', '[0-9A-Za-z]{26}')->withoutMiddleware('throttle:api')->middleware('throttle:120,1,get-me-rezai');
     Route::post('/me/rezai/{id}/changes', [$rezai, 'change'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-me-rezai-changes', EnsureEmailIsVerified::class]);
