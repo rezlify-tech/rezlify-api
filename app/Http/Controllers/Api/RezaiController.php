@@ -488,7 +488,7 @@ class RezaiController extends Controller
                 throw ValidationException::withMessages(['request' => $e->getMessage()]);
             }
 
-            return $this->answer($project);
+            return $this->answerWithKeys($project, $data['page']);
         });
     }
 
@@ -563,7 +563,7 @@ class RezaiController extends Controller
                 throw ValidationException::withMessages(['request' => $e->getMessage()]);
             }
 
-            return $this->answer($project);
+            return $this->answerWithKeys($project, $data['page']);
         });
     }
 
@@ -698,6 +698,20 @@ class RezaiController extends Controller
             'themes' => collect(Theme::THEMES)->map(fn (array $t, string $id) => ['id' => $id, 'name' => $t['name'], 'colours' => [$t['paper'], $t['ink'], $t['accent']]])->values(),
             'fonts' => collect(Theme::FONTS)->map(fn (array $f, string $id) => ['id' => $id, 'name' => $f['name']])->values(),
         ]]);
+    }
+
+    /**
+     * GET /me/rezai/{id}/theme/looks?page=: the stylesheets each choice would give, so a tap can show it at once.
+     * Nothing on the website changes.
+     */
+    public function looks(Request $request, string $id): JsonResponse
+    {
+        $project = $this->mine($request, $id);
+        abort_unless($project->version > 0, 404);
+        $page = (string) $request->query('page', 'index.html');
+        abort_unless(in_array($page, $project->sitePages(), true), 404);
+
+        return response()->json(['data' => Theme::looks($project->folder($project->version), $page)]);
     }
 
     /** POST /api/me/rezai/{id}/theme: they restyled the whole website. It costs nothing. */
@@ -957,6 +971,14 @@ class RezaiController extends Controller
     private function mine(Request $request, string $id): RezaiProject
     {
         return RezaiProject::query()->with('site')->where('user_id', $request->user()->id)->findOrFail($id);
+    }
+
+    private function answerWithKeys(RezaiProject $project, string $page): JsonResponse
+    {
+        $answer = $this->answer($project);
+        $file = $project->folder($project->version).'/'.$page;
+
+        return $answer->setData(['data' => $answer->getData(true)['data'] + ['keys' => is_file($file) ? Design::keys(File::get($file)) : []]]);
     }
 
     private function answer(RezaiProject $project, int $status = 200): JsonResponse

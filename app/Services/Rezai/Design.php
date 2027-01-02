@@ -44,6 +44,12 @@ class Design
         return $all;
     }
 
+    /** @return list<string> how each element is known to the edit view, so a second change can follow without a reload */
+    public static function keys(string $html): array
+    {
+        return array_map(fn (array $e) => hash('crc32b', substr($html, $e['start'], $e['length'])), self::elements($html));
+    }
+
     /** @return array<int, string> what the edit view adds, and where */
     public static function marks(string $html): array
     {

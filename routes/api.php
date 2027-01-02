@@ -270,6 +270,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/rezai/photos', [$rezai, 'takePhoto'])->middleware(['throttle:60,60,post-me-rezai-photos', EnsureEmailIsVerified::class]);
     Route::get('/me/rezai/{id}/picture', [$rezai, 'sitePicture'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,60,get-me-rezai-picture');
     Route::get('/me/rezai/{id}/theme', [$rezai, 'theme'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/me/rezai/{id}/theme/looks', [$rezai, 'looks'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:200,60,get-me-rezai-looks');
     Route::post('/me/rezai/{id}/theme', [$rezai, 'retheme'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:200,60,post-me-rezai-theme', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/{id}/design', [$rezai, 'design'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:300,60,post-me-rezai-design', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/import', [$rezai, 'import'])->middleware(['throttle:10,60,post-me-rezai-import', EnsureEmailIsVerified::class]);

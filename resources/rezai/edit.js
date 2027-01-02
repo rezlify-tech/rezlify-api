@@ -5,6 +5,7 @@
   var tool = "none";
   var selected = null;
   var style = document.createElement("style");
+  style.setAttribute("data-rz-tool", "");
   var held =
     "*{cursor:pointer!important}[data-rz-on]{outline:2px dashed #1dcf9f!important;outline-offset:2px!important}[data-rz-sel]{outline:3px solid #0a7a55!important;outline-offset:2px!important}img[data-rz-on],img[data-rz-sel]{outline-offset:-4px!important}" +
     // Room to scroll the last part of the page above the builder's floating tools.
@@ -111,6 +112,11 @@
     // On a small screen the tools float over the bottom of the page: the chosen part is moved clear of them.
     var box = el.getBoundingClientRect();
     if (box.bottom > window.innerHeight - 84 && box.top > 12) window.scrollBy({ top: Math.min(box.bottom - window.innerHeight + 84, box.top - 12), behavior: "instant" });
+    report(el);
+  }
+
+  // Tells the builder what the chosen part is and how it looks now.
+  function report(el) {
     var at = el.getAttribute("data-rz-el").split(":");
     var tag = el.tagName.toLowerCase();
     var css = getComputedStyle(el);
@@ -139,10 +145,13 @@
     mono: "ui-monospace, Menlo, Consolas, monospace"
   };
 
-  // A new look is shown on the chosen part straight away; the saved page follows.
-  function paint(set) {
-    if (!chosen) return;
-    function put(name, value) { chosen.style.setProperty(name, value, "important"); }
+  // A change is shown on the page straight away; the builder saves it behind.
+  // After parts have moved, the numbers on the page are old: nothing is chosen until it has loaded again.
+  var stale = false;
+
+  function look(target, set) {
+    function put(name, value) { target.style.setProperty(name, value, "important"); }
+    if (!target.hasAttribute("data-rz-was")) target.setAttribute("data-rz-was", target.getAttribute("style") || "");
     if (set.color) put("color", set.color);
     if (set.background) { put("background-color", set.background); put("background-image", "none"); }
     if (set.size) { put("font-size", set.size + "px"); put("line-height", set.size >= 24 ? "1.2" : "1.5"); }
@@ -154,6 +163,82 @@
     if (set.space !== undefined) { put("padding-top", set.space + "px"); put("padding-bottom", set.space + "px"); }
     if (set.height !== undefined) { put("height", set.height === "auto" ? "auto" : set.height + "px"); put("object-fit", "cover"); }
     if (set.focus) put("object-position", set.focus);
+  }
+
+  // Every element that looks like this one.
+  function alike(el) {
+    return Array.prototype.filter.call(document.body.getElementsByTagName(el.tagName), function (other) {
+      return other.getAttribute("class") === el.getAttribute("class");
+    });
+  }
+
+  function move(action) {
+    var all = document.querySelectorAll("[data-rz-sec]");
+    var i = Array.prototype.indexOf.call(all, chosen);
+    if (i < 0) return;
+    if (action === "up" && all[i - 1]) all[i - 1].parentNode.insertBefore(chosen, all[i - 1]);
+    else if (action === "down" && all[i + 1]) chosen.parentNode.insertBefore(all[i + 1], chosen);
+    else if (action === "remove") chosen.remove();
+    else if (action === "duplicate") {
+      var copy = chosen.cloneNode(true);
+      [copy].concat(Array.prototype.slice.call(copy.querySelectorAll("[id],[data-rz-sel]"))).forEach(function (n) {
+        n.removeAttribute("id");
+        n.removeAttribute("data-rz-sel");
+      });
+      chosen.parentNode.insertBefore(copy, chosen.nextSibling);
+    } else return;
+    select(null);
+    chosen = null;
+    stale = true;
+  }
+
+  function write(list) {
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (var node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (var i = 0; i < list.length; i++) {
+        if (number(node) === list[i].index) node.textContent = list[i].text;
+      }
+    }
+  }
+
+  function paint(data) {
+    if (data.words) write(data.words);
+    if (!chosen) return;
+    var action = data.action;
+    if (action === "up" || action === "down" || action === "duplicate" || action === "remove") return move(action);
+    if (action === "hide") chosen.setAttribute("data-rz-hidden", "1");
+    if (action === "show") chosen.removeAttribute("data-rz-hidden");
+    if (action === "reset") {
+      if (chosen.hasAttribute("data-rz-was")) {
+        chosen.setAttribute("style", chosen.getAttribute("data-rz-was"));
+        chosen.removeAttribute("data-rz-was");
+      }
+      chosen.removeAttribute("data-rz-hidden");
+    }
+    if (data.href && chosen.tagName === "A") chosen.setAttribute("href", data.href);
+    if (data.set) (data.all ? alike(chosen) : [chosen]).forEach(function (one) { look(one, data.set); });
+    report(chosen);
+  }
+
+  // A whole-website choice: the stylesheets it would give are laid in place of the page's own.
+  function wear(sheets) {
+    Array.prototype.forEach.call(document.querySelectorAll('link[rel="stylesheet"]'), function (link) {
+      var name = String(link.getAttribute("href")).split("?")[0].replace(/^(\.\.?\/)+/, "");
+      if (typeof sheets.files[name] !== "string") return;
+      var ours = link.previousElementSibling;
+      if (!ours || ours.getAttribute("data-rz-look") !== name) {
+        ours = document.createElement("style");
+        ours.setAttribute("data-rz-look", name);
+        link.parentNode.insertBefore(ours, link);
+      }
+      ours.textContent = sheets.files[name];
+      link.disabled = true;
+    });
+    Array.prototype.filter.call(document.querySelectorAll("style"), function (one) {
+      return !Array.prototype.some.call(one.attributes, function (a) { return a.name.indexOf("data-rz") === 0; });
+    }).forEach(function (one, i) {
+      if (typeof sheets.blocks[i] === "string") one.textContent = sheets.blocks[i];
+    });
   }
 
   // Changing words and designing both choose one part of the page.
@@ -208,6 +293,7 @@
       }
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (editing() && stale) return;
       if (!editing()) {
         var part = pointed(e.clientX, e.clientY);
         select(part);
@@ -253,7 +339,8 @@
       if (typeof data.sel === "number") choose(document.querySelector('[data-rz-el^="' + data.sel + ':"]'));
       return;
     }
-    if (data.rz === "paint" && data.set) return paint(data.set);
+    if (data.rz === "paint") return paint(data);
+    if (data.rz === "wear" && data.sheets) return wear(data.sheets);
     if (data.rz === "clear") {
       chosen = null;
       return select(null);

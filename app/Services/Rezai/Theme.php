@@ -59,6 +59,56 @@ class Theme
         return array_slice(array_map(fn (string $hex, int $n) => ['hex' => $hex, 'uses' => $n], array_keys($uses), $uses), 0, 6);
     }
 
+    /**
+     * What each ready-made choice would make of the website as it is now, worked out on a copy.
+     *
+     * @return array<string, array{files: array<string, string>, blocks: list<string>}> keyed "action:value"
+     */
+    public static function looks(string $folder, string $page): array
+    {
+        $choices = [
+            'theme' => array_keys(self::THEMES), 'font' => array_keys(self::FONTS),
+            'corners' => array_keys(self::CORNERS), 'spacing' => array_keys(self::SPACING),
+        ];
+        $copy = sys_get_temp_dir().'/rz-look-'.bin2hex(random_bytes(8));
+        $looks = [];
+        try {
+            foreach ($choices as $action => $values) {
+                foreach ($values as $value) {
+                    File::deleteDirectory($copy);
+                    foreach (File::allFiles($folder) as $file) {
+                        if (in_array(strtolower($file->getExtension()), ['html', 'css'], true)) {
+                            File::ensureDirectoryExists(dirname($copy.'/'.$file->getRelativePathname()));
+                            File::copy($file->getPathname(), $copy.'/'.$file->getRelativePathname());
+                        }
+                    }
+                    try {
+                        match ($action) {
+                            'theme' => self::theme($copy, $value),
+                            'font' => self::fonts($copy, $value),
+                            'corners' => self::corners($copy, $value),
+                            'spacing' => self::spacing($copy, $value),
+                        };
+                    } catch (RezaiProblem) {
+                        continue;
+                    }
+                    $files = [];
+                    foreach (File::allFiles($copy) as $file) {
+                        if (strtolower($file->getExtension()) === 'css') {
+                            $files[str_replace('\\', '/', $file->getRelativePathname())] = File::get($file->getPathname());
+                        }
+                    }
+                    preg_match_all('~<style(?![^>]*data-rz)[^>]*>(.*?)</style>~is', File::get($copy.'/'.$page), $blocks);
+                    $looks[$action.':'.$value] = ['files' => $files, 'blocks' => $blocks[1]];
+                }
+            }
+        } finally {
+            File::deleteDirectory($copy);
+        }
+
+        return $looks;
+    }
+
     /** One colour becomes another everywhere. */
     public static function recolour(string $folder, string $from, string $to): void
     {
