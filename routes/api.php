@@ -275,6 +275,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me/rezai/{id}', [$rezai, 'show'])->where('id', '[0-9A-Za-z]{26}')->withoutMiddleware('throttle:api')->middleware('throttle:120,1,get-me-rezai');
     Route::post('/me/rezai/{id}/changes', [$rezai, 'change'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-me-rezai-changes', EnsureEmailIsVerified::class]);
     Route::get('/me/rezai/{id}/code', [$rezai, 'code'])->where('id', '[0-9A-Za-z]{26}');
+    Route::get('/me/rezai/{id}/sections', [$rezai, 'sections'])->where('id', '[0-9A-Za-z]{26}');
+    Route::post('/me/rezai/{id}/sections', [$rezai, 'arrange'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:200,60,post-me-rezai-sections', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/{id}/undo', [$rezai, 'undo'])->where('id', '[0-9A-Za-z]{26}');
     Route::post('/me/rezai/{id}/build', [$rezai, 'build'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:30,60,post-me-rezai-build', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/{id}/edit', [$rezai, 'edit'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:200,60,post-me-rezai-edit', EnsureEmailIsVerified::class]);

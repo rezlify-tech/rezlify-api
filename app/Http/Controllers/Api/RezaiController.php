@@ -13,6 +13,7 @@ use App\Services\Rezai\Forms;
 use App\Services\Rezai\Llm;
 use App\Services\Rezai\Pictures;
 use App\Services\Rezai\RezaiProblem;
+use App\Services\Rezai\Sections;
 use App\Services\Rezai\VisualEdit;
 use App\Services\Rezai\Projects;
 use App\Models\RezaiPlan;
@@ -291,6 +292,70 @@ class RezaiController extends Controller
     }
 
     /** Goes back one version. */
+    /** GET /me/rezai/{id}/sections: the parts of each page, in order. */
+    public function sections(Request $request, string $id): JsonResponse
+    {
+        $project = $this->mine($request, $id);
+        $pages = [];
+        foreach ($project->sitePages() as $page) {
+            $html = File::get($project->folder($project->version).'/'.$page);
+            $pages[] = ['page' => $page, 'sections' => array_map(fn (array $s) => ['label' => $s['label']], Sections::of($html))];
+        }
+
+        return response()->json(['data' => $pages]);
+    }
+
+    /** POST /me/rezai/{id}/sections: moves or removes one by hand. Costs nothing, and Undo puts it back. */
+    public function arrange(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate([
+            'page' => ['required', 'string', 'max:80'],
+            'action' => ['required', 'in:up,down,remove'],
+            'index' => ['required', 'integer', 'min:0', 'max:200'],
+            'was' => ['present', 'nullable', 'string', 'max:200'],
+        ]);
+        $user = $request->user()->id;
+
+        return Cache::lock('rezai:edit:'.$user, 20)->block(5, function () use ($request, $id, $data) {
+            $project = $this->mine($request, $id);
+            $this->notBusy($project);
+            if (! in_array($data['page'], $project->sitePages(), true)) {
+                throw ValidationException::withMessages(['request' => 'That page is not on the website.']);
+            }
+            $html = File::get($project->folder($project->version).'/'.$data['page']);
+            $found = Sections::of($html);
+            $n = (int) $data['index'];
+            if (! isset($found[$n]) || $found[$n]['label'] !== (string) $data['was']) {
+                throw ValidationException::withMessages(['request' => 'The page has changed. Open Sections again.']);
+            }
+            if ($data['action'] === 'remove') {
+                if (count($found) < 2) {
+                    throw ValidationException::withMessages(['request' => 'A page needs at least one section.']);
+                }
+                $changed = Sections::remove($html, $n);
+            } else {
+                $other = $n + ($data['action'] === 'up' ? -1 : 1);
+                if (! isset($found[$other])) {
+                    return $this->answer($project);
+                }
+                $changed = Sections::swap($html, min($n, $other), max($n, $other));
+            }
+            // Menu links that pointed at a section which is gone go with it.
+            $gone = $data['action'] === 'remove' ? $found[$n]['id'] : null;
+
+            $this->byHand($project, function (string $folder) use ($data, $changed, $gone) {
+                File::put($folder.'/'.$data['page'], $changed);
+                if ($gone !== null) {
+                    foreach (File::glob($folder.'/*.html') as $file) {
+                        File::put($file, Sections::unlink(File::get($file), $gone, $data['page'], basename($file) === $data['page']));
+                    }
+                }
+            });
+
+            return $this->answer($project);
+        });
+    }
+
     public function undo(Request $request, string $id): JsonResponse
     {
         $project = $this->mine($request, $id);
@@ -357,6 +422,26 @@ class RezaiController extends Controller
             throw new RezaiProblem('The page has changed since you tapped it. Tap it again.');
         }
 
+        $this->byHand($project, function (string $folder) use ($data, $value, $own, $image, $changed) {
+            if ($own !== null) {
+                File::ensureDirectoryExists($folder.'/images', 0755);
+                File::copy($own, $folder.'/'.$value);
+            }
+            File::put($folder.'/'.$data['page'], $changed);
+            if ($data['everywhere'] ?? false) {
+                foreach (File::glob($folder.'/*.html') as $file) {
+                    if (basename($file) !== $data['page']) {
+                        $other = File::get($file);
+                        File::put($file, $image ? VisualEdit::everyImage($other, $data['was'], $value) : VisualEdit::everyText($other, $data['was'], $value));
+                    }
+                }
+            }
+        });
+    }
+
+    /** @param  \Closure(string): void  $change  makes the change in the folder of the version being written */
+    private function byHand(RezaiProject $project, \Closure $change): void
+    {
         // Changes made by hand one after another are one version, so they do not push out the older ones.
         $messages = $project->messages ?? [];
         $last = end($messages) ?: [];
@@ -366,20 +451,7 @@ class RezaiController extends Controller
             File::deleteDirectory($project->folder($next));
             File::copyDirectory($project->folder($project->version), $project->folder($next));
         }
-        $folder = $project->folder($next);
-        if ($own !== null) {
-            File::ensureDirectoryExists($folder.'/images', 0755);
-            File::copy($own, $folder.'/'.$value);
-        }
-        File::put($folder.'/'.$data['page'], $changed);
-        if ($data['everywhere'] ?? false) {
-            foreach (File::glob($folder.'/*.html') as $file) {
-                if (basename($file) !== $data['page']) {
-                    $other = File::get($file);
-                    File::put($file, $image ? VisualEdit::everyImage($other, $data['was'], $value) : VisualEdit::everyText($other, $data['was'], $value));
-                }
-            }
-        }
+        $change($project->folder($next));
 
         $count = $more ? ($last['count'] ?? 1) + 1 : 1;
         if ($more) {
