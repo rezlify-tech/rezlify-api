@@ -268,6 +268,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/me/rezai/pictures', [$rezai, 'picture'])->middleware(['throttle:60,60,post-me-rezai-pictures', EnsureEmailIsVerified::class]);
     Route::get('/me/rezai/photos', [$rezai, 'photos'])->middleware(['throttle:60,60,get-me-rezai-photos', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/photos', [$rezai, 'takePhoto'])->middleware(['throttle:60,60,post-me-rezai-photos', EnsureEmailIsVerified::class]);
+    Route::get('/me/rezai/{id}/picture', [$rezai, 'sitePicture'])->where('id', '[0-9A-Za-z]{26}')->middleware('throttle:120,60,get-me-rezai-picture');
     Route::post('/me/rezai/{id}/design', [$rezai, 'design'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:300,60,post-me-rezai-design', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/import', [$rezai, 'import'])->middleware(['throttle:10,60,post-me-rezai-import', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/documents', [$rezai, 'document'])->middleware(['throttle:30,60,post-me-rezai-documents', EnsureEmailIsVerified::class]);

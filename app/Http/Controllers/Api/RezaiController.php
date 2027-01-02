@@ -436,6 +436,19 @@ class RezaiController extends Controller
         return $this->answer($project);
     }
 
+    /** GET /api/me/rezai/{id}/picture?name=images/x.jpg: one picture of the website, for the builder to work on. */
+    public function sitePicture(Request $request, string $id): JsonResponse
+    {
+        $project = $this->mine($request, $id);
+        $name = (string) $request->query('name');
+        abort_unless((bool) preg_match('~^images/[A-Za-z0-9_-]+\.(jpg|png)$~', $name), 404);
+        $file = $project->folder($project->version).'/'.$name;
+        abort_unless(is_file($file) && filesize($file) <= 3_000_000, 404);
+        $type = str_ends_with($name, '.png') ? 'image/png' : 'image/jpeg';
+
+        return response()->json(['data' => ['data' => 'data:'.$type.';base64,'.base64_encode((string) file_get_contents($file))]]);
+    }
+
     /** POST /api/me/rezai/{id}/edit: they changed a word or a picture themselves. It costs no build. */
     public function edit(Request $request, string $id): JsonResponse
     {

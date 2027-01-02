@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\Rezai\RezaiProblem;
+use App\Services\Rezai\VisualEdit;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -105,6 +107,35 @@ class RezaiProject extends Model
         return array_slice(array_values(array_filter($names, fn (string $n) => $n !== '' && str_contains($seen, $n))), 0, 8);
     }
 
+    /**
+     * The picture that is waiting for their own face: marked by the builder, and not yet a cut-out of theirs.
+     *
+     * @return array{page: string, index: int, src: string}|null
+     */
+    public function wantsPhoto(): ?array
+    {
+        foreach ($this->version > 0 ? $this->sitePages() : [] as $page) {
+            $file = $this->folder($this->version).'/'.$page;
+            $html = is_file($file) ? (string) file_get_contents($file) : '';
+            if (! str_contains($html, 'data-rz-you')) {
+                continue;
+            }
+            try {
+                $marked = VisualEdit::mark($html);
+            } catch (RezaiProblem) {
+                continue;
+            }
+            if (preg_match('~<img\b[^>]*\bdata-rz-you\b[^>]*>~i', $marked, $img)
+                && preg_match('~\sdata-rz-img="(\d+)"~', $img[0], $number)
+                && preg_match('~\ssrc="([^"]*)"~i', $img[0], $src)
+                && ! preg_match('~^(\.\./)*images/own-[^/]+\.png$~', $src[1])) {
+                return ['page' => $page, 'index' => (int) $number[1], 'src' => html_entity_decode($src[1], ENT_QUOTES | ENT_HTML5, 'UTF-8')];
+            }
+        }
+
+        return null;
+    }
+
     public function present(): array
     {
         $minutes = $this->step === 'queued' ? self::QUEUED_MINUTES : self::STUCK_MINUTES;
@@ -129,6 +160,7 @@ class RezaiProject extends Model
                 'new_messages' => RezaiEnquiry::query()->where('hosted_site_id', $site->id)->whereNull('read_at')->count()] : null,
             'can_step_back' => $this->canStepBack(),
             'samples' => $this->samples(),
+            'wants_photo' => $this->wantsPhoto(),
             'unpublished_changes' => $site !== null && $this->published_version !== $this->version,
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
