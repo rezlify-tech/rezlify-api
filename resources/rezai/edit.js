@@ -225,6 +225,14 @@
   );
   window.addEventListener("submit", function (e) { if (tool !== "none") e.preventDefault(); }, true);
 
+  // The builder's keyboard shortcuts keep working while the website has the keyboard.
+  window.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+    var key = String(e.key).toLowerCase();
+    if (key.length === 1 || key === "escape") parent.postMessage({ rz: "key", key: key }, "*");
+  }, true);
+
   var over = null;
   window.addEventListener("mousemove", function (e) {
     if (tool === "none") return;
