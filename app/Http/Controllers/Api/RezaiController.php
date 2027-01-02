@@ -20,6 +20,7 @@ use App\Models\RezaiPlan;
 use App\Models\RezaiProfile;
 use App\Services\Rezai\Credits;
 use App\Services\Rezai\Design;
+use App\Services\Rezai\Theme;
 use App\Services\Rezai\Documents;
 use App\Services\Rezai\Photos;
 use Illuminate\Http\UploadedFile;
@@ -686,6 +687,55 @@ class RezaiController extends Controller
     }
 
     /** Takes back the last change made by hand. */
+    /** GET /api/me/rezai/{id}/theme: what can be changed across the whole website. */
+    public function theme(Request $request, string $id): JsonResponse
+    {
+        $project = $this->mine($request, $id);
+        abort_unless($project->version > 0, 404);
+
+        return response()->json(['data' => [
+            'colours' => Theme::colours($project->folder($project->version)),
+            'themes' => collect(Theme::THEMES)->map(fn (array $t, string $id) => ['id' => $id, 'name' => $t['name'], 'colours' => [$t['paper'], $t['ink'], $t['accent']]])->values(),
+            'fonts' => collect(Theme::FONTS)->map(fn (array $f, string $id) => ['id' => $id, 'name' => $f['name']])->values(),
+        ]]);
+    }
+
+    /** POST /api/me/rezai/{id}/theme: they restyled the whole website. It costs nothing. */
+    public function retheme(Request $request, string $id): JsonResponse
+    {
+        $hex = ['required_if:action,colour', 'regex:/^#[0-9a-fA-F]{6}$/'];
+        $ids = [
+            'theme' => array_keys(Theme::THEMES), 'font' => array_keys(Theme::FONTS),
+            'corners' => array_keys(Theme::CORNERS), 'spacing' => array_keys(Theme::SPACING),
+        ];
+        $data = $request->validate([
+            'action' => ['required', 'in:theme,font,corners,spacing,colour'],
+            'value' => ['required_unless:action,colour', 'string', 'in:'.implode(',', $ids[$request->input('action')] ?? [''])],
+            'from' => $hex,
+            'to' => $hex,
+        ]);
+        $user = $request->user()->id;
+
+        return Cache::lock('rezai:edit:'.$user, 20)->block(5, function () use ($request, $id, $data, $user) {
+            $project = $this->mine($request, $id);
+            $this->notBusy($project);
+            abort_unless($project->version > 0, 404);
+            try {
+                $this->byHand($project, fn (string $folder) => match ($data['action']) {
+                    'theme' => Theme::theme($folder, $data['value']),
+                    'font' => Theme::fonts($folder, $data['value']),
+                    'corners' => Theme::corners($folder, $data['value']),
+                    'spacing' => Theme::spacing($folder, $data['value']),
+                    'colour' => Theme::recolour($folder, $data['from'], $data['to']),
+                });
+            } catch (RezaiProblem $e) {
+                throw ValidationException::withMessages(['request' => $e->getMessage()]);
+            }
+
+            return $this->answer($project);
+        });
+    }
+
     private function stepBack(RezaiProject $project): void
     {
         if (! $project->canStepBack()) {

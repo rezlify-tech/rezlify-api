@@ -178,7 +178,7 @@ class Design
         }
         File::ensureDirectoryExists($folder.'.undo/'.$next, 0755);
         foreach (File::allFiles($folder) as $file) {
-            if (strtolower($file->getExtension()) === 'html') {
+            if (in_array(strtolower($file->getExtension()), ['html', 'css'], true)) {
                 $to = $folder.'.undo/'.$next.'/'.$file->getRelativePathname();
                 File::ensureDirectoryExists(dirname($to), 0755);
                 File::copy($file->getPathname(), $to);
