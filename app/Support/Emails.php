@@ -1655,6 +1655,24 @@ class Emails
         ));
     }
 
+    /** The check on hosted websites found something. */
+    public static function hostedSiteFlagged(\App\Models\HostedSite $site, string $doubt, bool $refused): void
+    {
+        $owner = $site->user()->first();
+        self::toAdmins(new RezlifyEmail(
+            'hosted_site_flagged_admin',
+            ($refused ? 'Website refused: ' : 'Website to check: ').$site->name,
+            $refused ? 'A website was refused' : 'A website needs a look',
+            [
+                $site->url().' by '.($owner?->name ?? 'an account').' ('.($owner?->email ?? 'no email').').',
+                $doubt,
+                $refused ? 'It did not go live.' : 'It is live. Open the hosted websites list to remove it or dismiss this.',
+            ],
+            'Open hosted websites',
+            self::adminUrl('/hosted-sites'),
+        ));
+    }
+
     private static function toAdmins(RezlifyEmail $email): void
     {
         foreach (config('rezlify.admin_emails', []) as $address) {

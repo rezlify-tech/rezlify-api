@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\HostedSite;
 use App\Services\Hosting\Hosting;
+use App\Services\Hosting\Safety;
 use App\Services\Hosting\PieceUpload;
 use App\Services\Hosting\SiteBundle;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -107,6 +108,8 @@ class HostedSiteController extends Controller
     {
         $site = $this->editable($request, $id);
         $site->versions()->where('number', $number)->firstOrFail();
+        // A version from before a rule existed is looked at again.
+        Safety::guard($site, Hosting::folder($site).'/v'.$number);
         $site->forceFill(['live_version' => $number, 'taken_down_at' => null])->save();
         Hosting::sync($site);
 

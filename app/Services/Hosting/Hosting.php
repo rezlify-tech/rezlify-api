@@ -59,6 +59,7 @@ class Hosting
 
             try {
                 $written = $write($folder);
+                $doubts = Safety::guard($site, $folder);
             } catch (Throwable $e) {
                 File::deleteDirectory($folder);
                 throw $e;
@@ -70,6 +71,9 @@ class Hosting
             $site->touch();
             self::sync($site);
             self::prune($site);
+            foreach ($doubts as $doubt) {
+                Safety::flag($site, $doubt);
+            }
         });
     }
 
