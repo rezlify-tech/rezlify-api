@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\RezaiProject;
+use App\Services\Rezai\Documents;
 use App\Services\Rezai\Pictures;
 use App\Services\Rezai\Projects;
 use App\Services\Rezai\RezaiProblem;
@@ -63,7 +64,7 @@ class BuildRezaiSite implements ShouldQueue
 
         try {
             $pictures = collect($this->pictures)
-                ->map(fn (array $p) => ['role' => $p['role'], 'path' => Pictures::find($project->user_id, $p['id'])])
+                ->map(fn (array $p) => ['role' => $p['role'], 'path' => Documents::path($project->user_id, $p)])
                 ->filter(fn (array $p) => $p['path'] !== null)->values()->all();
             $theirs = $from ? array_map(fn ($f) => 'images/'.basename($f), glob($from.'/images/own-*') ?: []) : [];
             $made = SiteBuilder::build($this->brief ?? $this->request, (string) config('rezai.model'), $from ? SiteBuilder::open($from) : [], fn (string $soFar) => $this->progress($project, $soFar), $pictures, $theirs);

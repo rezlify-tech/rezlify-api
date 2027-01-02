@@ -22,6 +22,11 @@ class Planner
         $images = [];
         $photos = 0;
         foreach ($pictures as $picture) {
+            if ($words = Documents::forModel($picture)) {
+                $images[] = $words;
+
+                continue;
+            }
             if ($picture['role'] !== 'look') {
                 $photos++;
 

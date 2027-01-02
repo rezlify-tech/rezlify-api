@@ -83,7 +83,7 @@ class Pictures
         File::deleteDirectory(self::folder($userId));
     }
 
-    private static function clear(string $userId): void
+    public static function clear(string $userId): void
     {
         if (is_dir(self::folder($userId))) {
             foreach (File::files(self::folder($userId)) as $file) {
@@ -94,7 +94,7 @@ class Pictures
         }
     }
 
-    private static function folder(string $userId): string
+    public static function folder(string $userId): string
     {
         return rtrim(config('rezai.path'), '/').'/uploads/'.$userId;
     }

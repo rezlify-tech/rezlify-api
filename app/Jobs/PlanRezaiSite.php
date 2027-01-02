@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\RezaiProject;
+use App\Services\Rezai\Documents;
 use App\Services\Rezai\Pictures;
 use App\Services\Rezai\Planner;
 use App\Services\Rezai\Projects;
@@ -42,7 +43,7 @@ class PlanRezaiSite implements ShouldQueue
 
         try {
             $found = collect($this->pictures)
-                ->map(fn (array $p) => ['role' => $p['role'], 'path' => Pictures::find($project->user_id, $p['id'])])
+                ->map(fn (array $p) => ['role' => $p['role'], 'path' => Documents::path($project->user_id, $p)])
                 ->filter(fn (array $p) => $p['path'] !== null)->values()->all();
             $plan = Planner::write($this->brief, $this->previous, $project->sitePages(), $found);
 

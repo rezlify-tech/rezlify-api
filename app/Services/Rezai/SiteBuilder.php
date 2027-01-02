@@ -39,6 +39,11 @@ class SiteBuilder
     {
         $images = [];
         foreach ($pictures as $picture) {
+            if ($words = Documents::forModel($picture)) {
+                $images[] = $words;
+
+                continue;
+            }
             $images[] = [
                 'label' => $picture['role'] === 'look'
                     ? 'A design to follow. Take only its layout, spacing, type style and colours. Never copy its business name, logo, words, photos or figures; write the website from what the person asked. If it is the sign-in or payment page of a bank or another real organisation, refuse.'

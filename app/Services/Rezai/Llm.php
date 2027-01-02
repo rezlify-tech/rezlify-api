@@ -71,6 +71,16 @@ class Llm
             throw new RezaiProblem('Choose a model as provider:model. Providers with a key: '.(implode(', ', self::providers()) ?: 'none').'.');
         }
         $max = (int) config('rezai.max_output_tokens');
+        // Plain words go in with the request, which every provider can read.
+        foreach ($images as $i => $file) {
+            if ($file['mime'] === 'text/plain') {
+                $prompt .= "\n\n".$file['label']."\n<<<\n".base64_decode($file['data'])."\n>>>";
+                unset($images[$i]);
+            } elseif ($file['mime'] === 'application/pdf' && ! in_array($provider, ['gemini', 'claude'], true)) {
+                throw new RezaiProblem('PDF files cannot be read right now. Use a Word file, or type the details.');
+            }
+        }
+        $images = array_values($images);
 
         if ($provider === 'gemini') {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($name);
@@ -97,7 +107,7 @@ class Llm
                 'max_tokens' => $max,
                 'system' => $system,
                 'messages' => [['role' => 'user', 'content' => $images === [] ? $prompt : [['type' => 'text', 'text' => $prompt], ...collect($images)->flatMap(fn ($i) => [
-                    ['type' => 'text', 'text' => $i['label']], ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $i['mime'], 'data' => $i['data']]],
+                    ['type' => 'text', 'text' => $i['label']], ['type' => $i['mime'] === 'application/pdf' ? 'document' : 'image', 'source' => ['type' => 'base64', 'media_type' => $i['mime'], 'data' => $i['data']]],
                 ])->all()]]],
             ]), $provider);
             $text = collect($res->json('content', []))->where('type', 'text')->pluck('text')->implode('');

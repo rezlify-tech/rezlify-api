@@ -63,6 +63,8 @@ class Projects
     {
         RezaiProject::query()->where('user_id', $user->id)->get()->each(fn (RezaiProject $p) => self::delete($p));
         Pictures::forget($user->id);
+        // Saved business details go with the account.
+        \App\Models\RezaiProfile::query()->where('user_id', $user->id)->update(['business' => null]);
         // No more charges for a closed account.
         RezaiPlan::query()->where('user_id', $user->id)->delete();
     }

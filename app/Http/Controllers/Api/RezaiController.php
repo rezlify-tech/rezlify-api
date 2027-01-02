@@ -17,7 +17,9 @@ use App\Services\Rezai\Sections;
 use App\Services\Rezai\VisualEdit;
 use App\Services\Rezai\Projects;
 use App\Models\RezaiPlan;
+use App\Models\RezaiProfile;
 use App\Services\Rezai\Credits;
+use App\Services\Rezai\Documents;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,6 +80,22 @@ class RezaiController extends Controller
         return response()->json(['data' => ['id' => $id]], 201);
     }
 
+    /** POST /api/me/rezai/documents (multipart: document): a PDF or Word file to read for the next request. */
+    public function document(Request $request): JsonResponse
+    {
+        $request->validate(
+            ['document' => ['required', 'file', 'max:'.Documents::MAX_KB]],
+            ['document.max' => 'The file must be 4MB or smaller.', 'document.required' => 'Choose a PDF or Word file.'],
+        );
+        try {
+            $id = Documents::keep($request->user()->id, $request->file('document'));
+        } catch (RezaiProblem $e) {
+            throw ValidationException::withMessages(['document' => $e->getMessage()]);
+        }
+
+        return response()->json(['data' => ['id' => $id]], 201);
+    }
+
     /** @return list<array{role: string, id: string}> the pictures sent with a request, all of them this person's */
     private function pictures(Request $request): array
     {
@@ -86,8 +104,24 @@ class RezaiController extends Controller
             'look' => ['sometimes', 'array', 'max:'.Pictures::MAX_LOOKS],
             'photos.*' => ['string'],
             'look.*' => ['string'],
+            'documents' => ['sometimes', 'array', 'max:'.Documents::MAX],
+            'documents.*' => ['string'],
+            'business' => ['sometimes', 'boolean'],
         ]);
         $all = [];
+        foreach ($data['documents'] ?? [] as $id) {
+            if (Documents::find($request->user()->id, $id) === null) {
+                throw ValidationException::withMessages(['request' => 'A file you added is no longer there. Remove it and add it again.']);
+            }
+            $all[] = ['role' => 'doc', 'id' => $id];
+        }
+        if ($data['business'] ?? false) {
+            $words = RezaiProfile::query()->where('user_id', $request->user()->id)->first()?->businessText() ?? '';
+            if ($words === '') {
+                throw ValidationException::withMessages(['request' => 'Save your business details first.']);
+            }
+            $all[] = ['role' => 'business', 'id' => Documents::write($request->user()->id, $words)];
+        }
         foreach (['photos' => 'photo', 'look' => 'look'] as $key => $role) {
             foreach ($data[$key] ?? [] as $id) {
                 if (Pictures::find($request->user()->id, $id) === null) {
@@ -110,6 +144,12 @@ class RezaiController extends Controller
         }
         if ($n = $count['look'] ?? 0) {
             $parts[] = $n === 1 ? 'a look to copy' : $n.' looks to copy';
+        }
+        if ($n = $count['doc'] ?? 0) {
+            $parts[] = $n === 1 ? '1 file' : $n.' files';
+        }
+        if ($count['business'] ?? 0) {
+            $parts[] = 'your business details';
         }
 
         return $parts ? $request."\n(Added: ".implode(' and ', $parts).')' : $request;
@@ -288,7 +328,10 @@ class RezaiController extends Controller
     /** Pictures are cleared after two days; a plan approved later is built without them. */
     private function stillThere(string $user, array $pictures): array
     {
-        return array_values(array_filter($pictures, fn (array $p) => Pictures::find($user, $p['id']) !== null));
+        $kept = array_values(array_filter($pictures, fn (array $p) => Documents::path($user, $p) !== null));
+        $latest = collect($kept)->where('role', 'business')->last();
+
+        return array_values(array_filter($kept, fn (array $p) => $p['role'] !== 'business' || $p === $latest));
     }
 
     /** Goes back one version. */
@@ -392,7 +435,7 @@ class RezaiController extends Controller
             $own = null;
             if ($data['kind'] === 'image') {
                 $own = Pictures::find($user, $data['photo']);
-                if ($own === null) {
+                if ($own === null || ! preg_match('/\.(jpg|png)$/', $own)) {
                     throw ValidationException::withMessages(['request' => 'That picture is no longer there. Choose it again.']);
                 }
             }
