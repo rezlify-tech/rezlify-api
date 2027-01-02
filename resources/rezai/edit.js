@@ -156,6 +156,9 @@
     if (set.focus) put("object-position", set.focus);
   }
 
+  // Changing words and designing both choose one part of the page.
+  function editing() { return tool === "text" || tool === "design"; }
+
   function hold(next) {
     if (next === tool) return;
     tool = next;
@@ -163,7 +166,7 @@
     chosen = null;
     if (over) over.removeAttribute("data-rz-on");
     over = null;
-    style.textContent = tool === "none" ? "" : held + (tool === "text" ? faded : "");
+    style.textContent = tool === "none" ? "" : held + (editing() ? faded : "");
   }
 
   var waiting = false;
@@ -193,12 +196,19 @@
           var next = new URL(to.getAttribute("href"), location.href);
           next.search = location.search;
           location.href = next.href;
+          return;
+        }
+        // A tap on a section opens its design tools. Anything that does something of its own still does it.
+        var band = e.target.closest && e.target.closest("[data-rz-sec]");
+        if (band && !e.target.closest("a,button,input,textarea,select,label,summary,video,audio,[onclick],[role=button],[role=tab]")
+          && getComputedStyle(e.target).cursor !== "pointer" && !String(window.getSelection())) {
+          parent.postMessage({ rz: "open", el: Number(band.getAttribute("data-rz-el").split(":")[0]) }, "*");
         }
         return;
       }
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (tool !== "text") {
+      if (!editing()) {
         var part = pointed(e.clientX, e.clientY);
         select(part);
         return parent.postMessage({ rz: "point", what: part ? describe(part) : "" }, "*");
@@ -218,8 +228,8 @@
   var over = null;
   window.addEventListener("mousemove", function (e) {
     if (tool === "none") return;
-    var under = tool === "text" ? document.elementFromPoint(e.clientX, e.clientY) : null;
-    var el = tool === "text" ? (under && under !== document.body && under !== document.documentElement ? under : null) : tool === "draw" ? null : pointed(e.clientX, e.clientY);
+    var under = editing() ? document.elementFromPoint(e.clientX, e.clientY) : null;
+    var el = editing() ? (under && under !== document.body && under !== document.documentElement ? under : null) : tool === "draw" ? null : pointed(e.clientX, e.clientY);
     if (el === over) return;
     if (over) over.removeAttribute("data-rz-on");
     over = el;
