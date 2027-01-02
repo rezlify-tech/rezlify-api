@@ -88,6 +88,23 @@ class RezaiProject extends Model
     }
 
     /** @return array<string, mixed> */
+    public function samples(): array
+    {
+        $home = $this->version > 0 ? $this->folder($this->version).'/index.html' : null;
+        if (! $home || ! is_file($home) || ! preg_match('/<meta\s+name="rz-sample"\s+content="([^"]*)"/i', (string) file_get_contents($home), $found)) {
+            return [];
+        }
+        // Only what is still on the pages: a name they have replaced is no longer a sample.
+        $seen = '';
+        foreach (glob($this->folder($this->version).'/*.html') ?: [] as $page) {
+            $body = preg_replace('~<(head|script|style)\b.*?</\1>~is', ' ', (string) file_get_contents($page));
+            $seen .= ' '.html_entity_decode(strip_tags((string) $body), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        $names = array_map(fn (string $n) => trim(html_entity_decode($n, ENT_QUOTES | ENT_HTML5, 'UTF-8')), explode('|', $found[1]));
+
+        return array_slice(array_values(array_filter($names, fn (string $n) => $n !== '' && str_contains($seen, $n))), 0, 8);
+    }
+
     public function present(): array
     {
         $minutes = $this->step === 'queued' ? self::QUEUED_MINUTES : self::STUCK_MINUTES;
@@ -111,6 +128,7 @@ class RezaiProject extends Model
             'site' => $site ? ['name' => $site->name, 'url' => $site->url(), 'status' => $site->status(),
                 'new_messages' => RezaiEnquiry::query()->where('hosted_site_id', $site->id)->whereNull('read_at')->count()] : null,
             'can_step_back' => $this->canStepBack(),
+            'samples' => $this->samples(),
             'unpublished_changes' => $site !== null && $this->published_version !== $this->version,
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

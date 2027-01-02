@@ -33,7 +33,7 @@ class Planner
                 continue;
             }
             $images[] = [
-                'label' => 'A screenshot of a design they like. Plan a similar look, with none of its words, logos or photos.',
+                'label' => 'A screenshot of a design they like. Plan to follow its arrangement, decorations, type and colours closely, with none of its words, logos or photos.',
                 'mime' => str_ends_with($picture['path'], '.png') ? 'image/png' : 'image/jpeg',
                 'data' => base64_encode((string) file_get_contents($picture['path'])),
             ];

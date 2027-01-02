@@ -1,14 +1,17 @@
 /* Only in the builder's edit view: tapping a word or picture tells the builder which one it was. */
 (function () {
   // Which tool is in the hand: "text" changes words here; "select" and "comment" point at parts; "draw" marks an area.
-  var tool = new URLSearchParams(location.search).get("tool") || "text";
+  // The builder says which in a message, so changing tools loads nothing. With none, the page behaves like itself.
+  var tool = "none";
   var selected = null;
   var style = document.createElement("style");
-  style.textContent =
-    "*{cursor:pointer!important}[data-rz-on]{outline:2px dashed #1dcf9f!important;outline-offset:2px!important}[data-rz-sel]{outline:3px solid #0a7a55!important;outline-offset:2px!important}img[data-rz-on],img[data-rz-sel]{outline-offset:-4px!important}";
+  var held =
+    "*{cursor:pointer!important}[data-rz-on]{outline:2px dashed #1dcf9f!important;outline-offset:2px!important}[data-rz-sel]{outline:3px solid #0a7a55!important;outline-offset:2px!important}img[data-rz-on],img[data-rz-sel]{outline-offset:-4px!important}" +
+    // Room to scroll the last part of the page above the builder's floating tools.
+    "html{padding-bottom:96px!important}";
+  // Hidden parts stay in sight while editing by hand, faded, so they can be shown again.
+  var faded = "[data-rz-hidden]{display:revert!important;opacity:.3!important}";
   document.head.appendChild(style);
-  // Room to scroll the last part of the page above the builder's floating tools.
-  style.textContent += "body{padding-bottom:80px!important}";
 
   function number(node) {
     var before = node.previousSibling;
@@ -129,22 +132,70 @@
     }, "*");
   }
 
-  function start() {
-    if (tool !== "text") return;
-    // Hidden parts stay in sight here, faded, so they can be shown again.
-    var faded = document.createElement("style");
-    faded.textContent = "[data-rz-hidden]{display:revert!important;opacity:.3!important}html{padding-bottom:96px!important}";
-    document.head.appendChild(faded);
-    var query = new URLSearchParams(location.search);
-    if (query.get("y")) window.scrollTo({ top: Number(query.get("y")), behavior: "instant" });
-    if (query.get("sel")) choose(document.querySelector('[data-rz-el^="' + Number(query.get("sel")) + ':"]'));
+  var FONTS = {
+    sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    serif: 'Georgia, "Times New Roman", serif',
+    rounded: 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif',
+    mono: "ui-monospace, Menlo, Consolas, monospace"
+  };
+
+  // A new look is shown on the chosen part straight away; the saved page follows.
+  function paint(set) {
+    if (!chosen) return;
+    function put(name, value) { chosen.style.setProperty(name, value, "important"); }
+    if (set.color) put("color", set.color);
+    if (set.background) { put("background-color", set.background); put("background-image", "none"); }
+    if (set.size) { put("font-size", set.size + "px"); put("line-height", set.size >= 24 ? "1.2" : "1.5"); }
+    if (set.weight) put("font-weight", String(set.weight));
+    if (set.italic !== undefined) put("font-style", set.italic ? "italic" : "normal");
+    if (set.align) put("text-align", set.align);
+    if (FONTS[set.font]) put("font-family", FONTS[set.font]);
+    if (set.radius !== undefined) put("border-radius", set.radius + "px");
+    if (set.space !== undefined) { put("padding-top", set.space + "px"); put("padding-bottom", set.space + "px"); }
+    if (set.height !== undefined) { put("height", set.height === "auto" ? "auto" : set.height + "px"); put("object-fit", "cover"); }
+    if (set.focus) put("object-position", set.focus);
   }
-  if (document.readyState === "complete") start();
-  else window.addEventListener("load", start);
+
+  function hold(next) {
+    if (next === tool) return;
+    tool = next;
+    select(null);
+    chosen = null;
+    if (over) over.removeAttribute("data-rz-on");
+    over = null;
+    style.textContent = tool === "none" ? "" : held + (tool === "text" ? faded : "");
+  }
+
+  var waiting = false;
+  window.addEventListener("scroll", function () {
+    if (waiting) return;
+    waiting = true;
+    setTimeout(function () {
+      waiting = false;
+      parent.postMessage({ rz: "scroll", y: Math.round(window.scrollY) }, "*");
+    }, 120);
+  }, { passive: true });
+
+  function ready() {
+    parent.postMessage({ rz: "ready", page: location.pathname.split("/").pop() || "index.html" }, "*");
+  }
+  if (document.readyState === "complete") ready();
+  else window.addEventListener("load", ready);
 
   window.addEventListener(
     "click",
     function (e) {
+      if (tool === "none") {
+        // A link to another of their pages keeps the preview able to take a tool.
+        var to = e.target.closest && e.target.closest("a[href]");
+        if (to && /^[a-z0-9_-]+\.html(#.*)?$/i.test(to.getAttribute("href"))) {
+          e.preventDefault();
+          var next = new URL(to.getAttribute("href"), location.href);
+          next.search = location.search;
+          location.href = next.href;
+        }
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       if (tool !== "text") {
@@ -162,10 +213,11 @@
     },
     true
   );
-  window.addEventListener("submit", function (e) { e.preventDefault(); }, true);
+  window.addEventListener("submit", function (e) { if (tool !== "none") e.preventDefault(); }, true);
 
   var over = null;
   window.addEventListener("mousemove", function (e) {
+    if (tool === "none") return;
     var under = tool === "text" ? document.elementFromPoint(e.clientX, e.clientY) : null;
     var el = tool === "text" ? (under && under !== document.body && under !== document.documentElement ? under : null) : tool === "draw" ? null : pointed(e.clientX, e.clientY);
     if (el === over) return;
@@ -177,6 +229,13 @@
   window.addEventListener("message", function (e) {
     var data = e.data;
     if (e.source !== parent || !data) return;
+    if (data.rz === "tool") {
+      hold(data.tool);
+      if (typeof data.y === "number") window.scrollTo({ top: data.y, behavior: "instant" });
+      if (typeof data.sel === "number") choose(document.querySelector('[data-rz-el^="' + data.sel + ':"]'));
+      return;
+    }
+    if (data.rz === "paint" && data.set) return paint(data.set);
     if (data.rz === "clear") {
       chosen = null;
       return select(null);

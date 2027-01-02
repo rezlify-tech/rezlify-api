@@ -46,7 +46,7 @@ class SiteBuilder
             }
             $images[] = [
                 'label' => $picture['role'] === 'look'
-                    ? 'A design to follow. Take only its layout, spacing, type style and colours. Never copy its business name, logo, words, photos or figures; write the website from what the person asked. If it is the sign-in or payment page of a bank or another real organisation, refuse.'
+                    ? 'A design to follow closely. Rebuild its arrangement as faithfully as you can: the menu, how the opening is split, insets and margins, shapes and decorations (draw small ones with CSS or inline SVG), the kind of form and buttons, the type style and sizes, the colours, and what follows in what order. The words are yours: never copy its business name, logo, sentences, photos or figures; write the website from what the person asked. Where it shows a person and the owner gave no photo of their own, ask for a stock photo of one person on a plain light background and let it sit inside the design. If it is the sign-in or payment page of a bank or another real organisation, refuse.'
                     : 'The owner\'s own picture. Use it where it fits, with exactly src="'.Pictures::name($picture['path']).'". It is their photo, product or logo: do not invent facts about what it shows. Use stock photos only where none of theirs fits.',
                 'mime' => str_ends_with($picture['path'], '.png') ? 'image/png' : 'image/jpeg',
                 'data' => base64_encode((string) file_get_contents($picture['path'])),
