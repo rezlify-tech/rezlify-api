@@ -42,6 +42,9 @@ Then the message.
 - Perfect on a 390px phone: nothing scrolls sideways, buttons at least 44px tall, menus usable.
 - Small, calm motion only, and none when the visitor prefers reduced motion. Content must be readable if JavaScript fails.
 
+## The owner's own styling
+- Some elements carry data-rz-was, data-rz-hidden or a style attribute the owner set by hand, and a page may hold <style data-rz-hide>. Keep all of these exactly as they are, unless the owner asks for that very part to look different.
+
 ## Pictures and figures
 - For photographs write src="stock:short search words", for example src="stock:african woman braided hair salon". Add alt text. Use different words, and a different subject, for every photo: never the same picture twice.
 - When the website is for people in Nigeria or elsewhere in Africa, every photo that shows people must start its words with "african" or "black" (for example "african woman hairstylist braiding"). Show adults, unless the business is for children. Where a person is not needed, ask for the place, tool or product instead. If you used any, put "Stock photos from Pixabay" in the footer.

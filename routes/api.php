@@ -266,6 +266,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     $rezai = \App\Http\Controllers\Api\RezaiController::class;
     Route::get('/me/rezai', [$rezai, 'index']);
     Route::post('/me/rezai/pictures', [$rezai, 'picture'])->middleware(['throttle:60,60,post-me-rezai-pictures', EnsureEmailIsVerified::class]);
+    Route::get('/me/rezai/photos', [$rezai, 'photos'])->middleware(['throttle:60,60,get-me-rezai-photos', EnsureEmailIsVerified::class]);
+    Route::post('/me/rezai/photos', [$rezai, 'takePhoto'])->middleware(['throttle:60,60,post-me-rezai-photos', EnsureEmailIsVerified::class]);
+    Route::post('/me/rezai/{id}/design', [$rezai, 'design'])->where('id', '[0-9A-Za-z]{26}')->middleware(['throttle:300,60,post-me-rezai-design', EnsureEmailIsVerified::class]);
+    Route::post('/me/rezai/import', [$rezai, 'import'])->middleware(['throttle:10,60,post-me-rezai-import', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/documents', [$rezai, 'document'])->middleware(['throttle:30,60,post-me-rezai-documents', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/top-ups', [\App\Http\Controllers\Api\AiTopUpController::class, 'rezai'])->middleware(['throttle:20,60,post-me-rezai-top-up', EnsureEmailIsVerified::class]);
     Route::post('/me/rezai/plan/cancel', [\App\Http\Controllers\Api\AiTopUpController::class, 'cancelPlan'])->middleware('throttle:20,60,post-me-rezai-plan-cancel');

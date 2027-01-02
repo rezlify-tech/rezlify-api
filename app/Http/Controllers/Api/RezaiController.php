@@ -19,7 +19,11 @@ use App\Services\Rezai\Projects;
 use App\Models\RezaiPlan;
 use App\Models\RezaiProfile;
 use App\Services\Rezai\Credits;
+use App\Services\Rezai\Design;
 use App\Services\Rezai\Documents;
+use App\Services\Rezai\Photos;
+use Illuminate\Http\UploadedFile;
+use App\Services\Rezai\OldSite;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -96,6 +100,20 @@ class RezaiController extends Controller
         return response()->json(['data' => ['id' => $id]], 201);
     }
 
+    /** POST /api/me/rezai/import {url}: the words of their present website, to build the new one from. */
+    public function import(Request $request): JsonResponse
+    {
+        $data = $request->validate(['url' => ['required', 'string', 'max:300']], ['url.required' => 'Type the address of your website.']);
+        @set_time_limit(60);
+        try {
+            $found = OldSite::read($data['url']);
+        } catch (RezaiProblem $e) {
+            throw ValidationException::withMessages(['url' => $e->getMessage()]);
+        }
+
+        return response()->json(['data' => ['id' => Documents::write($request->user()->id, $found['words']), 'name' => $found['host']]], 201);
+    }
+
     /** @return list<array{role: string, id: string}> the pictures sent with a request, all of them this person's */
     private function pictures(Request $request): array
     {
@@ -110,10 +128,12 @@ class RezaiController extends Controller
         ]);
         $all = [];
         foreach ($data['documents'] ?? [] as $id) {
-            if (Documents::find($request->user()->id, $id) === null) {
+            $path = Documents::find($request->user()->id, $id);
+            if ($path === null) {
                 throw ValidationException::withMessages(['request' => 'A file you added is no longer there. Remove it and add it again.']);
             }
-            $all[] = ['role' => 'doc', 'id' => $id];
+            $web = file_get_contents($path, false, null, 0, strlen(OldSite::MARK)) === OldSite::MARK;
+            $all[] = ['role' => 'doc', 'id' => $id] + ($web ? ['web' => true] : []);
         }
         if ($data['business'] ?? false) {
             $words = RezaiProfile::query()->where('user_id', $request->user()->id)->first()?->businessText() ?? '';
@@ -145,8 +165,12 @@ class RezaiController extends Controller
         if ($n = $count['look'] ?? 0) {
             $parts[] = $n === 1 ? 'a look to copy' : $n.' looks to copy';
         }
-        if ($n = $count['doc'] ?? 0) {
+        $sites = count(array_filter($pictures, fn (array $p) => ! empty($p['web'])));
+        if ($n = ($count['doc'] ?? 0) - $sites) {
             $parts[] = $n === 1 ? '1 file' : $n.' files';
+        }
+        if ($sites) {
+            $parts[] = 'your old website';
         }
         if ($count['business'] ?? 0) {
             $parts[] = 'your business details';
@@ -482,6 +506,216 @@ class RezaiController extends Controller
         });
     }
 
+    /** POST /api/me/rezai/{id}/design: changes how one part looks or behaves, by hand. Free. */
+    public function design(Request $request, string $id): JsonResponse
+    {
+        $hex = ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'];
+        $data = $request->validate([
+            'page' => ['required', 'string', 'max:80'],
+            'action' => ['required', 'in:style,link,alt,hide,show,reset,up,down,duplicate,remove,undo'],
+            'el' => ['required_unless:action,undo', 'integer', 'min:0', 'max:5000'],
+            'key' => ['required_unless:action,undo', 'string', 'max:8'],
+            'all' => ['sometimes', 'boolean'],
+            'set' => ['required_if:action,style', 'array:'.implode(',', Design::SETTINGS)],
+            'set.color' => $hex,
+            'set.background' => $hex,
+            'set.size' => ['sometimes', 'integer', 'min:10', 'max:96'],
+            'set.weight' => ['sometimes', 'in:400,700'],
+            'set.italic' => ['sometimes', 'boolean'],
+            'set.align' => ['sometimes', 'in:left,center,right'],
+            'set.font' => ['sometimes', 'in:'.implode(',', array_keys(Design::FONTS))],
+            'set.radius' => ['sometimes', 'in:0,8,16,999'],
+            'set.space' => ['sometimes', 'in:16,48,96'],
+            'set.height' => ['sometimes', 'in:auto,200,320,460'],
+            'set.focus' => ['sometimes', 'in:top,center,bottom,left,right'],
+            'set.dark' => ['sometimes', 'in:0,25,45,65'],
+            'set.photo' => ['sometimes', 'string', 'max:26'],
+            'link' => ['required_if:action,link', 'array'],
+            'link.kind' => ['required_if:action,link', 'in:web,whatsapp,call,email,page,section,map'],
+            'link.value' => ['required_if:action,link', 'nullable', 'string', 'max:300'],
+            'alt' => ['present_if:action,alt', 'nullable', 'string', 'max:200'],
+        ], ['link.value.required_if' => 'Fill in where it should go.', 'set.color.regex' => 'Use a colour code like #0a7a55.', 'set.background.regex' => 'Use a colour code like #0a7a55.']);
+        $user = $request->user()->id;
+
+        return Cache::lock('rezai:edit:'.$user, 20)->block(5, function () use ($request, $id, $data, $user) {
+            $project = $this->mine($request, $id);
+            $this->notBusy($project);
+            if (! in_array($data['page'], $project->sitePages(), true)) {
+                throw ValidationException::withMessages(['request' => 'That page is not on the website.']);
+            }
+            try {
+                $data['action'] === 'undo' ? $this->stepBack($project) : $this->restyle($project, $data, $user);
+            } catch (RezaiProblem $e) {
+                throw ValidationException::withMessages(['request' => $e->getMessage()]);
+            }
+
+            return $this->answer($project);
+        });
+    }
+
+    private function restyle(RezaiProject $project, array $data, string $user): void
+    {
+        $folder = $project->folder($project->version);
+        $html = File::get($folder.'/'.$data['page']);
+        $element = Design::at($html, (int) $data['el'], $data['key']);
+        $photo = null;
+        $gone = null;
+
+        if (in_array($data['action'], ['up', 'down', 'duplicate', 'remove'], true)) {
+            $sections = Sections::of($html);
+            $n = array_search($element['start'], array_column($sections, 'start'), true);
+            if ($n === false) {
+                throw new RezaiProblem('Choose the whole section first.');
+            }
+            if ($data['action'] === 'duplicate') {
+                $changed = Design::duplicate($html, $sections[$n]['start'], $sections[$n]['length']);
+            } elseif ($data['action'] === 'remove') {
+                if (count($sections) < 2) {
+                    throw new RezaiProblem('A page needs at least one section.');
+                }
+                $changed = Sections::remove($html, $n);
+                $gone = $sections[$n]['id'];
+            } else {
+                $other = $n + ($data['action'] === 'up' ? -1 : 1);
+                if (! isset($sections[$other])) {
+                    return;
+                }
+                $changed = Sections::swap($html, min($n, $other), max($n, $other));
+            }
+        } else {
+            $set = $data['set'] ?? [];
+            if (isset($set['photo'])) {
+                $photo = Pictures::find($user, $set['photo']);
+                if ($photo === null || ! preg_match('/\.(jpg|png)$/', $photo)) {
+                    throw new RezaiProblem('That picture is no longer there. Choose it again.');
+                }
+                $set['photo'] = str_repeat('../', substr_count($data['page'], '/')).Pictures::name($photo);
+            }
+            $change = match ($data['action']) {
+                'style' => ['css' => Design::css($set, $element['tag'])],
+                'link' => ['href' => $this->href($project, $html, $data['link'])],
+                'alt' => ['alt' => (string) ($data['alt'] ?? '')],
+                'hide' => ['hidden' => true],
+                'show' => ['hidden' => false],
+                'reset' => ['reset' => true],
+            };
+            $changed = Design::apply($html, (int) $data['el'], $change);
+            if (($data['link']['kind'] ?? '') === 'section' && $data['action'] === 'link') {
+                $changed = Design::anchor($changed, (int) $data['link']['value']);
+            }
+        }
+
+        $this->byHand($project, function (string $to) use ($data, $changed, $photo, $element, $gone, &$change) {
+            if ($photo !== null) {
+                File::ensureDirectoryExists($to.'/images', 0755);
+                File::copy($photo, $to.'/'.Pictures::name($photo));
+            }
+            // The same change on everything that looks like this one, across the website.
+            if (($data['all'] ?? false) && isset($change)) {
+                foreach (File::glob($to.'/*.html') as $file) {
+                    $other = basename($file) === $data['page'] ? $changed : File::get($file);
+                    File::put($file, Design::applyAlike($other, $element, $change));
+                }
+
+                return;
+            }
+            File::put($to.'/'.$data['page'], $changed);
+            if ($gone !== null) {
+                foreach (File::glob($to.'/*.html') as $file) {
+                    File::put($file, Sections::unlink(File::get($file), $gone, $data['page'], basename($file) === $data['page']));
+                }
+            }
+        });
+    }
+
+    /** Where a button goes, made from what they typed. */
+    private function href(RezaiProject $project, string $html, array $link): string
+    {
+        $value = trim((string) $link['value']);
+        $digits = preg_replace('/\D/', '', $value);
+        // A Nigerian number as it is usually written.
+        $full = strlen($digits) === 11 && $digits[0] === '0' ? '234'.substr($digits, 1) : $digits;
+
+        switch ($link['kind']) {
+            case 'web':
+                $url = preg_match('#^https?://#i', $value) ? $value : 'https://'.$value;
+                if (preg_match('/[\s"\'<>]/', $url) || ! filter_var($url, FILTER_VALIDATE_URL) || ! str_contains((string) parse_url($url, PHP_URL_HOST), '.')) {
+                    throw new RezaiProblem('That web address does not look right.');
+                }
+
+                return $url;
+            case 'whatsapp':
+            case 'call':
+                if (strlen($full) < 10 || strlen($full) > 15) {
+                    throw new RezaiProblem('Type the full phone number.');
+                }
+
+                return $link['kind'] === 'call' ? 'tel:+'.$full : 'https://wa.me/'.$full;
+            case 'email':
+                if (! filter_var($value, FILTER_VALIDATE_EMAIL)) {
+                    throw new RezaiProblem('That email address does not look right.');
+                }
+
+                return 'mailto:'.$value;
+            case 'map':
+                return 'https://www.google.com/maps/search/?api=1&query='.rawurlencode($value);
+            case 'page':
+                if (! in_array($value, $project->sitePages(), true)) {
+                    throw new RezaiProblem('That page is not on the website.');
+                }
+
+                return $value;
+            default:
+                $section = Sections::of($html)[(int) $value] ?? throw new RezaiProblem('That section is not there any more.');
+
+                return '#'.($section['id'] ?? 'part-'.((int) $value + 1));
+        }
+    }
+
+    /** Takes back the last change made by hand. */
+    private function stepBack(RezaiProject $project): void
+    {
+        if (! $project->canStepBack()) {
+            throw new RezaiProblem('There is nothing to undo.');
+        }
+        Design::restore($project->folder($project->version));
+        $messages = $project->messages;
+        $last = array_pop($messages);
+        $count = max(0, ($last['count'] ?? 1) - 1);
+        $last['count'] = $count;
+        $last['text'] = $count === 0 ? 'You undid your changes.' : ($count === 1 ? 'You changed 1 thing yourself.' : "You changed {$count} things yourself.");
+        $project->forceFill(['messages' => [...$messages, $last]])->save();
+        $project->touch();
+    }
+
+    /** GET /api/me/rezai/photos?q= : stock pictures to choose from. */
+    public function photos(Request $request): JsonResponse
+    {
+        $data = $request->validate(['q' => ['required', 'string', 'max:80']]);
+        try {
+            return response()->json(['data' => Photos::search($data['q'])]);
+        } catch (RezaiProblem $e) {
+            throw ValidationException::withMessages(['q' => $e->getMessage()]);
+        }
+    }
+
+    /** POST /api/me/rezai/photos {id}: takes a stock picture, ready to put on the website. */
+    public function takePhoto(Request $request): JsonResponse
+    {
+        $data = $request->validate(['id' => ['required', 'string', 'regex:/^(pb|px)-\d{1,12}$/']]);
+        $path = tempnam(sys_get_temp_dir(), 'rzstock');
+        try {
+            File::put($path, Photos::download($data['id']));
+            $id = Pictures::keep($request->user()->id, new UploadedFile($path, 'stock.jpg', 'image/jpeg', null, true));
+        } catch (RezaiProblem $e) {
+            throw ValidationException::withMessages(['id' => $e->getMessage()]);
+        } finally {
+            File::delete($path);
+        }
+
+        return response()->json(['data' => ['id' => $id]], 201);
+    }
+
     /** @param  \Closure(string): void  $change  makes the change in the folder of the version being written */
     private function byHand(RezaiProject $project, \Closure $change): void
     {
@@ -494,6 +728,10 @@ class RezaiController extends Controller
             File::deleteDirectory($project->folder($next));
             File::copyDirectory($project->folder($project->version), $project->folder($next));
         }
+        if (! $more) {
+            File::deleteDirectory($project->folder($next).'.undo');
+        }
+        Design::remember($project->folder($next));
         $change($project->folder($next));
 
         $count = $more ? ($last['count'] ?? 1) + 1 : 1;
@@ -505,6 +743,7 @@ class RezaiController extends Controller
         $project->forceFill(['status' => 'ready', 'step' => null, 'error' => null, 'version' => $next])->save();
         $project->touch();
         File::deleteDirectory($project->folder($next - (int) config('rezai.versions_kept')));
+        File::deleteDirectory($project->folder($next - (int) config('rezai.versions_kept')).'.undo');
     }
 
     /** Puts the website at name.sites.rezlify.com, or updates it there. */

@@ -61,6 +61,10 @@ class VisualEdit
             // Just after "<img".
             $marks[$start + 4] = " data-rz-img=\"{$n}\"";
         }
+        // Every element is numbered too, for changing how it looks.
+        foreach (Design::marks($html) as $at => $mark) {
+            $marks[$at] = $mark.($marks[$at] ?? '');
+        }
         krsort($marks);
         foreach ($marks as $at => $mark) {
             $html = substr_replace($html, $mark, $at, 0);

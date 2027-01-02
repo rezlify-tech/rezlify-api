@@ -26,6 +26,16 @@ class RezaiProject extends Model
         return $this->belongsTo(HostedSite::class, 'hosted_site_id');
     }
 
+    /** Whether the last change by hand can still be taken back. */
+    public function canStepBack(): bool
+    {
+        $messages = $this->messages ?? [];
+        $last = end($messages) ?: [];
+
+        return ($last['kind'] ?? '') === 'edit' && ($last['version'] ?? 0) === $this->version && $this->published_version !== $this->version
+            && count(glob($this->folder($this->version).'.undo/*', GLOB_ONLYDIR) ?: []) > 0;
+    }
+
     public function folder(?int $version = null): string
     {
         return rtrim(config('rezai.path'), '/').'/'.$this->id.($version === null ? '' : '/v'.$version);
@@ -100,6 +110,7 @@ class RezaiProject extends Model
             'preview_url' => $this->version > 0 ? url("/api/rezai-preview/{$this->preview_token}/index.html") : null,
             'site' => $site ? ['name' => $site->name, 'url' => $site->url(), 'status' => $site->status(),
                 'new_messages' => RezaiEnquiry::query()->where('hosted_site_id', $site->id)->whereNull('read_at')->count()] : null,
+            'can_step_back' => $this->canStepBack(),
             'unpublished_changes' => $site !== null && $this->published_version !== $this->version,
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

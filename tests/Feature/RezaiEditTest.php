@@ -41,7 +41,7 @@ it('numbers only the words and pictures a person can see', function () {
     $page = $this->get("/api/rezai-preview/{$this->project->preview_token}/index.html?edit=1")->assertOk()
         ->assertHeader('Content-Security-Policy')->getContent();
     expect($page)->toContain('<!--rzt:0-->Braids &amp; beauty')->toContain('<!--rzt:2-->open')->toContain('<!--rzt:4-->Call 0800')
-        ->toContain('<img data-rz-img="0" class="hero"')->toContain('rz: "pick"')
+        ->toContain('data-rz-img="0" class="hero"')->toContain('rz: "el"')
         ->not->toContain('<!--rzt:5-->')->not->toContain('<!--rzt:0--><title');
 });
 

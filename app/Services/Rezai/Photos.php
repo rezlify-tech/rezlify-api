@@ -39,6 +39,56 @@ class Photos
         return ['body' => null, 'source' => null, 'id' => null, 'why' => $why];
     }
 
+    /** @return list<array{id: string, thumb: string, alt: string}> pictures for a person to choose from */
+    public static function search(string $words): array
+    {
+        $a = $b = [];
+        if (filled(config('pexels.key'))) {
+            $a = array_map(fn ($p) => ['id' => $p['id'], 'thumb' => $p['thumb'], 'alt' => $p['alt']], app(PexelsPhotos::class)->search($words, 1, 12, null)['photos'] ?? []);
+        }
+        if (filled(config('pixabay.key'))) {
+            try {
+                $res = Http::timeout(10)->acceptJson()->get((string) config('pixabay.base_url'), [
+                    'key' => config('pixabay.key'), 'q' => mb_substr($words, 0, 100), 'image_type' => 'photo', 'safesearch' => 'true', 'per_page' => 24,
+                ]);
+                $b = collect($res->successful() ? $res->json('hits', []) : [])->filter(fn ($h) => isset($h['id'], $h['webformatURL']))
+                    ->map(fn ($h) => ['id' => 'pb-'.$h['id'], 'thumb' => (string) $h['webformatURL'], 'alt' => (string) ($h['tags'] ?? '')])->values()->all();
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+        if ($a === [] && $b === []) {
+            throw new RezaiProblem('No pictures came back. Try other words.');
+        }
+
+        return array_slice(PexelsPhotos::interleave($a, $b), 0, 24);
+    }
+
+    /** The picture itself, asked for by its id from the library it came from. */
+    public static function download(string $id): string
+    {
+        $no = new RezaiProblem('That picture could not be downloaded. Choose another.');
+        try {
+            if (str_starts_with($id, 'px-')) {
+                $url = (string) (app(PexelsPhotos::class)->find($id)['source'] ?? '');
+            } else {
+                $hit = Http::timeout(10)->acceptJson()->get((string) config('pixabay.base_url'), ['key' => config('pixabay.key'), 'id' => substr($id, 3)])->json('hits.0', []);
+                $url = (string) (($hit['largeImageURL'] ?? '') ?: ($hit['webformatURL'] ?? ''));
+                $host = (string) parse_url($url, PHP_URL_HOST);
+                $url = $host === 'pixabay.com' || str_ends_with($host, '.pixabay.com') ? $url : '';
+            }
+            $image = $url === '' ? null : Http::timeout(20)->get($url);
+        } catch (Throwable $e) {
+            report($e);
+            throw $no;
+        }
+        if (! $image?->successful() || strlen($image->body()) > 8 * 1024 * 1024 || ! @getimagesizefromstring($image->body())) {
+            throw $no;
+        }
+
+        return $image->body();
+    }
+
     /** @return array{0: string, 1: string} which photo, and where to download it */
     private static function pexels(string $words, array $used): array
     {

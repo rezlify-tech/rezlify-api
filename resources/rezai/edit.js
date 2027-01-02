@@ -15,36 +15,6 @@
     return node.nodeType === 3 && before && before.nodeType === 8 && /^rzt:\d+$/.test(before.data) ? Number(before.data.slice(4)) : null;
   }
 
-  function under(node, x, y) {
-    var range = document.createRange();
-    range.selectNodeContents(node);
-    return Array.prototype.some.call(range.getClientRects(), function (r) {
-      return x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4;
-    });
-  }
-
-  function find(x, y) {
-    var stack = document.elementsFromPoint(x, y);
-    for (var i = 0; i < stack.length; i++) {
-      var el = stack[i];
-      if (el.hasAttribute("data-rz-img")) return { el: el, img: Number(el.getAttribute("data-rz-img")) };
-      for (var child = el.firstChild; child; child = child.nextSibling) {
-        if (number(child) !== null && under(child, x, y)) return { el: el, node: child, text: number(child) };
-      }
-    }
-    // The padding of a button: its only words are what was meant.
-    var top = stack[0];
-    if (!top) return null;
-    var walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
-    var only = null;
-    for (var node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (number(node) === null) continue;
-      if (only) return null;
-      only = node;
-    }
-    return only ? { el: only.parentElement, node: only, text: number(only) } : null;
-  }
-
   function select(el) {
     if (selected) selected.removeAttribute("data-rz-sel");
     selected = el;
@@ -100,6 +70,78 @@
     return found;
   }
 
+  // Designing: one element is chosen, and the builder is told what it is and how it looks.
+  var chosen = null;
+
+  function hex(colour) {
+    var m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(colour || "");
+    if (!m || m[4] === "0") return "";
+    return "#" + [m[1], m[2], m[3]].map(function (n) { return ("0" + Number(n).toString(16)).slice(-2); }).join("");
+  }
+
+  function texts(el) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    var found = [];
+    for (var node = walker.nextNode(); node && found.length < 6; node = walker.nextNode()) {
+      if (number(node) !== null) found.push({ index: number(node), was: node.textContent.replace(/\s+/g, " ").trim() });
+    }
+    return found;
+  }
+
+  function own(el) {
+    for (var child = el.firstChild; child; child = child.nextSibling) if (number(child) !== null) return true;
+    return false;
+  }
+
+  function sections() {
+    return Array.prototype.map.call(document.querySelectorAll("[data-rz-sec]"), function (s) {
+      var head = s.querySelector("h1,h2,h3,h4");
+      return (head ? words(head) : words(s)) || "Pictures";
+    });
+  }
+
+  function choose(el) {
+    while (el && !el.hasAttribute("data-rz-el")) el = el.parentElement;
+    if (!el || el === document.body) return;
+    chosen = el;
+    select(el);
+    // On a small screen the tools float over the bottom of the page: the chosen part is moved clear of them.
+    var box = el.getBoundingClientRect();
+    if (box.bottom > window.innerHeight - 84 && box.top > 12) window.scrollBy({ top: Math.min(box.bottom - window.innerHeight + 84, box.top - 12), behavior: "instant" });
+    var at = el.getAttribute("data-rz-el").split(":");
+    var tag = el.tagName.toLowerCase();
+    var css = getComputedStyle(el);
+    var kind = tag === "img" ? "picture" : tag === "a" || tag === "button" ? "button" : own(el) || /^(h[1-6]|p|li|span|strong|em|small|b|label)$/.test(tag) ? "text" : "box";
+    var section = el.hasAttribute("data-rz-sec");
+    var label = section ? sections()[Array.prototype.indexOf.call(document.querySelectorAll("[data-rz-sec]"), el)] : words(el);
+    parent.postMessage({
+      rz: "el", el: Number(at[0]), key: at[1], tag: tag, kind: kind, section: section, label: label,
+      texts: kind === "text" || kind === "button" ? texts(el) : [],
+      img: tag === "img" ? { index: Number(el.getAttribute("data-rz-img")), src: el.getAttribute("src"), alt: el.getAttribute("alt") || "" } : null,
+      href: tag === "a" ? el.getAttribute("href") || "" : null,
+      look: {
+        color: hex(css.color), background: hex(css.backgroundColor), size: Math.round(parseFloat(css.fontSize)),
+        weight: Number(css.fontWeight) >= 600 ? 700 : 400, italic: css.fontStyle === "italic", align: css.textAlign === "start" ? "left" : css.textAlign,
+        picture: /url\(/.test(el.style.backgroundImage)
+      },
+      hidden: el.hasAttribute("data-rz-hidden"), changed: el.hasAttribute("data-rz-was"),
+      inSection: !section && !!el.closest("[data-rz-sec]"), sections: sections(), y: Math.round(window.scrollY)
+    }, "*");
+  }
+
+  function start() {
+    if (tool !== "text") return;
+    // Hidden parts stay in sight here, faded, so they can be shown again.
+    var faded = document.createElement("style");
+    faded.textContent = "[data-rz-hidden]{display:revert!important;opacity:.3!important}html{padding-bottom:96px!important}";
+    document.head.appendChild(faded);
+    var query = new URLSearchParams(location.search);
+    if (query.get("y")) window.scrollTo({ top: Number(query.get("y")), behavior: "instant" });
+    if (query.get("sel")) choose(document.querySelector('[data-rz-el^="' + Number(query.get("sel")) + ':"]'));
+  }
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start);
+
   window.addEventListener(
     "click",
     function (e) {
@@ -110,11 +152,13 @@
         select(part);
         return parent.postMessage({ rz: "point", what: part ? describe(part) : "" }, "*");
       }
-      var hit = find(e.clientX, e.clientY);
-      select(hit && hit.el);
-      if (!hit) return parent.postMessage({ rz: "miss" }, "*");
-      if (hit.img !== undefined) return parent.postMessage({ rz: "pick", kind: "image", index: hit.img, was: hit.el.getAttribute("src") }, "*");
-      parent.postMessage({ rz: "pick", kind: "text", index: hit.text, was: hit.node.textContent.replace(/\s+/g, " ").trim() }, "*");
+      var el = document.elementFromPoint(e.clientX, e.clientY);
+      if (!el || el === document.documentElement || el === document.body) return;
+      var link = el.closest("a,button");
+      if (link) return choose(link);
+      // A word in bold or in colour belongs to its sentence.
+      while (el.tagName !== "IMG" && el.parentElement && el.parentElement !== document.body && getComputedStyle(el).display === "inline" && own(el.parentElement)) el = el.parentElement;
+      choose(el);
     },
     true
   );
@@ -122,37 +166,22 @@
 
   var over = null;
   window.addEventListener("mousemove", function (e) {
-    var hit = tool === "text" ? find(e.clientX, e.clientY) : null;
-    var el = tool === "text" ? (hit ? hit.el : null) : tool === "draw" ? null : pointed(e.clientX, e.clientY);
+    var under = tool === "text" ? document.elementFromPoint(e.clientX, e.clientY) : null;
+    var el = tool === "text" ? (under && under !== document.body && under !== document.documentElement ? under : null) : tool === "draw" ? null : pointed(e.clientX, e.clientY);
     if (el === over) return;
     if (over) over.removeAttribute("data-rz-on");
     over = el;
     if (over) over.setAttribute("data-rz-on", "");
   });
 
-  // The builder saved the change: show it without loading the page again.
   window.addEventListener("message", function (e) {
     var data = e.data;
     if (e.source !== parent || !data) return;
-    if (data.rz === "clear") return select(null);
-    if (data.rz === "area" && data.box) return parent.postMessage({ rz: "area", what: inside(data.box) }, "*");
-    if (data.rz !== "set") return;
-    if (data.kind === "image") {
-      var img = document.querySelector('[data-rz-img="' + Number(data.index) + '"]');
-      if (!img) return;
-      img.removeAttribute("srcset");
-      if (img.parentElement.tagName === "PICTURE") img.parentElement.querySelectorAll("source").forEach(function (s) { s.remove(); });
-      img.setAttribute("src", data.value);
-    } else {
-      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (var node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (number(node) === Number(data.index)) {
-          var pad = node.textContent.match(/^(\s*)[\s\S]*?(\s*)$/);
-          node.textContent = pad[1] + data.value + pad[2];
-          break;
-        }
-      }
+    if (data.rz === "clear") {
+      chosen = null;
+      return select(null);
     }
-    select(null);
+    if (data.rz === "up" && chosen) return choose(data.to === "section" ? chosen.closest("[data-rz-sec]") : chosen.parentElement);
+    if (data.rz === "area" && data.box) return parent.postMessage({ rz: "area", what: inside(data.box) }, "*");
   });
 })();
